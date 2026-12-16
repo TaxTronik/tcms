@@ -128,19 +128,28 @@ const VERWEIS = {
   sha256: 'a'.repeat(64),
 };
 
+// Diese Tests laufen über alle 1.114.112 Code Points. Unter Runner-Last brauchen sie
+// länger als die 5 s Standardgrenze von Vitest (tcms-CI Lauf 82: 5,3 s); die Grenze
+// gilt deshalb nur für sie.
+const VOLLER_DURCHLAUF_MS = 60_000;
+
 describe('unzulässige Zeichen: eine Regel für Stammdaten und Dateinamen', () => {
-  it('die Regel ist genau die Vereinigung der Eigenschaften, für jeden Code Point', () => {
-    const abweichend: string[] = [];
-    for (let cp = 0; cp <= 0x10ffff; cp += 1) {
-      // Einzelne Surrogate nur als eigene Zeichenkette (String.fromCodePoint liefert sie).
-      const erwartet = unzulaessig(cp);
-      if (UNZULAESSIGE_ZEICHEN.test(`A${z(cp)}B`) !== erwartet) abweichend.push(hex(cp));
-      if (DATEINAME_UNZULAESSIG.test(`a${z(cp)}b`) !== (erwartet || PFADTRENNER.includes(cp))) {
-        abweichend.push(`datei ${hex(cp)}`);
+  it(
+    'die Regel ist genau die Vereinigung der Eigenschaften, für jeden Code Point',
+    () => {
+      const abweichend: string[] = [];
+      for (let cp = 0; cp <= 0x10ffff; cp += 1) {
+        // Einzelne Surrogate nur als eigene Zeichenkette (String.fromCodePoint liefert sie).
+        const erwartet = unzulaessig(cp);
+        if (UNZULAESSIGE_ZEICHEN.test(`A${z(cp)}B`) !== erwartet) abweichend.push(hex(cp));
+        if (DATEINAME_UNZULAESSIG.test(`a${z(cp)}b`) !== (erwartet || PFADTRENNER.includes(cp))) {
+          abweichend.push(`datei ${hex(cp)}`);
+        }
       }
-    }
-    expect(abweichend).toEqual([]);
-  });
+      expect(abweichend).toEqual([]);
+    },
+    VOLLER_DURCHLAUF_MS,
+  );
 
   it('jeder Code Point der Pflichtliste ist unzulässig (auch unabhängig von der Laufzeit)', () => {
     const durch: string[] = [];
@@ -211,43 +220,48 @@ describe('unzulässige Zeichen: eine Regel für Stammdaten und Dateinamen', () =
     }
   });
 
-  it('Basisregel der Freitexte: NUL, Surrogate, Steuer-, Richtungs- und Versteckzeichen (tcms-s9)', () => {
-    const in_ = (cp: number, a: number, b: number) => cp >= a && cp <= b;
-    // Explizite Einbettung/Überschreibung U+202A–U+202E und Isolierung U+2066–U+2069.
-    const richtung = (cp: number) => in_(cp, 0x202a, 0x202e) || in_(cp, 0x2066, 0x2069);
-    const surrogat = (cp: number) => in_(cp, 0xd800, 0xdfff);
-    // Steuerzeichen außer TAB, LF, CR: C0, DEL und C1 (NEL, CSI …).
-    const steuer = (cp: number) =>
-      (cp <= 0x1f && ![0x09, 0x0a, 0x0d].includes(cp)) || in_(cp, 0x7f, 0x9f);
-    // Text verstecken oder anders umbrechen: Zeilen-/Absatztrenner, veraltete
-    // Formatzeichen, BOM, Interlinear-Anmerkungen, Tag-Zeichen.
-    const versteck = (cp: number) =>
-      in_(cp, 0x2028, 0x2029) ||
-      in_(cp, 0x206a, 0x206f) ||
-      cp === 0xfeff ||
-      in_(cp, 0xfff9, 0xfffb) ||
-      in_(cp, 0xe0000, 0xe007f);
-    const text = freitext(0, 100);
-    const abweichend: string[] = [];
-    for (let cp = 0; cp <= 0x10ffff; cp += 1) {
-      const basis = surrogat(cp) || richtung(cp) || steuer(cp) || versteck(cp);
-      if (TEXT_UNZULAESSIG.test(`A${z(cp)}B`) !== basis) abweichend.push(hex(cp));
-      if (cp <= 0x30000 || cp >= 0xe0000) {
-        if (text.safeParse(`A${z(cp)}B`).success !== !basis) abweichend.push(`freitext ${hex(cp)}`);
+  it(
+    'Basisregel der Freitexte: NUL, Surrogate, Steuer-, Richtungs- und Versteckzeichen (tcms-s9)',
+    () => {
+      const in_ = (cp: number, a: number, b: number) => cp >= a && cp <= b;
+      // Explizite Einbettung/Überschreibung U+202A–U+202E und Isolierung U+2066–U+2069.
+      const richtung = (cp: number) => in_(cp, 0x202a, 0x202e) || in_(cp, 0x2066, 0x2069);
+      const surrogat = (cp: number) => in_(cp, 0xd800, 0xdfff);
+      // Steuerzeichen außer TAB, LF, CR: C0, DEL und C1 (NEL, CSI …).
+      const steuer = (cp: number) =>
+        (cp <= 0x1f && ![0x09, 0x0a, 0x0d].includes(cp)) || in_(cp, 0x7f, 0x9f);
+      // Text verstecken oder anders umbrechen: Zeilen-/Absatztrenner, veraltete
+      // Formatzeichen, BOM, Interlinear-Anmerkungen, Tag-Zeichen.
+      const versteck = (cp: number) =>
+        in_(cp, 0x2028, 0x2029) ||
+        in_(cp, 0x206a, 0x206f) ||
+        cp === 0xfeff ||
+        in_(cp, 0xfff9, 0xfffb) ||
+        in_(cp, 0xe0000, 0xe007f);
+      const text = freitext(0, 100);
+      const abweichend: string[] = [];
+      for (let cp = 0; cp <= 0x10ffff; cp += 1) {
+        const basis = surrogat(cp) || richtung(cp) || steuer(cp) || versteck(cp);
+        if (TEXT_UNZULAESSIG.test(`A${z(cp)}B`) !== basis) abweichend.push(hex(cp));
+        if (cp <= 0x30000 || cp >= 0xe0000) {
+          if (text.safeParse(`A${z(cp)}B`).success !== !basis)
+            abweichend.push(`freitext ${hex(cp)}`);
+        }
       }
-    }
-    expect(abweichend).toEqual([]);
-    // Pflichtliste der Steuerzeichen (Befund 87: ESC, BS, FF, DEL, NEL, CSI).
-    for (const cp of [0x1b, 0x08, 0x0c, 0x7f, 0x85, 0x9b]) {
-      expect(TEXT_UNZULAESSIG.test(z(cp)), hex(cp)).toBe(true);
-    }
-    // TAB, LF und CR bleiben erlaubt.
-    expect(text.safeParse('A\tB\r\nC').success).toBe(true);
-    // Pflichtliste der Richtungssteuerzeichen, unabhängig von der Umsetzung oben.
-    for (const cp of [0x202a, 0x202b, 0x202c, 0x202d, 0x202e, 0x2066, 0x2067, 0x2068, 0x2069]) {
-      expect(TEXT_UNZULAESSIG.test(z(cp)), hex(cp)).toBe(true);
-    }
-  });
+      expect(abweichend).toEqual([]);
+      // Pflichtliste der Steuerzeichen (Befund 87: ESC, BS, FF, DEL, NEL, CSI).
+      for (const cp of [0x1b, 0x08, 0x0c, 0x7f, 0x85, 0x9b]) {
+        expect(TEXT_UNZULAESSIG.test(z(cp)), hex(cp)).toBe(true);
+      }
+      // TAB, LF und CR bleiben erlaubt.
+      expect(text.safeParse('A\tB\r\nC').success).toBe(true);
+      // Pflichtliste der Richtungssteuerzeichen, unabhängig von der Umsetzung oben.
+      for (const cp of [0x202a, 0x202b, 0x202c, 0x202d, 0x202e, 0x2066, 0x2067, 0x2068, 0x2069]) {
+        expect(TEXT_UNZULAESSIG.test(z(cp)), hex(cp)).toBe(true);
+      }
+    },
+    VOLLER_DURCHLAUF_MS,
+  );
 
   it('lässt übliche Namen zu (Umlaute, Akzente, Leerzeichen, Emoji ohne Selektor)', () => {
     for (const name of ['Musterbüro & Söhne', 'Café Crème', 'A B', 'Łódź Sp. z o.o.', 'Ελληνικά']) {

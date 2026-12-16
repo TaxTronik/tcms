@@ -90,6 +90,11 @@ const VERWEIS = {
   sha256: 'a'.repeat(64),
 };
 
+// Der letzte Test läuft über alle 1.114.112 Code Points. Unter Runner-Last braucht so ein
+// Durchlauf länger als die 5 s Standardgrenze von Vitest (tcms-CI Lauf 82: 5,3 s); die
+// Grenze gilt deshalb nur für ihn.
+const VOLLER_DURCHLAUF_MS = 60_000;
+
 describe('RT4-T-01 Zeichenregel lässt unsichtbare Zeichen durch', () => {
   it('Gegenprobe: die Regel greift für die aufgeführten Zeichen (ZWSP, RLO, Tag)', () => {
     for (const cp of [0x200b, 0x202e, 0xe0041]) {
@@ -109,24 +114,28 @@ describe('RT4-T-01 Zeichenregel lässt unsichtbare Zeichen durch', () => {
     expect(angenommen, 'Variation-Selector-Schmuggel im Ankernamen angenommen').toBe(false);
   });
 
-  it('jedes zugewiesene Default_Ignorable-Zeichen wird in Stammdaten und Dateinamen abgewiesen', () => {
-    const durchgelassen: number[] = [];
-    for (const cp of unsichtbareCodePoints()) {
-      const z = String.fromCodePoint(cp);
-      const anker = MandantAnkerBodySchema.safeParse({ name: `A${z}B`, rechtsform: 'GmbH' });
-      const funktion = KontaktRollenBodySchema.safeParse({
-        kontaktId: '11111111-1111-4111-8111-111111111111',
-        rollen: [],
-        funktion: `A${z}B`,
-      });
-      const anlage = AnlageVerweisSchema.safeParse({ ...VERWEIS, dateiname: `a${z}b.pdf` });
-      const nachweis = gueltigerNachweisDateiname(`a${z}b.pdf`);
-      if (anker.success || funktion.success || anlage.success || nachweis) {
-        durchgelassen.push(cp);
+  it(
+    'jedes zugewiesene Default_Ignorable-Zeichen wird in Stammdaten und Dateinamen abgewiesen',
+    () => {
+      const durchgelassen: number[] = [];
+      for (const cp of unsichtbareCodePoints()) {
+        const z = String.fromCodePoint(cp);
+        const anker = MandantAnkerBodySchema.safeParse({ name: `A${z}B`, rechtsform: 'GmbH' });
+        const funktion = KontaktRollenBodySchema.safeParse({
+          kontaktId: '11111111-1111-4111-8111-111111111111',
+          rollen: [],
+          funktion: `A${z}B`,
+        });
+        const anlage = AnlageVerweisSchema.safeParse({ ...VERWEIS, dateiname: `a${z}b.pdf` });
+        const nachweis = gueltigerNachweisDateiname(`a${z}b.pdf`);
+        if (anker.success || funktion.success || anlage.success || nachweis) {
+          durchgelassen.push(cp);
+        }
       }
-    }
-    // Belegt (Stand aea9bf2): U+034F, U+17B4–U+17B5, U+180B–U+180D, U+180F,
-    // U+206A–U+206F, U+FE00–U+FE0F, U+1BCA0–U+1BCA3, U+1D173–U+1D17A, U+E0100–U+E01EF.
-    expect(bereiche(durchgelassen), 'unsichtbare Zeichen passieren die Zeichenregel').toEqual([]);
-  });
+      // Belegt (Stand aea9bf2): U+034F, U+17B4–U+17B5, U+180B–U+180D, U+180F,
+      // U+206A–U+206F, U+FE00–U+FE0F, U+1BCA0–U+1BCA3, U+1D173–U+1D17A, U+E0100–U+E01EF.
+      expect(bereiche(durchgelassen), 'unsichtbare Zeichen passieren die Zeichenregel').toEqual([]);
+    },
+    VOLLER_DURCHLAUF_MS,
+  );
 });
