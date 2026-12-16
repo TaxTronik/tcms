@@ -67,9 +67,9 @@ describe.skipIf(!AKTIV)('Portfolio und Arbeitskorb gegen PostgreSQL', () => {
 
     it('lädt nur Mandanten der Liste; fremde Tenants und Unbekannte entfallen ohne Hinweis', async () => {
       const p = await im(anna, (ctx) =>
-        ladePortfolio(ctx, { mandantIds: [DEMO_IDS.talwind, mandantB, randomUUID()] }),
+        ladePortfolio(ctx, { mandantIds: [DEMO_IDS.outdoor, mandantB, randomUUID()] }),
       );
-      expect(p.zeilen.map((z) => z.mandant.id)).toEqual([DEMO_IDS.talwind]);
+      expect(p.zeilen.map((z) => z.mandant.id)).toEqual([DEMO_IDS.outdoor]);
       // Akteur eines anderen Tenants mit den Demo-IDs sieht nichts (RLS).
       const fremd = await im(
         kanzlei(randomUUID(), null, { tenantId: tenantB, admin: true }),
@@ -80,34 +80,34 @@ describe.skipIf(!AKTIV)('Portfolio und Arbeitskorb gegen PostgreSQL', () => {
 
     it('Zuständigkeit nur aus der Liste: ohne bt/hb kein Bearbeitungsrecht', async () => {
       const ohne = await im(thomas, (ctx) =>
-        ladePortfolio(ctx, { mandantIds: [DEMO_IDS.seestern, DEMO_IDS.talwind] }),
+        ladePortfolio(ctx, { mandantIds: [DEMO_IDS.wohnen, DEMO_IDS.outdoor] }),
       );
       expect(ohne.zeilen.every((z) => !z.darfBearbeiten)).toBe(true);
       const mit = await im(thomas, (ctx) =>
-        ladePortfolio(ctx, liste(DEMO_IDS.thomas, [DEMO_IDS.seestern, DEMO_IDS.talwind])),
+        ladePortfolio(ctx, liste(DEMO_IDS.thomas, [DEMO_IDS.wohnen, DEMO_IDS.outdoor])),
       );
       const recht = Object.fromEntries(mit.zeilen.map((z) => [z.mandant.id, z.darfBearbeiten]));
-      expect(recht).toEqual({ [DEMO_IDS.seestern]: true, [DEMO_IDS.talwind]: false });
+      expect(recht).toEqual({ [DEMO_IDS.wohnen]: true, [DEMO_IDS.outdoor]: false });
     });
 
     it('nur Kanzleipersonen; ein bestätigter Bezug (cli) erweitert die Liste nie', async () => {
       const f = await fehlerVon(
-        im(kontakt(DEMO_IDS.jana, DEMO_IDS.talwind), (ctx) =>
-          ladePortfolio(ctx, { mandantIds: [DEMO_IDS.talwind] }),
+        im(kontakt(DEMO_IDS.jana, DEMO_IDS.outdoor), (ctx) =>
+          ladePortfolio(ctx, { mandantIds: [DEMO_IDS.outdoor] }),
         ),
       );
       expect([f.code, f.grund]).toEqual(['NICHT_BERECHTIGT', 'PARTEI']);
-      const mitCli = kanzlei(DEMO_IDS.anna, DEMO_IDS.talwind, { admin: true, zustaendig: true });
-      const p = await im(mitCli, (ctx) => ladePortfolio(ctx, { mandantIds: [DEMO_IDS.seestern] }));
-      expect(p.zeilen.map((z) => z.mandant.id)).toEqual([DEMO_IDS.seestern]);
+      const mitCli = kanzlei(DEMO_IDS.anna, DEMO_IDS.outdoor, { admin: true, zustaendig: true });
+      const p = await im(mitCli, (ctx) => ladePortfolio(ctx, { mandantIds: [DEMO_IDS.wohnen] }));
+      expect(p.zeilen.map((z) => z.mandant.id)).toEqual([DEMO_IDS.wohnen]);
     });
 
     it('ungültige Listen: doppelt, fremde bt/hb, zu viele', async () => {
       const ungueltig: unknown[] = [
-        { mandantIds: [DEMO_IDS.talwind, DEMO_IDS.talwind] },
-        { mandantIds: [DEMO_IDS.talwind, DEMO_IDS.talwind.toUpperCase()] },
-        { mandantIds: [DEMO_IDS.talwind], bt: [DEMO_IDS.seestern] },
-        { mandantIds: [DEMO_IDS.talwind], hb: [DEMO_IDS.talwind, DEMO_IDS.talwind] },
+        { mandantIds: [DEMO_IDS.outdoor, DEMO_IDS.outdoor] },
+        { mandantIds: [DEMO_IDS.outdoor, DEMO_IDS.outdoor.toUpperCase()] },
+        { mandantIds: [DEMO_IDS.outdoor], bt: [DEMO_IDS.wohnen] },
+        { mandantIds: [DEMO_IDS.outdoor], hb: [DEMO_IDS.outdoor, DEMO_IDS.outdoor] },
         { mandantIds: Array.from({ length: MAX_MANDANTEN_JE_ANFRAGE + 1 }, () => randomUUID()) },
         { mandantIds: ['kein-uuid'] },
         { mandantIds: [], extra: true },
@@ -121,11 +121,11 @@ describe.skipIf(!AKTIV)('Portfolio und Arbeitskorb gegen PostgreSQL', () => {
 
   describe('Arbeitskorb', () => {
     it('Gegenzeichnungen mit dem Recht der Operation: Beteiligte sehen sie nicht (Vier-Augen)', async () => {
-      // K-EC-08 (Talwind): eingereicht von Leon, zugewiesene Gegenzeichnung Anna.
+      // K-EC-08 (Beispiel Outdoor): eingereicht von Leon, zugewiesene Gegenzeichnung Anna.
       const d = await mitTenant(DEMO_TENANT_ID, (tx) =>
         tx.durchfuehrung.findFirstOrThrow({
           where: {
-            kontrolle: { code: 'K-EC-08', programm: { mandantId: DEMO_IDS.talwind } },
+            kontrolle: { code: 'K-EC-08', programm: { mandantId: DEMO_IDS.outdoor } },
             status: 'ZUR_GEGENZEICHNUNG',
           },
           orderBy: [{ faelligAm: 'asc' }, { id: 'asc' }],
@@ -137,8 +137,8 @@ describe.skipIf(!AKTIV)('Portfolio und Arbeitskorb gegen PostgreSQL', () => {
         );
       const recht = async () =>
         (
-          await im(kanzlei(DEMO_IDS.anna, DEMO_IDS.talwind, { admin: true, bt: true }), (ctx) =>
-            ladeDurchfuehrung(ctx, { mandantId: DEMO_IDS.talwind, durchfuehrungId: d.id }),
+          await im(kanzlei(DEMO_IDS.anna, DEMO_IDS.outdoor, { admin: true, bt: true }), (ctx) =>
+            ladeDurchfuehrung(ctx, { mandantId: DEMO_IDS.outdoor, durchfuehrungId: d.id }),
           )
         ).rechte.gegenzeichnen;
       expect(await korb()).toContain(d.id);
@@ -173,9 +173,9 @@ describe.skipIf(!AKTIV)('Portfolio und Arbeitskorb gegen PostgreSQL', () => {
     it('liefert eine vertragsgemäße Antwort nur aus Mandanten der Liste', async () => {
       const k = await im(leon, (ctx) => ladeArbeitskorb(ctx, liste(DEMO_IDS.leon)));
       expect(ArbeitskorbAntwortSchema.parse(k)).toEqual(k);
-      expect(k.mandantenZustaendig).toBe(4); // Hauptbearbeitung überall, Bergkamm ohne Programm
+      expect(k.mandantenZustaendig).toBe(4); // Hauptbearbeitung überall, Beispiel Kaffeerösterei ohne Programm
       const nur = await im(leon, (ctx) =>
-        ladeArbeitskorb(ctx, liste(DEMO_IDS.leon, [DEMO_IDS.seestern])),
+        ladeArbeitskorb(ctx, liste(DEMO_IDS.leon, [DEMO_IDS.wohnen])),
       );
       const mandanten = new Set(
         [
@@ -187,7 +187,7 @@ describe.skipIf(!AKTIV)('Portfolio und Arbeitskorb gegen PostgreSQL', () => {
           ...nur.beschreibungen,
         ].map((x) => x.mandant.id),
       );
-      expect([...mandanten].every((id) => id === DEMO_IDS.seestern)).toBe(true);
+      expect([...mandanten].every((id) => id === DEMO_IDS.wohnen)).toBe(true);
     });
 
     it('Zuständigkeit nur aus der Liste: ohne hb keine Ereignisse und Vier-Augen-Aufgaben', async () => {
@@ -202,7 +202,7 @@ describe.skipIf(!AKTIV)('Portfolio und Arbeitskorb gegen PostgreSQL', () => {
     it('Vier-Augen: Übersteuerung erscheint bei der zweiten zuständigen Person, nie beim Antragsteller', async () => {
       const u = await mitTenant(DEMO_TENANT_ID, async (tx) => {
         const r = await tx.risiko.findFirstOrThrow({
-          where: { programm: { mandantId: DEMO_IDS.talwind }, entscheidung: 'UEBERNOMMEN' },
+          where: { programm: { mandantId: DEMO_IDS.outdoor }, entscheidung: 'UEBERNOMMEN' },
           orderBy: { code: 'asc' },
         });
         return tx.uebersteuerung.create({
@@ -229,9 +229,9 @@ describe.skipIf(!AKTIV)('Portfolio und Arbeitskorb gegen PostgreSQL', () => {
         );
         const annaKorb = await im(anna, (ctx) => ladeArbeitskorb(ctx, liste(DEMO_IDS.anna)));
         expect(annaKorb.vierAugen.find((v) => v.key === u.id)).toBeUndefined();
-        // Ohne Zuständigkeit für Talwind (Liste ohne hb) keine Bestätigungsaufgabe.
+        // Ohne Zuständigkeit für Beispiel Outdoor (Liste ohne hb) keine Bestätigungsaufgabe.
         const ohne = await im(leon, (ctx) =>
-          ladeArbeitskorb(ctx, { mandantIds: [DEMO_IDS.talwind] }),
+          ladeArbeitskorb(ctx, { mandantIds: [DEMO_IDS.outdoor] }),
         );
         expect(ohne.vierAugen.find((v) => v.key === u.id)).toBeUndefined();
       } finally {
@@ -257,7 +257,7 @@ describe.skipIf(!AKTIV)('Portfolio und Arbeitskorb gegen PostgreSQL', () => {
         const x = await tx.feststellung.findFirstOrThrow({
           // Nur offene Feststellungen: auf geschlossenen ist ein Antrag nicht entscheidbar.
           where: {
-            programm: { mandantId: DEMO_IDS.talwind },
+            programm: { mandantId: DEMO_IDS.outdoor },
             status: { notIn: ['VERWORFEN', 'GESCHLOSSEN'] },
           },
           orderBy: { nummer: 'asc' },
@@ -294,8 +294,8 @@ describe.skipIf(!AKTIV)('Portfolio und Arbeitskorb gegen PostgreSQL', () => {
 
     it('nur Kanzleipersonen', async () => {
       const f = await fehlerVon(
-        im(kontakt(DEMO_IDS.jana, DEMO_IDS.talwind), (ctx) =>
-          ladeArbeitskorb(ctx, { mandantIds: [DEMO_IDS.talwind] }),
+        im(kontakt(DEMO_IDS.jana, DEMO_IDS.outdoor), (ctx) =>
+          ladeArbeitskorb(ctx, { mandantIds: [DEMO_IDS.outdoor] }),
         ),
       );
       expect([f.code, f.grund]).toEqual(['NICHT_BERECHTIGT', 'PARTEI']);

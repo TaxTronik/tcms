@@ -1,7 +1,7 @@
 // =============================================================================
 // Laufzeit von Portfolio und Arbeitskorb bei vielen Mandanten (nur mit
 // PERF_TESTS=1 gegen eine eigene, frisch geseedete Wegwerf-Datenbank; der
-// Test klont das Talwind-Programm im Demo-Tenant `PERF_MANDANTEN`-mal und
+// Test klont das Beispiel-Outdoor-Programm im Demo-Tenant `PERF_MANDANTEN`-mal und
 // verändert die Datenbank dauerhaft).
 //
 //   # <perf-db> anlegen, Bootstrap, Migration und Seed wie im README („Datenbank“:
@@ -103,7 +103,7 @@ describe.skipIf(!AKTIV)(`Portfolio und Arbeitskorb mit ${ANZAHL} Mandanten`, () 
       const vorhanden = await mitTenant(DEMO_TENANT_ID, (tx) => tx.mandant.count());
       const versionen = await mitTenant(DEMO_TENANT_ID, (tx) =>
         tx.beschreibungVersion.findMany({
-          where: { programm: { mandantId: DEMO_IDS.talwind } },
+          where: { programm: { mandantId: DEMO_IDS.outdoor } },
           orderBy: { id: 'asc' },
         }),
       );
@@ -112,7 +112,7 @@ describe.skipIf(!AKTIV)(`Portfolio und Arbeitskorb mit ${ANZAHL} Mandanten`, () 
         await mitTenant(
           DEMO_TENANT_ID,
           async (tx) => {
-            await tx.$executeRawUnsafe(klonSql(DEMO_IDS.talwind, von, bis));
+            await tx.$executeRawUnsafe(klonSql(DEMO_IDS.outdoor, von, bis));
             for (let n = von; n <= bis; n++) {
               for (const v of versionen) {
                 await versionAnlegen(tx, {

@@ -18,7 +18,7 @@ export const TENANT = '11111111-1111-4111-8111-111111111111';
 export const PERSON = '22222222-2222-4222-8222-222222222222';
 export const MANDANT = '3c3c3c3c-3333-4333-8333-33333333abcd';
 export const MANDANT_FREMD = '44444444-4444-4444-8444-444444444444';
-export const NAME = 'StB Dr. Anna Roth';
+export const NAME = 'StB Dr. Anna Muster';
 
 // Je Lauf frisch erzeugt; keine echten Werte.
 export const TOKEN_ALT = randomBytes(32).toString('base64url');

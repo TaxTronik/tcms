@@ -78,19 +78,19 @@ const testRouten = (r: Routen<unknown>) => {
       if (params.art === 'prisma') {
         // Wie ein Prisma-Fehler mit adapter-pg: Meldung und Servermeldung
         // tragen Eingabewerte, Codes stehen in strukturierten Feldern.
-        const e = new Error('Database error. Code 22007 Message: "Talwind geheim"');
+        const e = new Error('Database error. Code 22007 Message: "Musterfirma geheim"');
         e.name = 'PrismaClientKnownRequestError';
         Object.assign(e, {
           code: 'P2039',
           meta: {
             driverAdapterError: {
-              cause: { originalCode: '22007', originalMessage: 'Talwind geheim' },
+              cause: { originalCode: '22007', originalMessage: 'Musterfirma geheim' },
             },
           },
         });
         throw e;
       }
-      throw new Error('SELECT geheim FROM mandant WHERE name = Talwind');
+      throw new Error('SELECT geheim FROM mandant WHERE name = Musterfirma');
     },
   });
 };
@@ -909,7 +909,7 @@ describe('Fehlerabbildung', () => {
     expect(zeile).toMatchObject({ fehler: 'INTERN', ausnahme: 'Error' });
     expect(zeile).not.toHaveProperty('stack');
     expect(JSON.stringify(t.log)).not.toContain('geheim');
-    expect(JSON.stringify(t.log)).not.toContain('Talwind');
+    expect(JSON.stringify(t.log)).not.toContain('Musterfirma');
   });
 
   it('NICHT_AUTHENTIFIZIERT aus dem Dienstkern: dasselbe 401 wie die Kette (ohne Meldung, close)', async () => {
@@ -1001,7 +1001,7 @@ describe('Logging', () => {
     const { headers, akteur } = bestaetigung({ methode: 'POST', ziel, body });
     await senden(t.app, { methode: 'POST', ziel, body, headers });
     await senden(t.app, { methode: 'POST', ziel, body, headers }); // Wiederholung → 401
-    await senden(t.app, { ziel: '/v1/geheim-pfad?suche=Talwind', headers });
+    await senden(t.app, { ziel: '/v1/geheim-pfad?suche=Musterfirma', headers });
     await bestaetigtSenden(t.app, { ziel: `${ziel}?art=Vertraulich-Query` });
     await bestaetigtSenden(t.app, { methode: 'POST', ziel: '/v1/fehler/konflikt' });
     const log = t.logRoh.join('\n');
@@ -1012,7 +1012,7 @@ describe('Logging', () => {
       akteur.split('.')[2]!,
       'Vertraulich',
       NAME,
-      'Talwind',
+      'Musterfirma',
       'geheim-pfad',
       'Status hat sich',
     ]) {

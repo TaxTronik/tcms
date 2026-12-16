@@ -1,6 +1,6 @@
 // =============================================================================
 // Demo-Daten für das Tax-CMS (fiktiv). Bildet den Stand des Fachkonzepts
-// Abschnitt 11 ab: Talwind Outdoor GmbH im Wirksamkeitszeitraum (Monat 4 von 6,
+// Abschnitt 11 ab: Beispiel Outdoor GmbH im Wirksamkeitszeitraum (Monat 4 von 6,
 // Stand 16.10.2026) und drei weitere Mandanten im Portfolio.
 //
 // Aufruf: pnpm db:seed (leert alle Tabellen vorher). Läuft als Eigentümerrolle
@@ -122,7 +122,7 @@ async function audit(
 // Profile
 // ---------------------------------------------------------------------------
 
-function talwindProfil(mitCZ: boolean): Geschaeftsprofil {
+function outdoorProfil(mitCZ: boolean): Geschaeftsprofil {
   const p = leeresProfil();
   p.p1 = { eigenerShop: true, shopSystem: 'Shopware 6', marktplaetze: ['Amazon', 'eBay'] };
   p.p2 = {
@@ -176,7 +176,7 @@ function talwindProfil(mitCZ: boolean): Geschaeftsprofil {
   return p;
 }
 
-function seesternProfil(): Geschaeftsprofil {
+function wohnenProfil(): Geschaeftsprofil {
   const p = leeresProfil();
   p.p1 = { eigenerShop: true, shopSystem: 'Shopify', marktplaetze: ['Otto', 'Kaufland'] };
   p.p2 = { eigenversandDE: true, lager: [] };
@@ -196,7 +196,7 @@ function seesternProfil(): Geschaeftsprofil {
   return p;
 }
 
-function kleinwerkProfil(): Geschaeftsprofil {
+function manufakturProfil(): Geschaeftsprofil {
   const p = leeresProfil();
   p.p1 = { eigenerShop: true, shopSystem: 'WooCommerce', marktplaetze: ['Etsy'] };
   p.p3 = { laender: ['DE', 'AT', 'FR'], b2bAnteilProzent: 0, b2bEU: false, b2bInland: false };
@@ -213,7 +213,7 @@ function kleinwerkProfil(): Geschaeftsprofil {
   return p;
 }
 
-function pixelhafenProfil(): Geschaeftsprofil {
+function elektronikProfil(): Geschaeftsprofil {
   const p = leeresProfil();
   p.p1 = { eigenerShop: true, shopSystem: 'Shopware 6', marktplaetze: ['Amazon'] };
   p.p2 = { eigenversandDE: false, lager: [{ land: 'DE', seit: '2019-02', art: '3PL' }] };
@@ -696,21 +696,21 @@ async function main() {
     return neu;
   };
 
-  // ------------------------------------------------------------- Talwind --
-  const talwind = await mandant(DEMO_IDS.talwind);
+  // ------------------------------------------------------- Beispiel Outdoor --
+  const outdoor = await mandant(DEMO_IDS.outdoor);
   const jana = person(DEMO_IDS.jana);
   const murat = person(DEMO_IDS.murat);
   const sabine = person(DEMO_IDS.sabine);
 
   const tw = await baueProgramm({
-    mandantId: talwind.id,
+    mandantId: outdoor.id,
     bt: anna,
     hb: leon,
     vertretung: thomas,
     mandantDurchfuehrend: murat,
     mandantVertretung: sabine,
     gv: jana,
-    profil: talwindProfil(false),
+    profil: outdoorProfil(false),
     angelegt: utc(2026, 2, 15),
     version1Am: utc(2026, 3, 1),
     zieleFreigegeben: true,
@@ -732,7 +732,7 @@ async function main() {
     data: {
       programmId: tw.programmId,
       version: 2,
-      antworten: talwindProfil(true) as unknown as Prisma.InputJsonValue,
+      antworten: outdoorProfil(true) as unknown as Prisma.InputJsonValue,
       gueltigAb: utc(2026, 10, 1),
       erstelltVon: leon.id,
       createdAt: zeit(utc(2026, 10, 1), 10),
@@ -1311,13 +1311,13 @@ async function main() {
 
   // CMS-Beschreibung: v1.0 abgelöst, v1.1 freigegeben, v1.2 beim Mandanten, v1.3 Entwurf.
   const snap = (nummer: string, abs: Abschnitt[]) => {
-    const snapshot = { nummer, mandant: talwind.name, abschnitte: abs, eingefroren: true };
+    const snapshot = { nummer, mandant: outdoor.name, abschnitte: abs, eingefroren: true };
     return {
       snapshot: snapshot as unknown as Prisma.InputJsonValue,
       snapshotSha256: createHash('sha256').update(kanonisch(snapshot)).digest('hex'),
     };
   };
-  const abs = abschnitte(talwind.name) as unknown as Prisma.InputJsonValue;
+  const abs = abschnitte(outdoor.name) as unknown as Prisma.InputJsonValue;
   await versionAnlegen(prisma, {
     programmId: tw.programmId,
     nummer: '1.0',
@@ -1329,7 +1329,7 @@ async function main() {
     reviewAm: utc(2026, 3, 9),
     freigegebenVon: jana.id,
     freigegebenAm: utc(2026, 3, 12),
-    ...snap('1.0', abschnitte(talwind.name)),
+    ...snap('1.0', abschnitte(outdoor.name)),
   });
   const v11 = await versionAnlegen(prisma, {
     programmId: tw.programmId,
@@ -1345,7 +1345,7 @@ async function main() {
     freigabeAngefordertAm: zeit(utc(2026, 6, 28), 9),
     freigegebenVon: jana.id,
     freigegebenAm: zeit(utc(2026, 6, 30), 11, 12),
-    ...snap('1.1', abschnitte(talwind.name)),
+    ...snap('1.1', abschnitte(outdoor.name)),
   });
   await audit(
     jana,
@@ -1369,7 +1369,7 @@ async function main() {
     reviewAm: zeit(utc(2026, 9, 29), 17),
     freigabeAngefordertAm: zeit(utc(2026, 9, 30), 8, 45),
     // Beim Mandanten liegt nur eingefrorener Inhalt (Freigabe prüft den SHA-256).
-    ...snap('1.2', abschnitte(talwind.name)),
+    ...snap('1.2', abschnitte(outdoor.name)),
   });
   await versionAnlegen(prisma, {
     programmId: tw.programmId,
@@ -1397,7 +1397,7 @@ async function main() {
       refId: 'steuerrichtlinie-1.1',
       titel: 'Steuerrichtlinie v1.1',
       inhalt:
-        'Steuerrichtlinie der Talwind Outdoor GmbH (Fassung 1.1)\n\n1. Wir erfüllen unsere steuerlichen Pflichten vollständig und fristgerecht.\n2. Änderungen an Verkaufskanälen, Lagern, Zielländern, Sortiment, Zahlungswegen oder Systemen melden wir der Kanzlei vor dem Start über das Portal.\n3. Fehler werden unverzüglich gemeldet; niemand erleidet dadurch Nachteile.\n4. Kontrollen werden nach Plan durchgeführt und mit Nachweisen belegt.',
+        'Steuerrichtlinie der Beispiel Outdoor GmbH (Fassung 1.1)\n\n1. Wir erfüllen unsere steuerlichen Pflichten vollständig und fristgerecht.\n2. Änderungen an Verkaufskanälen, Lagern, Zielländern, Sortiment, Zahlungswegen oder Systemen melden wir der Kanzlei vor dem Start über das Portal.\n3. Fehler werden unverzüglich gemeldet; niemand erleidet dadurch Nachteile.\n4. Kontrollen werden nach Plan durchgeführt und mit Nachweisen belegt.',
       angefordertVon: anna.id,
       angefordertAm: zeit(utc(2026, 9, 30), 9),
       empfaengerId: murat.id,
@@ -1422,19 +1422,19 @@ async function main() {
     { nummer: '1.3' },
   );
 
-  // ------------------------------------------------------------- Seestern --
-  const seestern = await mandant(DEMO_IDS.seestern);
+  // -------------------------------------------------------- Beispiel Wohnen --
+  const wohnen = await mandant(DEMO_IDS.wohnen);
   const clara = person(DEMO_IDS.clara);
   const ole = person(DEMO_IDS.ole);
   const ss = await baueProgramm({
-    mandantId: seestern.id,
+    mandantId: wohnen.id,
     bt: thomas,
     hb: leon,
     vertretung: anna,
     mandantDurchfuehrend: ole,
     mandantVertretung: clara,
     gv: clara,
-    profil: seesternProfil(),
+    profil: wohnenProfil(),
     angelegt: utc(2026, 6, 2),
     version1Am: utc(2026, 7, 1),
     zieleFreigegeben: true,
@@ -1449,7 +1449,7 @@ async function main() {
     programmId: ss.programmId,
     nummer: '1.0',
     status: 'KANZLEI_REVIEW',
-    abschnitte: abschnitte(seestern.name, true) as unknown as Prisma.InputJsonValue,
+    abschnitte: abschnitte(wohnen.name, true) as unknown as Prisma.InputJsonValue,
     createdAt: utc(2026, 9, 28),
     erstelltVon: leon.id,
     reviewAngefordertVon: leon.id,
@@ -1499,18 +1499,18 @@ async function main() {
     },
   });
 
-  // ------------------------------------------------------------- Kleinwerk --
-  const kleinwerk = await mandant(DEMO_IDS.kleinwerk);
+  // ---------------------------------------------------- Beispiel Manufaktur --
+  const manufaktur = await mandant(DEMO_IDS.manufaktur);
   const jonas = person(DEMO_IDS.jonas);
   const kw = await baueProgramm({
-    mandantId: kleinwerk.id,
+    mandantId: manufaktur.id,
     bt: anna,
     hb: leon,
     vertretung: thomas,
     mandantDurchfuehrend: jonas,
     mandantVertretung: jonas,
     gv: jonas,
-    profil: kleinwerkProfil(),
+    profil: manufakturProfil(),
     angelegt: utc(2026, 8, 20),
     version1Am: utc(2026, 9, 15),
     zieleFreigegeben: true,
@@ -1570,19 +1570,19 @@ async function main() {
     },
   });
 
-  // ------------------------------------------------------------ Pixelhafen --
-  const pixel = await mandant(DEMO_IDS.pixelhafen);
+  // ---------------------------------------------------- Beispiel Elektronik --
+  const elektronik = await mandant(DEMO_IDS.elektronik);
   const pia = person(DEMO_IDS.pia);
   const henrik = person(DEMO_IDS.henrik);
   const px = await baueProgramm({
-    mandantId: pixel.id,
+    mandantId: elektronik.id,
     bt: thomas,
     hb: leon,
     vertretung: anna,
     mandantDurchfuehrend: henrik,
     mandantVertretung: pia,
     gv: pia,
-    profil: pixelhafenProfil(),
+    profil: elektronikProfil(),
     angelegt: utc(2025, 1, 10),
     version1Am: utc(2025, 2, 1),
     zieleFreigegeben: true,
@@ -1596,14 +1596,14 @@ async function main() {
     programmId: px.programmId,
     nummer: '1.0',
     status: 'FREIGEGEBEN',
-    abschnitte: abschnitte(pixel.name) as unknown as Prisma.InputJsonValue,
+    abschnitte: abschnitte(elektronik.name) as unknown as Prisma.InputJsonValue,
     createdAt: utc(2025, 5, 2),
     erstelltVon: leon.id,
     reviewVon: thomas.id,
     reviewAm: utc(2025, 6, 10),
     freigegebenVon: pia.id,
     freigegebenAm: utc(2025, 6, 20),
-    ...snap('1.0', abschnitte(pixel.name)),
+    ...snap('1.0', abschnitte(elektronik.name)),
   });
   await prisma.landStand.createMany({
     data: ['AT', 'FR', 'IT'].map((land, i) => ({
@@ -1620,12 +1620,12 @@ async function main() {
   });
 
   // Mandant ohne Tax-CMS: Ausgangspunkt für den Einrichtungsassistenten (S3).
-  await mandant(DEMO_IDS.bergkamm);
+  await mandant(DEMO_IDS.roesterei);
 
   // Postausgang: Hinweis an die adressierte gesetzliche Vertreterin (Personen-ID, TS-06).
   await prisma.nachricht.create({
     data: {
-      mandantId: talwind.id,
+      mandantId: outdoor.id,
       empfaengerId: jana.id,
       empfaengerArt: 'KONTAKT',
       zweck: 'FREIGABE_ANGEFORDERT',

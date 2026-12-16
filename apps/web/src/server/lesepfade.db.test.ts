@@ -58,14 +58,14 @@ describe.skipIf(!AKTIV)('Demo-Lader lesepfade gegen PostgreSQL', () => {
     const nutzer = await brauchtKanzlei();
     const p = await ladePortfolio(nutzer);
     expect(p.zeilen).toHaveLength(5);
-    const talwind = p.zeilen.find((z) => z.mandant.id === DEMO_IDS.talwind)!;
-    expect(talwind).toMatchObject({
-      berufstraeger: 'StB Dr. Anna Roth',
-      bearbeitung: 'Leon Brandt',
+    const outdoor = p.zeilen.find((z) => z.mandant.id === DEMO_IDS.outdoor)!;
+    expect(outdoor).toMatchObject({
+      berufstraeger: 'StB Dr. Anna Muster',
+      bearbeitung: 'Leon Mustermann',
       darfBearbeiten: true,
       hatProgramm: true,
     });
-    expect(talwind.naechsterTermin?.datum).toBeInstanceOf(Date);
+    expect(outdoor.naechsterTermin?.datum).toBeInstanceOf(Date);
     const k = await ladeArbeitskorb(nutzer);
     expect(k.heute).toBeInstanceOf(Date);
     expect(k.mandantenZustaendig).toBeGreaterThan(0);
@@ -74,20 +74,20 @@ describe.skipIf(!AKTIV)('Demo-Lader lesepfade gegen PostgreSQL', () => {
   it('Staff-Seite: unbekannter Mandant 404 (TS-03), bekannter mit Rechten aus dem Service', async () => {
     als(DEMO_IDS.thomas);
     await expect(ladeStaffSeite(randomUUID(), {})).rejects.toMatchObject({ ziel: '404' });
-    const s = await ladeStaffSeite(DEMO_IDS.talwind, { stand: '2026-03-31' });
+    const s = await ladeStaffSeite(DEMO_IDS.outdoor, { stand: '2026-03-31' });
     expect(s.ctx.historisch).toBe(true);
     expect(s.darfBearbeiten).toBe(false);
     // Formulare senden den Stichtag nur im historischen Stand (Regel 6, Tageswechsel).
     expect(s.standFeld).toBe('2026-03-31');
-    const aktuell = await ladeStaffSeite(DEMO_IDS.seestern, {});
-    expect(aktuell.darfWuerdigen).toBe(true); // zuständiger BT für Seestern
+    const aktuell = await ladeStaffSeite(DEMO_IDS.wohnen, {});
+    expect(aktuell.darfWuerdigen).toBe(true); // zuständiger BT für Beispiel Wohnen
     expect(aktuell.ctx.historisch).toBe(false);
     expect(aktuell.standFeld).toBe('');
   });
 
   it('liesDemo ist nur lesend: die Datenbank weist jede Änderung ab', async () => {
     const vorher = await liesDemo((tx) =>
-      tx.mandant.findFirstOrThrow({ where: { id: DEMO_IDS.talwind } }),
+      tx.mandant.findFirstOrThrow({ where: { id: DEMO_IDS.outdoor } }),
     );
     await dbAbgewiesen(
       liesDemo((tx) =>
@@ -96,16 +96,16 @@ describe.skipIf(!AKTIV)('Demo-Lader lesepfade gegen PostgreSQL', () => {
       regel.nurLesend('UPDATE'),
     );
     const nachher = await liesDemo((tx) =>
-      tx.mandant.findFirstOrThrow({ where: { id: DEMO_IDS.talwind } }),
+      tx.mandant.findFirstOrThrow({ where: { id: DEMO_IDS.outdoor } }),
     );
     expect(nachher.name).toBe(vorher.name);
   });
 
   it('Kontext-Hülle: Mandantenkontakt sieht keinen fremden Mandanten', async () => {
     als(DEMO_IDS.jana);
-    expect(await ladeKontext(DEMO_IDS.seestern, '2026-10-16', false)).toBeNull();
-    expect((await ladeKontext(DEMO_IDS.talwind, '2026-10-16', false))?.mandant.id).toBe(
-      DEMO_IDS.talwind,
+    expect(await ladeKontext(DEMO_IDS.wohnen, '2026-10-16', false)).toBeNull();
+    expect((await ladeKontext(DEMO_IDS.outdoor, '2026-10-16', false))?.mandant.id).toBe(
+      DEMO_IDS.outdoor,
     );
   });
 
@@ -114,7 +114,10 @@ describe.skipIf(!AKTIV)('Demo-Lader lesepfade gegen PostgreSQL', () => {
     const { akteur } = await brauchtPortal();
     const start = await ladePortalStart(akteur);
     expect(start.rechte.portalLesen).toBe(true);
-    expect(start.team.map((t) => t.person.name)).toEqual(['StB Dr. Anna Roth', 'Leon Brandt']);
+    expect(start.team.map((t) => t.person.name)).toEqual([
+      'StB Dr. Anna Muster',
+      'Leon Mustermann',
+    ]);
     expect(start.aufgaben.every((a) => a.d.faelligAm instanceof Date)).toBe(true);
   });
 

@@ -21,7 +21,7 @@ export default async function StaffLayout({ children }: { children: ReactNode })
   return (
     <AppShell
       nutzer={person}
-      titel="Kanzlei Dr. Roth"
+      titel="Kanzlei Dr. Muster"
       untertitel="Tax-CMS · Kanzlei"
       gruppen={[
         {

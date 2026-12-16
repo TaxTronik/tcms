@@ -50,7 +50,7 @@ describe.skipIf(!AKTIV)('Endpunkte Einrichtungsassistent (App + PostgreSQL)', ()
     expect(nochmal.status).toBe(409);
   });
 
-  // kanzleikonsole s7nach (Bergkamm der Demo): Ohne Entwurf und ohne Zuständigkeit in der
+  // kanzleikonsole s7nach (Beispiel Kaffeerösterei der Demo): Ohne Entwurf und ohne Zuständigkeit in der
   // Query belegte der Plan Personen mit '' vor – Antwort verletzte EntwurfKontrolleSchema.
   it('ohne Entwurf und ohne Zuständigkeit: unbekannte Personen sind null, nie leer', async () => {
     for (const query of ['', `?berufstraegerId=${w.BT}`, `?bearbeitungId=${w.HB}`]) {

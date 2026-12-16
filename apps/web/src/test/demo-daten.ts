@@ -42,7 +42,7 @@ const LOESCHEN: readonly string[] = [
 
 /**
  * Setzt einen Demo-Mandanten auf „ohne Tax-CMS" zurück (Seed-Zustand von
- * Bergkamm). Mandantenanker und Kontaktrollen bleiben. Ohne Programm: keine
+ * Beispiel Kaffeerösterei). Mandantenanker und Kontaktrollen bleiben. Ohne Programm: keine
  * Änderung.
  */
 export async function setzeMandantOhneTcmsZurueck(mandantId: string): Promise<void> {

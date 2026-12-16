@@ -65,14 +65,14 @@ Anmeldung kein Passwort kennt, lauschen `pnpm dev` und `pnpm start` nur auf `127
 Datenbank, TS-11); die Demo nicht über `--hostname 0.0.0.0` im Netz freigeben. Sitzungen gelten nur im
 laufenden Prozess: Abmelden beendet die Sitzung serverseitig, ein Neustart beendet alle.
 
-| Person            | Rolle                                                | gut für                                                                |
-| ----------------- | ---------------------------------------------------- | ---------------------------------------------------------------------- |
-| Leon Brandt       | Kanzlei, Bearbeitung (alle Mandanten)                | Durchführen, Einreichen, Triage – §-153 ist für ihn gesperrt           |
-| StB Dr. Anna Roth | Berufsträgerin, Admin (Talwind, Kleinwerk, Bergkamm) | Gegenzeichnen, §-153-Würdigung, Freigaben als zweite Person, Audit-Log |
-| StB Thomas Kern   | Berufsträger (Seestern, Pixelhafen)                  | Kanzlei-Review der Seestern-Beschreibung                               |
-| Jana Weller       | Talwind, Geschäftsführerin                           | Freigaben mit E-Mail-Code im Portal                                    |
-| Murat Aydin       | Talwind, Tax-Compliance-Beauftragter                 | Kontrollaufgaben, Ereignis melden, Kenntnisnahme                       |
-| Sabine Kraus      | Talwind, Buchhaltung                                 | Bestätigung als zweite Person beim Mandanten                           |
+| Person              | Rolle                                                                                  | gut für                                                                |
+| ------------------- | -------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| Leon Mustermann     | Kanzlei, Bearbeitung (alle Mandanten)                                                  | Durchführen, Einreichen, Triage – §-153 ist für ihn gesperrt           |
+| StB Dr. Anna Muster | Berufsträgerin, Admin (Beispiel Outdoor, Beispiel Manufaktur, Beispiel Kaffeerösterei) | Gegenzeichnen, §-153-Würdigung, Freigaben als zweite Person, Audit-Log |
+| StB Thomas Probe    | Berufsträger (Beispiel Wohnen, Beispiel Elektronik)                                    | Kanzlei-Review der Beispiel-Wohnen-Beschreibung                        |
+| Jana Beispiel       | Beispiel Outdoor, Geschäftsführerin                                                    | Freigaben mit E-Mail-Code im Portal                                    |
+| Murat Beispiel      | Beispiel Outdoor, Tax-Compliance-Beauftragter                                          | Kontrollaufgaben, Ereignis melden, Kenntnisnahme                       |
+| Sabine Musterfrau   | Beispiel Outdoor, Buchhaltung                                                          | Bestätigung als zweite Person beim Mandanten                           |
 
 Bestätigungscodes landen im **Postausgang (Entwicklung)** unter Administration; im Portal zeigt
 die Freigaben-Seite im Entwicklungsmodus zusätzlich die letzte Nachricht an die angemeldete Person.
@@ -82,11 +82,11 @@ Eine Freigabe erteilt nur die adressierte Person (TS-06); Codefristen laufen auf
 
 | Mandant                      | Zustand                                                                                                                                                                               |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Talwind Outdoor GmbH         | Phase 6, Wirksamkeitszeitraum Monat 4 von 6: Gegenzeichnungen offen, zwei überfällige Kontrollen, §-153-Würdigung F-2026-007 offen, neue Ereignisse, Beschreibung v1.2 beim Mandanten |
-| Seestern Home & Living GmbH  | Phase 4: Beschreibung v1.0 im Kanzlei-Review                                                                                                                                          |
-| Kleinwerk Manufaktur UG      | Phase 3: Kontrollen ohne Designbeurteilung, Lieferschwelle bei 84 %                                                                                                                   |
-| Pixelhafen Electronics KG    | Phase 7: Wirksamkeitszeitraum 2025 abgeschlossen                                                                                                                                      |
-| Bergkamm Kaffeerösterei GmbH | noch kein Tax-CMS – Einrichtungsassistent starten                                                                                                                                     |
+| Beispiel Outdoor GmbH        | Phase 6, Wirksamkeitszeitraum Monat 4 von 6: Gegenzeichnungen offen, zwei überfällige Kontrollen, §-153-Würdigung F-2026-007 offen, neue Ereignisse, Beschreibung v1.2 beim Mandanten |
+| Beispiel Wohnen GmbH         | Phase 4: Beschreibung v1.0 im Kanzlei-Review                                                                                                                                          |
+| Beispiel Manufaktur UG       | Phase 3: Kontrollen ohne Designbeurteilung, Lieferschwelle bei 84 %                                                                                                                   |
+| Beispiel Elektronik KG       | Phase 7: Wirksamkeitszeitraum 2025 abgeschlossen                                                                                                                                      |
+| Beispiel Kaffeerösterei GmbH | noch kein Tax-CMS – Einrichtungsassistent starten                                                                                                                                     |
 
 `TCMS_DEMO_TODAY=2026-10-16` legt das fachliche „Heute" der Demo-Uhr fest (nur `apps/web`; der
 Dienst nutzt immer die echte Uhr). Audit-Zeitstempel sind immer echte Zeit. Leer lassen, damit die
@@ -193,7 +193,7 @@ auch, wenn das Muster nur dort steht oder eine andere Regel abweist. Der statisc
 
 Die Web-DB-Tests (`DB_TESTS=1 pnpm --filter @tcms/web test`) laufen gegen eine geseedete Datenbank
 mit `DATABASE_URL` und `DATABASE_OWNER_URL`. Sie legen ihre Fixtures selbst an bzw. räumen
-verbrauchte Demodaten ab (Bergkamm wird vor dem Einrichtungstest über die Eigentümerrolle auf „ohne
+verbrauchte Demodaten ab (Beispiel Kaffeerösterei wird vor dem Einrichtungstest über die Eigentümerrolle auf „ohne
 Tax-CMS" zurückgesetzt) und sind damit wiederholbar.
 
 ## Aufbau

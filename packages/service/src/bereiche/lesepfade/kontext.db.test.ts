@@ -12,9 +12,9 @@ import { leseKontext } from './kontext';
 import { fehlerVon, im, kanzlei, kontakt } from './testhilfen';
 
 const AKTIV = process.env['DB_TESTS'] === '1';
-const anna = kanzlei(DEMO_IDS.anna, DEMO_IDS.talwind, { admin: true, bt: true, zustaendig: true });
-const thomas = kanzlei(DEMO_IDS.thomas, DEMO_IDS.talwind, { bt: true });
-const leon = kanzlei(DEMO_IDS.leon, DEMO_IDS.talwind, { hb: true });
+const anna = kanzlei(DEMO_IDS.anna, DEMO_IDS.outdoor, { admin: true, bt: true, zustaendig: true });
+const thomas = kanzlei(DEMO_IDS.thomas, DEMO_IDS.outdoor, { bt: true });
+const leon = kanzlei(DEMO_IDS.leon, DEMO_IDS.outdoor, { hb: true });
 
 describe.skipIf(!AKTIV)('leseKontext gegen PostgreSQL', () => {
   let entsperren: (() => Promise<void>) | undefined;
@@ -26,7 +26,7 @@ describe.skipIf(!AKTIV)('leseKontext gegen PostgreSQL', () => {
   });
 
   it('liefert eine streng vertragsgemäße, JSON-serialisierbare Antwort', async () => {
-    const a = await im(anna, (ctx) => leseKontext(ctx, { mandantId: DEMO_IDS.talwind }));
+    const a = await im(anna, (ctx) => leseKontext(ctx, { mandantId: DEMO_IDS.outdoor }));
     expect(KontextAntwortSchema.parse(a)).toEqual(a);
     expect(JSON.parse(JSON.stringify(a))).toEqual(a);
     expect(a.heute).toBe('2026-10-16');
@@ -41,7 +41,7 @@ describe.skipIf(!AKTIV)('leseKontext gegen PostgreSQL', () => {
     const r = async (a: typeof anna, stand?: string) =>
       (
         await im(a, (ctx) =>
-          leseKontext(ctx, { mandantId: DEMO_IDS.talwind, ...(stand ? { stand } : {}) }),
+          leseKontext(ctx, { mandantId: DEMO_IDS.outdoor, ...(stand ? { stand } : {}) }),
         )
       ).rechte;
     expect(await r(anna)).toEqual({ bearbeiten: true, wuerdigen: true });
@@ -52,8 +52,8 @@ describe.skipIf(!AKTIV)('leseKontext gegen PostgreSQL', () => {
 
   it('Mandantenkontakte erhalten den Kanzlei-Kontext nie (auch mit aktiver Rolle)', async () => {
     const f = await fehlerVon(
-      im(kontakt(DEMO_IDS.jana, DEMO_IDS.talwind), (ctx) =>
-        leseKontext(ctx, { mandantId: DEMO_IDS.talwind }),
+      im(kontakt(DEMO_IDS.jana, DEMO_IDS.outdoor), (ctx) =>
+        leseKontext(ctx, { mandantId: DEMO_IDS.outdoor }),
       ),
     );
     expect(f.code).toBe('NICHT_GEFUNDEN');
@@ -61,12 +61,12 @@ describe.skipIf(!AKTIV)('leseKontext gegen PostgreSQL', () => {
 
   it('fremder Mandant und ungültige Eingabe', async () => {
     const fremd = await fehlerVon(
-      im(anna, (ctx) => leseKontext(ctx, { mandantId: DEMO_IDS.seestern })),
+      im(anna, (ctx) => leseKontext(ctx, { mandantId: DEMO_IDS.wohnen })),
     );
     expect(fremd.code).toBe('NICHT_GEFUNDEN');
     const falsch = await fehlerVon(
       im(anna, (ctx) =>
-        leseKontext(ctx, { mandantId: DEMO_IDS.talwind, x: 1 } as unknown as KontextEingabe),
+        leseKontext(ctx, { mandantId: DEMO_IDS.outdoor, x: 1 } as unknown as KontextEingabe),
       ),
     );
     expect(falsch.code).toBe('UNGUELTIG');
@@ -80,7 +80,7 @@ describe.skipIf(!AKTIV)('leseKontext gegen PostgreSQL', () => {
       // Registrierung“, Teil eines Katalogtitels – die Prüfung unten schlüge dann fehl).
       const x = await tx.feststellung.findFirstOrThrow({
         where: {
-          programm: { mandantId: DEMO_IDS.talwind },
+          programm: { mandantId: DEMO_IDS.outdoor },
           erfasstVon: { not: DEMO_IDS.thomas },
           nummer: { startsWith: 'F-2026-' },
           erfasstAm: { lt: new Date('2026-10-16T00:00:00Z') },
@@ -93,7 +93,7 @@ describe.skipIf(!AKTIV)('leseKontext gegen PostgreSQL', () => {
     });
     try {
       expect(beteiligteVon(f)).not.toContain(DEMO_IDS.thomas);
-      const a = await im(thomas, (ctx) => leseKontext(ctx, { mandantId: DEMO_IDS.talwind }));
+      const a = await im(thomas, (ctx) => leseKontext(ctx, { mandantId: DEMO_IDS.outdoor }));
       const m = a.feststellungen.find((x) => x.id === f.id)!;
       expect(m).toEqual({
         maskiert: true,
@@ -104,7 +104,7 @@ describe.skipIf(!AKTIV)('leseKontext gegen PostgreSQL', () => {
         erfasstAm: f.erfasstAm.toISOString(),
       });
       expect(JSON.stringify(a)).not.toContain(f.titel);
-      const sichtbar = await im(anna, (ctx) => leseKontext(ctx, { mandantId: DEMO_IDS.talwind }));
+      const sichtbar = await im(anna, (ctx) => leseKontext(ctx, { mandantId: DEMO_IDS.outdoor }));
       expect(sichtbar.feststellungen.find((x) => x.id === f.id)).toMatchObject({
         maskiert: false,
         titel: f.titel,

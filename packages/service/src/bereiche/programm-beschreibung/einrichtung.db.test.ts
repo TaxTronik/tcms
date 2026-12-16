@@ -92,7 +92,7 @@ describe.skipIf(!AKTIV)('Einrichtungsassistent (Service, PostgreSQL)', () => {
   });
 
   it('ohne Entwurf und ohne Zuständigkeit: unbekannte Personen null, nie leer (Vertrag)', async () => {
-    // kanzleikonsole s7nach (Bergkamm der Demo): ohne berufstraegerId/bearbeitungId
+    // kanzleikonsole s7nach (Beispiel Kaffeerösterei der Demo): ohne berufstraegerId/bearbeitungId
     // belegte der Plan Personen mit '' vor.
     for (const personenQuery of [
       {},

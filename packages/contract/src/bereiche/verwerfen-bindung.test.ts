@@ -100,10 +100,10 @@ describe('Portal-Meldung: `benachrichtigen` adressiert nur über die ID', () => 
   };
 
   it('Name optional, ID Pflicht', () => {
-    for (const benachrichtigen of [{ id: ANTRAG }, { id: ANTRAG, name: 'Leon Brandt' }, null]) {
+    for (const benachrichtigen of [{ id: ANTRAG }, { id: ANTRAG, name: 'Leon Mustermann' }, null]) {
       expect(PortalMeldungBodySchema.safeParse({ ...meldung, benachrichtigen }).success).toBe(true);
     }
-    for (const benachrichtigen of [{ name: 'Leon Brandt' }, { id: ANTRAG, name: '' }]) {
+    for (const benachrichtigen of [{ name: 'Leon Mustermann' }, { id: ANTRAG, name: '' }]) {
       expect(PortalMeldungBodySchema.safeParse({ ...meldung, benachrichtigen }).success).toBe(
         false,
       );

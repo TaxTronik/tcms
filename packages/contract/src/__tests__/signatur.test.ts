@@ -46,7 +46,7 @@ function claims(over: Partial<AkteurClaims> = {}): AkteurClaims {
     tnt: TENANT,
     sub: PERSON,
     knd: 'KANZLEI',
-    nam: 'StB Dr. Anna Roth',
+    nam: 'StB Dr. Anna Muster',
     rol: { adm: true, bt: true },
     cli: { id: MANDANT, bt: true, hb: false },
     req: { m: 'POST', p: PFAD, b: bodySha256(BODY) },
@@ -159,7 +159,7 @@ describe('pruefeAkteur – Größe und Struktur', () => {
     // Payload so wählen, dass die Länge nicht durch 3 teilbar ist (Padding möglich).
     let c = claims();
     for (let n = 0; Buffer.byteLength(JSON.stringify(c)) % 3 === 0; n++) {
-      c = claims({ nam: `Anna Roth${'x'.repeat(n + 1)}` });
+      c = claims({ nam: `Anna Muster${'x'.repeat(n + 1)}` });
     }
     const [h, p, s] = roh(HEADER, JSON.stringify(c)).split('.') as [string, string, string];
     const gepadded = Buffer.from(p, 'base64url').toString('base64').replace(/[^=]/g, '');
@@ -194,7 +194,7 @@ describe('pruefeAkteur – Größe und Struktur', () => {
   it('weist eine nicht kanonische Payload-Kodierung ab', () => {
     let c = claims();
     for (let n = 0; Buffer.byteLength(JSON.stringify(c)) % 3 === 0; n++) {
-      c = claims({ nam: `Anna Roth${'y'.repeat(n + 1)}` });
+      c = claims({ nam: `Anna Muster${'y'.repeat(n + 1)}` });
     }
     const [h, p, s] = roh(HEADER, JSON.stringify(c)).split('.') as [string, string, string];
     const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
@@ -340,11 +340,14 @@ describe('pruefeAkteur – Payload und Claims', () => {
   });
 
   it('weist ungültiges UTF-8 innerhalb eines JSON-Strings ab (sonst U+FFFD im Namen)', () => {
-    const [vor, nach] = JSON.stringify(claims({ nam: 'Anna#Roth' })).split('#') as [string, string];
+    const [vor, nach] = JSON.stringify(claims({ nam: 'Anna#Muster' })).split('#') as [
+      string,
+      string,
+    ];
     const bytes = Buffer.concat([Buffer.from(vor), Buffer.from([0xff]), Buffer.from(nach)]);
     expect(grund(roh(HEADER, bytes))).toBe('PAYLOAD');
     // Gegenprobe: dieselben Claims mit gültigem Zeichen werden akzeptiert.
-    expect(pruefe(roh(HEADER, JSON.stringify(claims({ nam: 'Anna�Roth' })))).ok).toBe(true);
+    expect(pruefe(roh(HEADER, JSON.stringify(claims({ nam: 'Anna�Muster' })))).ok).toBe(true);
   });
 
   it('weist doppelte Claims ab, auch escaped und verschachtelt', () => {
@@ -478,13 +481,13 @@ describe('pruefeAkteur – Payload und Claims', () => {
   // als U+FFFD – der Eintrag passte danach nie mehr zu seinem Hash.
   const NAM_UNZULAESSIG: Record<string, string> = {
     'einzelnes hohes Surrogat': 'Anna \ud83d',
-    'einzelnes tiefes Surrogat': 'Anna \ude00 Roth',
-    RLO: 'Jana \u202e RELLEW',
+    'einzelnes tiefes Surrogat': 'Anna \ude00 Muster',
+    RLO: 'Jana \u202e LEIPSIEB',
     LF: 'Jana\nBcc: x',
     CRLF: 'Jana\r\nBcc: x',
-    NUL: 'Anna\u0000Roth',
+    NUL: 'Anna\u0000Muster',
     ESC: 'Anna\u001b[31m',
-    ZWSP: 'Anna\u200bRoth',
+    ZWSP: 'Anna\u200bMuster',
     'Tag-Zeichen': 'Anna\u{e0041}',
     'nur Braille-Leerzeichen': '\u2800\u2800',
   };
@@ -501,8 +504,8 @@ describe('pruefeAkteur – Payload und Claims', () => {
 
   it('nimmt übliche Namen an (Umlaute, Akzente, Bindestrich, Emoji außerhalb der BMP)', () => {
     for (const nam of [
-      'StB Dr. Anna Müller-Lüdenscheidt',
-      'Łukasz Żółć',
+      'StB Dr. Anna Musterfrau-Lüdenbeispiel',
+      'Łukasz Przykładowy-Żółć',
       'Zustell-Worker \u{1f4ec}',
       'x'.repeat(200),
       '\u{1f600}'.repeat(200),
@@ -732,7 +735,7 @@ describe('akteurAusClaims', () => {
       art: 'KANZLEI',
       tenantId: TENANT,
       id: PERSON,
-      name: 'StB Dr. Anna Roth',
+      name: 'StB Dr. Anna Muster',
       istAdmin: true,
       istBerufstraeger: true,
       mandant: { id: MANDANT, zustaendigBerufstraeger: true, hauptbearbeitung: false },
@@ -743,7 +746,7 @@ describe('akteurAusClaims', () => {
       art: 'MANDANT',
       tenantId: TENANT,
       id: PERSON,
-      name: 'StB Dr. Anna Roth',
+      name: 'StB Dr. Anna Muster',
       mandantId: MANDANT,
     });
     const system = claims({ knd: 'SYSTEM', nam: 'Zustellung kanzleikonsole' });

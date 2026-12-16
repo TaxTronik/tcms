@@ -184,15 +184,15 @@ describe.skipIf(!AKTIV)('Endpunkte CMS-Beschreibung und Freigaben (App + Postgre
       abschnitte: [{ key: 'organisation', bloecke: [{ typ: 'baustein', art: 'VERANTWORTUNG' }] }],
       bausteine: {
         VERANTWORTUNG: {
-          rollen: [{ rolle: 'Gesetzliche Vertretung', name: 'Jana Weller' }],
+          rollen: [{ rolle: 'Gesetzliche Vertretung', name: 'Jana Beispiel' }],
           kontrollen: [
             {
               code: 'K-EC-02',
               titel: 'Abgleich',
               partei: 'MANDANT',
-              durchfuehrend: 'Murat Aydin',
-              vertretung: 'Sabine Kraus',
-              gegenzeichnung: 'Sabine Kraus (Mandant)',
+              durchfuehrend: 'Murat Beispiel',
+              vertretung: 'Sabine Musterfrau',
+              gegenzeichnung: 'Sabine Musterfrau (Mandant)',
             },
           ],
         },
@@ -297,7 +297,7 @@ describe.skipIf(!AKTIV)('Endpunkte CMS-Beschreibung und Freigaben (App + Postgre
       },
       ungueltig: {
         body: {
-          empfaengerId: 'Jana Weller',
+          empfaengerId: 'Jana Beispiel',
           verantwortung: { berufstraeger: null, bearbeitung: null },
           namen: [],
         },
@@ -308,7 +308,7 @@ describe.skipIf(!AKTIV)('Endpunkte CMS-Beschreibung und Freigaben (App + Postgre
       methode: 'POST',
       pfad: (x) => `${m(x)}/ziele/freigabe`,
       body: { empfaengerId: w.GV },
-      ungueltig: { body: { empfaengerId: 'Jana Weller' } },
+      ungueltig: { body: { empfaengerId: 'Jana Beispiel' } },
     },
     {
       name: 'Neuadressierung',

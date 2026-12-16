@@ -63,7 +63,7 @@ describe.skipIf(!AKTIV)('Demo-Action Beschreibung: Freigabe anfordern', () => {
 
   it('Mandantenkontakt: „nicht gefunden" statt Auskunft über gesetzliche Vertretungen', async () => {
     sitzung = erzeugeCookie(DEMO_IDS.jana);
-    for (const mandantId of [ohneGv.mandantId, DEMO_IDS.talwind, DEMO_IDS.seestern]) {
+    for (const mandantId of [ohneGv.mandantId, DEMO_IDS.outdoor, DEMO_IDS.wohnen]) {
       const r = await freigabeAnfordern(null, form({ ...ohneGv, mandantId }));
       expect(r, mandantId).toEqual({ fehler: 'Version nicht gefunden.' });
     }

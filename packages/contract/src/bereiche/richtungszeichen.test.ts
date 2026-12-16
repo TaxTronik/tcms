@@ -250,7 +250,7 @@ describe('unzulässige Zeichen: eine Regel für Stammdaten und Dateinamen', () =
   });
 
   it('lässt übliche Namen zu (Umlaute, Akzente, Leerzeichen, Emoji ohne Selektor)', () => {
-    for (const name of ['Müller & Söhne', 'Café Crème', 'A B', 'Łódź Sp. z o.o.', 'Ελληνικά']) {
+    for (const name of ['Musterbüro & Söhne', 'Café Crème', 'A B', 'Łódź Sp. z o.o.', 'Ελληνικά']) {
       expect(MandantAnkerBodySchema.safeParse({ name, rechtsform: 'KG' }).success, name).toBe(true);
     }
     for (const dateiname of ['Prüfung 2026.pdf', `Bericht ${z(0x1f600)}.pdf`, 'a b.pdf']) {

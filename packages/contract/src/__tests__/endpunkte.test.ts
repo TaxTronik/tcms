@@ -287,7 +287,7 @@ describe('Endpunktregister', () => {
       art: 'KANZLEI',
       tenantId: '11111111-1111-4111-8111-111111111111',
       id: '22222222-2222-4222-8222-222222222222',
-      name: 'StB Dr. Anna Roth',
+      name: 'StB Dr. Anna Muster',
       istAdmin: false,
       istBerufstraeger: true,
       mandant: null,
@@ -299,7 +299,7 @@ describe('Endpunktregister', () => {
         art: 'MANDANT',
         tenantId: kanzlei.tenantId,
         id: kanzlei.id,
-        name: 'Jana Weller',
+        name: 'Jana Beispiel',
         mandantId: '3c3c3c3c-3333-4333-8333-33333333abcd',
       }).success,
     ).toBe(true);

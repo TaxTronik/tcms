@@ -56,7 +56,7 @@ const als = (personId: string) => {
   sitzung = erzeugeCookie(personId);
 };
 const imDemo = <T>(fn: Parameters<typeof mitTenant<T>>[1]) => mitTenant(DEMO_TENANT_ID, fn);
-const T = DEMO_IDS.talwind;
+const T = DEMO_IDS.outdoor;
 
 async function umleitungVon(p: Promise<unknown>): Promise<string> {
   try {
@@ -192,7 +192,7 @@ describe.skipIf(!AKTIV)('Demo feststellungen-ereignisse gegen PostgreSQL', () =>
     expect(ok.headers.get('x-content-type-options')).toBe('nosniff');
     expect(ok.headers.get('content-security-policy')).toMatch(/sandbox/);
     // Anderer Mandant im Pfad, unbekannter Hash, ungültiger Hash, Mandantenkontakt.
-    expect((await anfrage(DEMO_IDS.seestern, ereignisId, sha)).status).toBe(404);
+    expect((await anfrage(DEMO_IDS.wohnen, ereignisId, sha)).status).toBe(404);
     expect((await anfrage(T, ereignisId, 'b'.repeat(64))).status).toBe(404);
     expect((await anfrage(T, ereignisId, 'kaputt')).status).toBe(400);
     als(DEMO_IDS.jana);

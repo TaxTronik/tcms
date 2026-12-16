@@ -68,9 +68,9 @@ async function fehlerVon(p: Promise<unknown>): Promise<DienstFehler> {
   throw new Error('Kein Fehler, obwohl einer erwartet war');
 }
 
-const anna = kanzlei(DEMO_IDS.anna, DEMO_IDS.talwind, { admin: true, bt: true, zustaendig: true });
-// Thomas: Berufsträger der Kanzlei mit Zugriff auf Talwind, aber dort weder zuständig noch Admin.
-const thomas = kanzlei(DEMO_IDS.thomas, DEMO_IDS.talwind, { bt: true });
+const anna = kanzlei(DEMO_IDS.anna, DEMO_IDS.outdoor, { admin: true, bt: true, zustaendig: true });
+// Thomas: Berufsträger der Kanzlei mit Zugriff auf Beispiel Outdoor, aber dort weder zuständig noch Admin.
+const thomas = kanzlei(DEMO_IDS.thomas, DEMO_IDS.outdoor, { bt: true });
 
 describe.skipIf(!AKTIV)('Tax-CMS-Kontext gegen PostgreSQL', () => {
   let vertraulichId = '';
@@ -80,10 +80,10 @@ describe.skipIf(!AKTIV)('Tax-CMS-Kontext gegen PostgreSQL', () => {
 
   beforeAll(async () => {
     entsperren = await sperreDemodaten();
-    // Eine Talwind-Feststellung, an der Thomas nicht beteiligt ist, vertraulich setzen.
+    // Eine Beispiel-Outdoor-Feststellung, an der Thomas nicht beteiligt ist, vertraulich setzen.
     await mitTenant(DEMO_TENANT_ID, async (tx) => {
       const kandidaten = await tx.feststellung.findMany({
-        where: { programm: { mandantId: DEMO_IDS.talwind }, vertraulich: false },
+        where: { programm: { mandantId: DEMO_IDS.outdoor }, vertraulich: false },
         include: { massnahmen: { select: { verantwortlich: true } } },
         orderBy: { nummer: 'asc' },
       });
@@ -110,10 +110,10 @@ describe.skipIf(!AKTIV)('Tax-CMS-Kontext gegen PostgreSQL', () => {
 
   it('lädt den Kontext für eine Kanzleiperson mit Bezug (aktueller Stand)', async () => {
     angefragt.length = 0;
-    const k = await lade(anna, { mandantId: DEMO_IDS.talwind });
+    const k = await lade(anna, { mandantId: DEMO_IDS.outdoor });
     expect(k.mandant).toEqual({
-      id: DEMO_IDS.talwind,
-      name: 'Talwind Outdoor GmbH',
+      id: DEMO_IDS.outdoor,
+      name: 'Beispiel Outdoor GmbH',
       rechtsform: 'KapG',
       datevNr: '4711',
     });
@@ -134,61 +134,61 @@ describe.skipIf(!AKTIV)('Tax-CMS-Kontext gegen PostgreSQL', () => {
   });
 
   it('Stichtag: vor heute historisch, ab heute aktueller Stand', async () => {
-    const alt = await lade(anna, { mandantId: DEMO_IDS.talwind, stand: '2026-03-31' });
+    const alt = await lade(anna, { mandantId: DEMO_IDS.outdoor, stand: '2026-03-31' });
     expect(alt.historisch).toBe(true);
     expect(alt.stand.toISOString()).toBe('2026-03-31T00:00:00.000Z');
-    const zukunft = await lade(anna, { mandantId: DEMO_IDS.talwind, stand: '2027-01-01' });
+    const zukunft = await lade(anna, { mandantId: DEMO_IDS.outdoor, stand: '2027-01-01' });
     expect(zukunft.historisch).toBe(false);
     expect(zukunft.stand.toISOString()).toBe('2026-10-16T00:00:00.000Z');
   });
 
   it('Mandantenkontakt mit aktiver Rolle liest den eigenen Mandanten', async () => {
-    const k = await lade(kontakt(DEMO_IDS.jana, DEMO_IDS.talwind), {
-      mandantId: DEMO_IDS.talwind,
+    const k = await lade(kontakt(DEMO_IDS.jana, DEMO_IDS.outdoor), {
+      mandantId: DEMO_IDS.outdoor,
     });
-    expect(k.mandant.id).toBe(DEMO_IDS.talwind);
+    expect(k.mandant.id).toBe(DEMO_IDS.outdoor);
   });
 
   it('TS-03: ohne bestätigten Bezug kein Lesen – auch nicht als Admin', async () => {
     const ohne = kanzlei(DEMO_IDS.anna, null, { admin: true, bt: true });
-    expect((await fehlerVon(lade(ohne, { mandantId: DEMO_IDS.talwind }))).code).toBe(
+    expect((await fehlerVon(lade(ohne, { mandantId: DEMO_IDS.outdoor }))).code).toBe(
       'NICHT_GEFUNDEN',
     );
     // Bezug auf einen anderen Mandanten desselben Tenants.
-    const anderer = kanzlei(DEMO_IDS.anna, DEMO_IDS.seestern, { admin: true, bt: true });
-    expect((await fehlerVon(lade(anderer, { mandantId: DEMO_IDS.talwind }))).code).toBe(
+    const anderer = kanzlei(DEMO_IDS.anna, DEMO_IDS.wohnen, { admin: true, bt: true });
+    expect((await fehlerVon(lade(anderer, { mandantId: DEMO_IDS.outdoor }))).code).toBe(
       'NICHT_GEFUNDEN',
     );
   });
 
   it('TS-03: Mandantenkontakt nur beim eigenen Mandanten und nur mit aktiver Rolle', async () => {
-    // Jana (Talwind) fragt Seestern an.
+    // Jana (Beispiel Outdoor) fragt Beispiel Wohnen an.
     const fremd = await fehlerVon(
-      lade(kontakt(DEMO_IDS.jana, DEMO_IDS.talwind), { mandantId: DEMO_IDS.seestern }),
+      lade(kontakt(DEMO_IDS.jana, DEMO_IDS.outdoor), { mandantId: DEMO_IDS.wohnen }),
     );
     expect(fremd.code).toBe('NICHT_GEFUNDEN');
-    // Bestätigter Kontakt von Talwind ohne Rolle in MandantKontaktRolle.
+    // Bestätigter Kontakt von Beispiel Outdoor ohne Rolle in MandantKontaktRolle.
     const ohneRolle = await fehlerVon(
-      lade(kontakt(randomUUID(), DEMO_IDS.talwind), { mandantId: DEMO_IDS.talwind }),
+      lade(kontakt(randomUUID(), DEMO_IDS.outdoor), { mandantId: DEMO_IDS.outdoor }),
     );
     expect(ohneRolle.code).toBe('NICHT_GEFUNDEN');
   });
 
   it('fremder Tenant und unbekannte ID: dieselbe Antwort (kein Existenz-Orakel)', async () => {
-    // Bezug stimmt, aber der Akteur gehört zu einem anderen Tenant: RLS verbirgt Talwind.
-    const fremderTenant = kanzlei(randomUUID(), DEMO_IDS.talwind, {
+    // Bezug stimmt, aber der Akteur gehört zu einem anderen Tenant: RLS verbirgt Beispiel Outdoor.
+    const fremderTenant = kanzlei(randomUUID(), DEMO_IDS.outdoor, {
       tenantId: randomUUID(),
       admin: true,
       bt: true,
       zustaendig: true,
     });
-    const a = await fehlerVon(lade(fremderTenant, { mandantId: DEMO_IDS.talwind }));
+    const a = await fehlerVon(lade(fremderTenant, { mandantId: DEMO_IDS.outdoor }));
     const unbekannt = randomUUID();
     const b = await fehlerVon(
       lade(kanzlei(DEMO_IDS.anna, unbekannt, { admin: true }), { mandantId: unbekannt }),
     );
     const c = await fehlerVon(
-      lade(kanzlei(DEMO_IDS.anna, null, { admin: true }), { mandantId: DEMO_IDS.talwind }),
+      lade(kanzlei(DEMO_IDS.anna, null, { admin: true }), { mandantId: DEMO_IDS.outdoor }),
     );
     for (const f of [a, b, c]) {
       expect(f.code).toBe('NICHT_GEFUNDEN');
@@ -200,10 +200,10 @@ describe.skipIf(!AKTIV)('Tax-CMS-Kontext gegen PostgreSQL', () => {
   it('ungültige Eingaben: UNGUELTIG mit Feldern', async () => {
     for (const eingabe of [
       { mandantId: 'kein-uuid' },
-      { mandantId: DEMO_IDS.talwind, stand: '2026-02-30' },
-      { mandantId: DEMO_IDS.talwind, stand: '16.10.2026' },
-      { mandantId: DEMO_IDS.talwind, historisch: true },
-      { mandantId: DEMO_IDS.talwind, tenantId: randomUUID() },
+      { mandantId: DEMO_IDS.outdoor, stand: '2026-02-30' },
+      { mandantId: DEMO_IDS.outdoor, stand: '16.10.2026' },
+      { mandantId: DEMO_IDS.outdoor, historisch: true },
+      { mandantId: DEMO_IDS.outdoor, tenantId: randomUUID() },
       null,
     ]) {
       const f = await fehlerVon(lade(anna, eingabe));
@@ -213,12 +213,12 @@ describe.skipIf(!AKTIV)('Tax-CMS-Kontext gegen PostgreSQL', () => {
   });
 
   it('vertrauliche Feststellung: für Nicht-Beteiligte maskiert, für Admin sichtbar', async () => {
-    const offen = (await lade(anna, { mandantId: DEMO_IDS.talwind })).feststellungen.find(
+    const offen = (await lade(anna, { mandantId: DEMO_IDS.outdoor })).feststellungen.find(
       (f) => f.id === vertraulichId,
     );
     expect(offen).toMatchObject({ maskiert: false, titel: vertraulichTitel, vertraulich: true });
 
-    const maskiert = (await lade(thomas, { mandantId: DEMO_IDS.talwind })).feststellungen.find(
+    const maskiert = (await lade(thomas, { mandantId: DEMO_IDS.outdoor })).feststellungen.find(
       (f) => f.id === vertraulichId,
     );
     // Nur die Felder des dedizierten Lesepfads (RT-01).
@@ -234,7 +234,7 @@ describe.skipIf(!AKTIV)('Tax-CMS-Kontext gegen PostgreSQL', () => {
 
     // Mandantenkontakte sind nie Beteiligte im Sinne von `kannVertraulichLesen`.
     const portal = (
-      await lade(kontakt(DEMO_IDS.jana, DEMO_IDS.talwind), { mandantId: DEMO_IDS.talwind })
+      await lade(kontakt(DEMO_IDS.jana, DEMO_IDS.outdoor), { mandantId: DEMO_IDS.outdoor })
     ).feststellungen.find((f) => f.id === vertraulichId);
     expect(portal).toMatchObject({ maskiert: true });
   });
@@ -242,7 +242,7 @@ describe.skipIf(!AKTIV)('Tax-CMS-Kontext gegen PostgreSQL', () => {
   it('jeAktuellerKontext: je Mandant derselbe Kontext wie ladeKontext, auch über Blockgrenzen', async () => {
     const ohneNamen = ({ namen: _n, ...rest }: TcmsKontext) => rest;
     const zugang = (id: string) =>
-      id === DEMO_IDS.talwind
+      id === DEMO_IDS.outdoor
         ? thomas // nicht beteiligt: maskiert wie bei ladeKontext
         : kanzlei(DEMO_IDS.anna, id, { admin: true, bt: true, zustaendig: true });
     const einzeln = new Map<string, TcmsKontext>();
@@ -255,7 +255,7 @@ describe.skipIf(!AKTIV)('Tax-CMS-Kontext gegen PostgreSQL', () => {
         [
           ...DEMO_MANDANTEN.map((m) => ({ mandantId: m.id, akteur: zugang(m.id) })),
           {
-            mandantId: DEMO_IDS.talwind,
+            mandantId: DEMO_IDS.outdoor,
             akteur: anna, // doppelter Eintrag: der erste gilt
           },
         ],
@@ -268,8 +268,8 @@ describe.skipIf(!AKTIV)('Tax-CMS-Kontext gegen PostgreSQL', () => {
       expect(k.namen.size).toBe(0);
       expect(ohneNamen(k)).toEqual(ohneNamen(einzeln.get(k.mandant.id)!));
     }
-    const talwind = block.find((k) => k.mandant.id === DEMO_IDS.talwind)!;
-    expect(talwind.feststellungen.find((f) => f.id === vertraulichId)).toMatchObject({
+    const outdoor = block.find((k) => k.mandant.id === DEMO_IDS.outdoor)!;
+    expect(outdoor.feststellungen.find((f) => f.id === vertraulichId)).toMatchObject({
       maskiert: true,
     });
   });
@@ -281,15 +281,15 @@ describe.skipIf(!AKTIV)('Tax-CMS-Kontext gegen PostgreSQL', () => {
         ctx,
         [
           // Bezug auf einen anderen Mandanten als den angefragten: kein Leserecht.
-          { mandantId: DEMO_IDS.talwind, akteur: kanzlei(DEMO_IDS.anna, DEMO_IDS.seestern) },
+          { mandantId: DEMO_IDS.outdoor, akteur: kanzlei(DEMO_IDS.anna, DEMO_IDS.wohnen) },
           { mandantId: randomUUID(), akteur: kanzlei(DEMO_IDS.anna, null) },
-          { mandantId: DEMO_IDS.kleinwerk, akteur: kontakt(DEMO_IDS.jana, DEMO_IDS.talwind) },
-          { mandantId: DEMO_IDS.seestern, akteur: kanzlei(DEMO_IDS.anna, DEMO_IDS.seestern) },
+          { mandantId: DEMO_IDS.manufaktur, akteur: kontakt(DEMO_IDS.jana, DEMO_IDS.outdoor) },
+          { mandantId: DEMO_IDS.wohnen, akteur: kanzlei(DEMO_IDS.anna, DEMO_IDS.wohnen) },
         ],
         (k) => block.push(k.mandant.id),
       ),
     );
-    expect(block).toEqual([DEMO_IDS.seestern]);
+    expect(block).toEqual([DEMO_IDS.wohnen]);
   });
 
   it('Mandant.aktiv wirkt nicht: inaktiver Mandant wie jeder andere (Zugang steuert die kanzleikonsole)', async () => {
@@ -312,7 +312,7 @@ describe.skipIf(!AKTIV)('Tax-CMS-Kontext gegen PostgreSQL', () => {
   it('lädt nur, was der Kontext braucht: kein Snapshot der Beschreibungen, keine Werte der Durchführungen', async () => {
     const args: unknown[] = [];
     await imDienst(
-      kanzlei(DEMO_IDS.anna, DEMO_IDS.talwind, { admin: true, zustaendig: true }),
+      kanzlei(DEMO_IDS.anna, DEMO_IDS.outdoor, { admin: true, zustaendig: true }),
       PORTS,
       (ctx) => {
         const programm = new Proxy(ctx.tx.tcmsProgramm, {
@@ -329,7 +329,7 @@ describe.skipIf(!AKTIV)('Tax-CMS-Kontext gegen PostgreSQL', () => {
           get: (ziel, name, empfaenger) =>
             name === 'tcmsProgramm' ? programm : (Reflect.get(ziel, name, empfaenger) as unknown),
         });
-        return ladeKontext({ ...ctx, tx }, { mandantId: DEMO_IDS.talwind });
+        return ladeKontext({ ...ctx, tx }, { mandantId: DEMO_IDS.outdoor });
       },
     );
     const inhalt = (args[0] as { include: Record<string, { select?: Record<string, unknown> }> })

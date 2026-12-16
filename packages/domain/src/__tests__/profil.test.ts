@@ -6,7 +6,7 @@ import {
   type Geschaeftsprofil,
 } from '../index';
 
-function talwind(): Geschaeftsprofil {
+function outdoor(): Geschaeftsprofil {
   const p = leeresProfil();
   p.p1 = { eigenerShop: true, shopSystem: 'Shopware 6', marktplaetze: ['Amazon', 'eBay'] };
   p.p2 = {
@@ -35,14 +35,14 @@ function talwind(): Geschaeftsprofil {
 }
 
 describe('Risikovorschlag aus dem Geschäftsprofil', () => {
-  it('schlägt für Talwind 22 Risiken vor (alle außer Differenzbesteuerung)', () => {
-    const v = schlageRisikenVor(talwind());
+  it('schlägt für Beispiel Outdoor 22 Risiken vor (alle außer Differenzbesteuerung)', () => {
+    const v = schlageRisikenVor(outdoor());
     expect(v).toHaveLength(22);
     expect(v.map((x) => x.code)).not.toContain('EC-UST-14');
   });
 
   it('nennt den Grund aus dem Profil', () => {
-    const v = schlageRisikenVor(talwind());
+    const v = schlageRisikenVor(outdoor());
     expect(v.find((x) => x.code === 'EC-UST-05')?.grund).toBe('weil Lager PL seit 03/2025 (P2)');
     expect(v.find((x) => x.code === 'EC-UST-03')?.grund).toBe('weil OSS seit 07/2021 (P9)');
     expect(v.find((x) => x.code === 'EC-UST-09')?.kern).toBe(true);
@@ -55,6 +55,6 @@ describe('Risikovorschlag aus dem Geschäftsprofil', () => {
   });
 
   it('erkennt Lager ohne lokale Registrierung', () => {
-    expect(lagerOhneRegistrierung(talwind()).map((l) => l.land)).toEqual(['CZ']);
+    expect(lagerOhneRegistrierung(outdoor()).map((l) => l.land)).toEqual(['CZ']);
   });
 });

@@ -37,7 +37,7 @@ function satz(): BausteinSatzDaten {
           risikoappetit: 'MITTEL',
           freigabe: 'FREIGEGEBEN',
           freigegebenAm: '2026-10-01',
-          freigegebenVon: 'Jana Weller',
+          freigegebenVon: 'Jana Beispiel',
           freigegebenVonId: P1,
         },
       ],
@@ -67,7 +67,7 @@ function satz(): BausteinSatzDaten {
           partei: 'MANDANT',
           schluessel: true,
           design: 'ANGEMESSEN',
-          designVon: 'StB Roth',
+          designVon: 'StB Muster',
           designVonId: P2,
           designAm: '2026-09-01',
           risikoCodes: ['EC-UST-01'],
@@ -75,15 +75,15 @@ function satz(): BausteinSatzDaten {
       ],
     },
     VERANTWORTUNG: {
-      rollen: [{ rolle: 'Gesetzliche Vertretung', name: 'Jana Weller', personId: P1 }],
+      rollen: [{ rolle: 'Gesetzliche Vertretung', name: 'Jana Beispiel', personId: P1 }],
       kontrollen: [
         {
           code: 'K-EC-02',
           titel: 'Abgleich',
           partei: 'MANDANT',
-          durchfuehrend: 'Murat Aydin',
-          vertretung: 'Sabine Kraus',
-          gegenzeichnung: 'Sabine Kraus',
+          durchfuehrend: 'Murat Beispiel',
+          vertretung: 'Sabine Musterfrau',
+          gegenzeichnung: 'Sabine Musterfrau',
           gegenzeichnungMandant: true,
           durchfuehrendId: P3,
           vertretungId: P1,
@@ -128,22 +128,22 @@ const verantwortung = (s: BausteinSatzDaten) => s.VERANTWORTUNG.kontrollen[0]!;
 function alterSnapshot() {
   return {
     nummer: '1.0',
-    mandant: 'Talwind Outdoor GmbH',
+    mandant: 'Beispiel Outdoor GmbH',
     eingefroren: true as const,
     stand: '2026-06-30',
     erzeugtAm: '2026-06-30T10:00:00.000Z',
     abschnitte: [{ key: 'organisation', bloecke: [{ typ: 'baustein', art: 'VERANTWORTUNG' }] }],
     bausteine: {
       VERANTWORTUNG: {
-        rollen: [{ rolle: 'Gesetzliche Vertretung', name: 'Jana Weller' }],
+        rollen: [{ rolle: 'Gesetzliche Vertretung', name: 'Jana Beispiel' }],
         kontrollen: [
           {
             code: 'K-EC-02',
             titel: 'Abgleich',
             partei: 'MANDANT',
-            durchfuehrend: 'Murat Aydin',
-            vertretung: 'Sabine Kraus',
-            gegenzeichnung: 'Sabine Kraus (Mandant)',
+            durchfuehrend: 'Murat Beispiel',
+            vertretung: 'Sabine Musterfrau',
+            gegenzeichnung: 'Sabine Musterfrau (Mandant)',
           },
         ],
       },
@@ -191,7 +191,7 @@ describe('Bausteine eingefroren (tolerant)', () => {
     const p = BeschreibungSnapshotSchema.safeParse(alterSnapshot());
     expect(p.success).toBe(true);
     const k = p.data!.bausteine!.VERANTWORTUNG!.kontrollen[0]!;
-    expect(k.gegenzeichnung).toBe('Sabine Kraus (Mandant)');
+    expect(k.gegenzeichnung).toBe('Sabine Musterfrau (Mandant)');
     expect(k.gegenzeichnungMandant).toBeUndefined();
     // Das lebende Schema nähme diesen Inhalt nicht an (Flag und IDs fehlen).
     expect(
@@ -204,7 +204,7 @@ describe('Bausteine eingefroren (tolerant)', () => {
     const neu = { ...alterSnapshot(), bausteine: { VERANTWORTUNG: satz().VERANTWORTUNG } };
     const p = BeschreibungSnapshotSchema.parse(neu);
     expect(p.bausteine?.VERANTWORTUNG?.kontrollen[0]).toMatchObject({
-      gegenzeichnung: 'Sabine Kraus',
+      gegenzeichnung: 'Sabine Musterfrau',
       gegenzeichnungMandant: true,
       gegenzeichnungId: P1,
     });

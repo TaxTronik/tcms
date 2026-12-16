@@ -131,12 +131,12 @@ describe.skipIf(!AKTIV)('Postausgang (Service, PostgreSQL)', () => {
       text: 'x',
     };
     for (const [over, meldung] of [
-      [{ empfaengerId: 'Jana Weller' }, /Empfänger/],
+      [{ empfaengerId: 'Jana Beispiel' }, /Empfänger/],
       [{ empfaengerId: `${randomUUID()}x` }, /Empfänger/],
       [{ mandantId: 'Testmandant A GmbH' }, /Mandanten/],
       [{ zweck: 'UNBEKANNT' }, /Nachrichtenzweck/],
       [{ daten: { ...datenAngefordert(), titel: '' } }, /Vorlagendaten/],
-      [{ daten: { ...datenAngefordert(), name: 'Jana Weller' } }, /Vorlagendaten/],
+      [{ daten: { ...datenAngefordert(), name: 'Jana Beispiel' } }, /Vorlagendaten/],
       [{ zweck: 'FREIGABE_CODE', daten: { ...datenCode(), code: '12345' } }, /Vorlagendaten/],
       [{ zweck: 'FREIGABE_CODE', daten: datenAngefordert() }, /Vorlagendaten/],
       [{ zweck: 'EREIGNIS_GEMELDET', daten: datenAngefordert() }, /Vorlagendaten/],

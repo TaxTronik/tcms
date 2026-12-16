@@ -396,6 +396,15 @@ Keine eigene Designsprache: ausschließlich die TaxTronik-Klassen aus
 die Bausteine unter `src/components`. Neue Muster nur, wenn sie auf den
 vorhandenen Tokens aufsetzen.
 
+## Demodaten nur mit Platzhalternamen (verbindlich)
+
+Personen, Kanzleien und Mandanten im Demo-Verzeichnis (`packages/db/seeds/demo.ts`), im Seed, in
+Fixtures, Tests, README- und Doku-Beispielen tragen erkennbare Platzhalter (Muster, Mustermann,
+Musterfrau, Beispiel, Probe; „Beispiel Outdoor GmbH“), nie realistische Namen wie „Anna Roth“ oder
+erfundene Firmennamen wie „Talwind“. Ein Vorname allein ist in Ordnung („Anna Muster“). Kürzel,
+E-Mail-Adressen und Domains folgen dem Platzhalter (nur `.example`), Zeichenproben bauen auf ihm auf
+(`'Anna\u0000Muster'`).
+
 ## Betrieb und Lieferkette (verbindlich, ADR 0001 §8)
 
 - Images nur aus dem `Dockerfile` (Ziele `api`, `migrate`), Basisimages per

@@ -38,18 +38,18 @@ const app = () =>
     },
   }).app;
 
-/** Anna (Admin, BT) mit Bezug auf Talwind, im Demo-Tenant. */
+/** Anna (Admin, BT) mit Bezug auf Beispiel Outdoor, im Demo-Tenant. */
 const anna = (over: Partial<AkteurClaims> = {}): Partial<AkteurClaims> => ({
   tnt: DEMO_TENANT_ID,
   sub: DEMO_IDS.anna,
   rol: { adm: true, bt: true },
-  cli: { id: DEMO_IDS.talwind, bt: true, hb: false },
+  cli: { id: DEMO_IDS.outdoor, bt: true, hb: false },
   ...over,
 });
 
-/** Bestätigung für Jana (Mandantenkontakt Talwind, GV) für genau diese Anfrage. */
+/** Bestätigung für Jana (Mandantenkontakt Beispiel Outdoor, GV) für genau diese Anfrage. */
 const jana = (ziel: string, methode: AkteurClaims['req']['m'] = 'GET', body = ''): AkteurClaims =>
-  mandantClaims(DEMO_IDS.talwind, {
+  mandantClaims(DEMO_IDS.outdoor, {
     tnt: DEMO_TENANT_ID,
     sub: DEMO_IDS.jana,
     nam: 'Jana',
@@ -58,14 +58,14 @@ const jana = (ziel: string, methode: AkteurClaims['req']['m'] = 'GET', body = ''
 
 describe.skipIf(!AKTIV)('Endpunkte lesepfade gegen PostgreSQL', () => {
   describe('GET /v1/mandanten/:mandantId/kontext', () => {
-    const pfad = `/v1/mandanten/${DEMO_IDS.talwind}/kontext`;
+    const pfad = `/v1/mandanten/${DEMO_IDS.outdoor}/kontext`;
 
     it('liefert den Kontext (200, vertragsgemäß)', async () => {
       const r = await bestaetigtSenden(app(), { ziel: `${pfad}?stand=2026-03-31`, claims: anna() });
       expect(r.status).toBe(200);
       const b = await json(r);
       const daten = KontextAntwortSchema.parse(b['daten']);
-      expect(daten.mandant.id).toBe(DEMO_IDS.talwind);
+      expect(daten.mandant.id).toBe(DEMO_IDS.outdoor);
       expect(daten.historisch).toBe(true);
       expect(daten.rechte).toEqual({ bearbeiten: false, wuerdigen: false });
       expect(daten.mandant.rechte).toEqual({ bearbeiten: false });
@@ -113,7 +113,7 @@ describe.skipIf(!AKTIV)('Endpunkte lesepfade gegen PostgreSQL', () => {
 
     it('falscher Mandant im Pfad: 404 (Bindung an cli.id)', async () => {
       const r = await bestaetigtSenden(app(), {
-        ziel: `/v1/mandanten/${DEMO_IDS.seestern}/kontext`,
+        ziel: `/v1/mandanten/${DEMO_IDS.wohnen}/kontext`,
         claims: anna(),
       });
       expect(r.status).toBe(404);
@@ -142,10 +142,10 @@ describe.skipIf(!AKTIV)('Endpunkte lesepfade gegen PostgreSQL', () => {
     });
 
     it('RT-01: vertrauliche Feststellung für Nicht-Beteiligte nur mit Nummer und Status', async () => {
-      // Eine Talwind-Feststellung, an der Thomas nicht beteiligt ist, vorübergehend vertraulich.
+      // Eine Beispiel-Outdoor-Feststellung, an der Thomas nicht beteiligt ist, vorübergehend vertraulich.
       const f = await mitTenant(DEMO_TENANT_ID, async (tx) => {
         const kandidaten = await tx.feststellung.findMany({
-          where: { programm: { mandantId: DEMO_IDS.talwind }, vertraulich: false },
+          where: { programm: { mandantId: DEMO_IDS.outdoor }, vertraulich: false },
           include: { massnahmen: { select: { verantwortlich: true } } },
           orderBy: { nummer: 'asc' },
         });
@@ -154,13 +154,13 @@ describe.skipIf(!AKTIV)('Endpunkte lesepfade gegen PostgreSQL', () => {
         return x;
       });
       try {
-        // Thomas: Berufsträger mit Bezug auf Talwind, weder Admin noch zuständig.
+        // Thomas: Berufsträger mit Bezug auf Beispiel Outdoor, weder Admin noch zuständig.
         const r = await bestaetigtSenden(app(), {
           ziel: pfad,
           claims: anna({
             sub: DEMO_IDS.thomas,
             rol: { adm: false, bt: true },
-            cli: { id: DEMO_IDS.talwind, bt: false, hb: false },
+            cli: { id: DEMO_IDS.outdoor, bt: false, hb: false },
           }),
         });
         expect(r.status).toBe(200);
@@ -184,18 +184,18 @@ describe.skipIf(!AKTIV)('Endpunkte lesepfade gegen PostgreSQL', () => {
   });
 
   describe('GET /v1/mandanten/:mandantId/portal/uebersicht', () => {
-    const pfad = `/v1/mandanten/${DEMO_IDS.talwind}/portal/uebersicht`;
+    const pfad = `/v1/mandanten/${DEMO_IDS.outdoor}/portal/uebersicht`;
 
     it('Mandantenkontakt mit Rolle: 200, vertragsgemäß', async () => {
       const r = await bestaetigtSenden(app(), { ziel: pfad, roheClaims: jana(pfad) });
       expect(r.status).toBe(200);
       const u = PortalUebersichtAntwortSchema.parse((await json(r))['daten']);
-      expect(u.mandant.id).toBe(DEMO_IDS.talwind);
+      expect(u.mandant.id).toBe(DEMO_IDS.outdoor);
       expect(u.rechte.portalLesen).toBe(true);
     });
 
     it('fremder Mandant im Pfad: 404', async () => {
-      const fremd = `/v1/mandanten/${DEMO_IDS.seestern}/portal/uebersicht`;
+      const fremd = `/v1/mandanten/${DEMO_IDS.wohnen}/portal/uebersicht`;
       const r = await bestaetigtSenden(app(), { ziel: fremd, roheClaims: jana(fremd) });
       expect(r.status).toBe(404);
     });
@@ -515,7 +515,7 @@ describe.skipIf(!AKTIV)('Endpunkte lesepfade gegen PostgreSQL', () => {
     describe(`POST ${pfad}`, () => {
       const liste = JSON.stringify({
         mandantIds: DEMO_MANDANTEN.map((m) => m.id),
-        bt: [DEMO_IDS.talwind],
+        bt: [DEMO_IDS.outdoor],
         hb: [],
       });
       const post = (body: string, over: Partial<AkteurClaims> = anna({ cli: undefined })) =>
@@ -526,17 +526,17 @@ describe.skipIf(!AKTIV)('Endpunkte lesepfade gegen PostgreSQL', () => {
         expect(r.status).toBe(200);
         const daten = schema.parse((await json(r))['daten']);
         expect(daten.heute).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-        const nur = await post(JSON.stringify({ mandantIds: [DEMO_IDS.seestern] }));
+        const nur = await post(JSON.stringify({ mandantIds: [DEMO_IDS.wohnen] }));
         const b = await json(nur);
         if (pfad === '/v1/portfolio') {
           const p = PortfolioAntwortSchema.parse(b['daten']);
-          expect(p.zeilen.map((z) => z.mandant.id)).toEqual([DEMO_IDS.seestern]);
+          expect(p.zeilen.map((z) => z.mandant.id)).toEqual([DEMO_IDS.wohnen]);
         } else {
           const k = ArbeitskorbAntwortSchema.parse(b['daten']);
           const ids = [...k.durchfuehrungen, ...k.gegenzeichnungen, ...k.p153].map(
             (x) => x.mandant.id,
           );
-          expect(ids.every((id) => id === DEMO_IDS.seestern)).toBe(true);
+          expect(ids.every((id) => id === DEMO_IDS.wohnen)).toBe(true);
         }
       });
 
@@ -563,8 +563,8 @@ describe.skipIf(!AKTIV)('Endpunkte lesepfade gegen PostgreSQL', () => {
 
       it('ungültiger Body: 400', async () => {
         for (const body of [
-          JSON.stringify({ mandantIds: [DEMO_IDS.talwind, DEMO_IDS.talwind] }),
-          JSON.stringify({ mandantIds: [DEMO_IDS.talwind], bt: [DEMO_IDS.seestern] }),
+          JSON.stringify({ mandantIds: [DEMO_IDS.outdoor, DEMO_IDS.outdoor] }),
+          JSON.stringify({ mandantIds: [DEMO_IDS.outdoor], bt: [DEMO_IDS.wohnen] }),
           JSON.stringify({ mandantIds: 'alle' }),
           JSON.stringify({
             mandantIds: Array.from({ length: MAX_MANDANTEN_JE_ANFRAGE + 1 }, () => randomUUID()),

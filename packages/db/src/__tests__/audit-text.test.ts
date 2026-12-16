@@ -32,7 +32,7 @@ function attrappe() {
 
 const EINGABE: AuditInput = {
   actorId: 'bbbbbbbb-0000-4000-8000-000000000001',
-  actorName: 'StB Dr. Anna Roth',
+  actorName: 'StB Dr. Anna Muster',
   aktion: 'tcms.test.x',
   objektTyp: 'X',
   objektId: '1',
@@ -51,7 +51,7 @@ async function fehlerVon(p: Promise<unknown>): Promise<unknown> {
 describe('schreibeAuditFolge: nur wohlgeformte Texte in der Kette', () => {
   it.each([
     ['actorName mit hohem Surrogat am Ende', { actorName: `System: ${'x'.repeat(191)}\ud83d` }],
-    ['actorName mit tiefem Surrogat', { actorName: 'Anna \ude00 Roth' }],
+    ['actorName mit tiefem Surrogat', { actorName: 'Anna \ude00 Muster' }],
     ['objektId mit Surrogat', { objektId: 'a\ud800' }],
     ['programmId mit Surrogat', { programmId: '\udfff' }],
   ])('weist vor jedem Datenbankzugriff ab: %s', async (_fall, over) => {

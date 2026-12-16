@@ -56,16 +56,16 @@ const form = (felder: Record<string, string>) => {
 const imDemo = <T>(fn: Parameters<typeof mitTenant<T>>[1]) => mitTenant(DEMO_TENANT_ID, fn);
 
 describe.skipIf(!AKTIV)('Demo der Kontrolldurchführung gegen PostgreSQL', () => {
-  const talwind = DEMO_IDS.talwind;
+  const outdoor = DEMO_IDS.outdoor;
   let did = '';
   let nachweisId = '';
   const inhalt = `Nachweis ${randomBytes(8).toString('hex')}\n`;
-  const basis = () => ({ id: did, mandant: talwind, stand: '' });
+  const basis = () => ({ id: did, mandant: outdoor, stand: '' });
   /** Gesehener Stand wie auf der Seite (verstecktes Feld `bisher`). */
   const gesehen = async () => {
     const d = await ladeDurchfuehrungDetail(
-      akteurFuer(demoPerson(DEMO_IDS.leon)!, talwind),
-      talwind,
+      akteurFuer(demoPerson(DEMO_IDS.leon)!, outdoor),
+      outdoor,
       did,
     );
     return d!.inhalt;
@@ -84,10 +84,10 @@ describe.skipIf(!AKTIV)('Demo der Kontrolldurchführung gegen PostgreSQL', () =>
 
   beforeAll(async () => {
     process.env['SESSION_SECRET'] ??= randomBytes(32).toString('hex');
-    // Eigene Durchführung der Kanzlei-Kontrolle K-EC-01 (Talwind; durchführend Leon, Gegenzeichnung Anna).
+    // Eigene Durchführung der Kanzlei-Kontrolle K-EC-01 (Beispiel Outdoor; durchführend Leon, Gegenzeichnung Anna).
     did = await imDemo(async (tx) => {
       const k = await tx.kontrolle.findFirstOrThrow({
-        where: { code: 'K-EC-01', programm: { mandantId: talwind } },
+        where: { code: 'K-EC-01', programm: { mandantId: outdoor } },
         include: { staende: { where: { gueltigBis: null } } },
       });
       const d = await tx.durchfuehrung.create({
@@ -114,7 +114,7 @@ describe.skipIf(!AKTIV)('Demo der Kontrolldurchführung gegen PostgreSQL', () =>
 
   it('Bindung an den Mandanten des Formulars: fremder Mandant → „nicht gefunden"', async () => {
     als(DEMO_IDS.leon);
-    const r = await A.beginneDurchfuehrung(null, form({ ...basis(), mandant: DEMO_IDS.seestern }));
+    const r = await A.beginneDurchfuehrung(null, form({ ...basis(), mandant: DEMO_IDS.wohnen }));
     expect(r).toEqual({ fehler: 'Durchführung nicht gefunden.' });
   });
 
@@ -158,18 +158,17 @@ describe.skipIf(!AKTIV)('Demo der Kontrolldurchführung gegen PostgreSQL', () =>
         ),
         { params: Promise.resolve({ id: nachweisId }) },
       );
-    expect((await lade(talwind)).status).toBe(401);
+    expect((await lade(outdoor)).status).toBe(401);
     als(DEMO_IDS.anna);
-    const ok = await lade(talwind);
+    const ok = await lade(outdoor);
     expect(ok.status).toBe(200);
     expect(await ok.text()).toBe(inhalt);
     expect(ok.headers.get('content-disposition')).toContain('attachment');
-    for (const m of [DEMO_IDS.seestern, null, 'kein-uuid'])
-      expect((await lade(m)).status).toBe(404);
+    for (const m of [DEMO_IDS.wohnen, null, 'kein-uuid']) expect((await lade(m)).status).toBe(404);
     // Portal-Personen: Kanzlei-Kontrolle des eigenen Mandanten bzw. fremder Mandant.
     for (const p of [DEMO_IDS.jana, DEMO_IDS.clara]) {
       als(p);
-      expect((await lade(talwind)).status).toBe(404);
+      expect((await lade(outdoor)).status).toBe(404);
     }
   });
 
@@ -194,7 +193,7 @@ describe.skipIf(!AKTIV)('Demo der Kontrolldurchführung gegen PostgreSQL', () =>
       'tcms.durchfuehrung.eingereicht',
       'tcms.durchfuehrung.gegengezeichnet',
     ]);
-    expect(ev.at(-1)).toMatchObject({ actorId: DEMO_IDS.anna, actorName: 'StB Dr. Anna Roth' });
+    expect(ev.at(-1)).toMatchObject({ actorId: DEMO_IDS.anna, actorName: 'StB Dr. Anna Muster' });
   });
 
   it('historischer Stand: keine Änderung', async () => {

@@ -2,9 +2,9 @@
 // Demo-Actions des Bereichs „programm-beschreibung" Ende-zu-Ende gegen
 // PostgreSQL (DB_TESTS=1, geseedete Wegwerf-Datenbank): Die Actions sind dünne
 // Hüllen um @tcms/service (Formular → Eingabe → Service → Meldung). Geprüft
-// werden Einrichtung (Bergkamm), Beschreibung mit Vier-Augen-Review,
+// werden Einrichtung (Beispiel Kaffeerösterei), Beschreibung mit Vier-Augen-Review,
 // Freigabe-Code über den Entwicklungs-Postausgang und Freigeben im Portal.
-// Vor und nach dem Lauf wird Bergkamm auf „ohne Tax-CMS" zurückgesetzt
+// Vor und nach dem Lauf wird Beispiel Kaffeerösterei auf „ohne Tax-CMS" zurückgesetzt
 // (Eigentümerrolle, `DATABASE_OWNER_URL`): zwei Läufe hintereinander sind grün.
 // Next-Module (Cookies, Revalidierung, Redirect) sind durch Attrappen ersetzt.
 // =============================================================================
@@ -65,7 +65,7 @@ const umleitung = async (p: Promise<unknown>): Promise<string> => {
   throw new Error('Keine Umleitung');
 };
 const imDemo = <T>(fn: Parameters<typeof mitTenant<T>>[1]) => mitTenant(DEMO_TENANT_ID, fn);
-const M = DEMO_IDS.bergkamm;
+const M = DEMO_IDS.roesterei;
 
 describe.skipIf(!AKTIV)('Demo-Actions Einrichtung, Beschreibung, Freigaben', () => {
   beforeAll(async () => {
@@ -75,7 +75,7 @@ describe.skipIf(!AKTIV)('Demo-Actions Einrichtung, Beschreibung, Freigaben', () 
     await setzeMandantOhneTcmsZurueck(M);
   });
   afterAll(async () => {
-    // Seed-Zustand für andere Suiten (Portfolio: Bergkamm ohne Programm).
+    // Seed-Zustand für andere Suiten (Portfolio: Beispiel Kaffeerösterei ohne Programm).
     await setzeMandantOhneTcmsZurueck(M);
   });
   beforeEach(() => {
@@ -115,7 +115,7 @@ describe.skipIf(!AKTIV)('Demo-Actions Einrichtung, Beschreibung, Freigaben', () 
       'schritt=4',
     );
     expect(await umleitung(schritt(4, { risiken: {} }))).toContain('schritt=5');
-    // Ohne Bearbeitungsrecht (Thomas: Berufsträger ohne Zuständigkeit bei Bergkamm).
+    // Ohne Bearbeitungsrecht (Thomas: Berufsträger ohne Zuständigkeit bei Beispiel Kaffeerösterei).
     als(DEMO_IDS.thomas);
     expect(await schritt(5, { kontrollen: {} }, 'anlegen')).toEqual({
       fehler: 'Dieser Schritt ist zuständigen Personen vorbehalten.',
@@ -175,7 +175,7 @@ describe.skipIf(!AKTIV)('Demo-Actions Einrichtung, Beschreibung, Freigaben', () 
       ok: 'Kanzlei-Review für v1.0 abgeschlossen.',
     });
     expect(await beschreibung.freigabeAnfordern(null, form(ids))).toMatchObject({
-      ok: expect.stringContaining('Freigabe bei Lea Berg angefordert'),
+      ok: expect.stringContaining('Freigabe bei Lea Probe angefordert'),
     });
     const daten = await ladeBeschreibungsDaten(M, new Date().toISOString().slice(0, 10));
     const v = daten!.versionen.find((x) => x.id === versionId)!;
@@ -200,7 +200,7 @@ describe.skipIf(!AKTIV)('Demo-Actions Einrichtung, Beschreibung, Freigaben', () 
     });
     als(DEMO_IDS.lea);
     expect(await freigaben.codeAnfordern(null, form({ freigabeId: f.id }))).toMatchObject({
-      ok: expect.stringContaining('lea.berg@bergkamm.example'),
+      ok: expect.stringContaining('lea.probe@beispiel-roesterei.example'),
     });
     const n = await imDemo((tx) =>
       tx.nachricht.findFirstOrThrow({

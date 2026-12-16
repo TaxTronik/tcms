@@ -24,7 +24,7 @@ const offen = {
   maskiert: false,
   ...rahmen,
   actorId: '22222222-2222-4222-8222-222222222222',
-  actorName: 'StB Anna Roth',
+  actorName: 'StB Anna Muster',
   detail: { entscheidung: 'BERICHTIGUNG' },
   prevHash: HASH,
   hash: HASH,

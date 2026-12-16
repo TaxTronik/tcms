@@ -138,8 +138,8 @@ describe.skipIf(!AKTIV)('RT4-T-03 Zeichenregel gilt nicht für einzeilige Titel 
     await im(btA(w), async (ctx) =>
       schliesseBeschreibungsreviewAb(ctx, await gesehen(ctx.tx, ziel)),
     );
-    // Angezeigt: „StB Dr. Anna Roth“; gespeichert und gehasht: ein anderer Text.
-    const name = `StB Dr. Anna ${RLO}htoR${PDF}`;
+    // Angezeigt: „StB Dr. Anna Muster“; gespeichert und gehasht: ein anderer Text.
+    const name = `StB Dr. Anna ${RLO}retsuM${PDF}`;
     const e = await ausgang(
       im(btA(w), (ctx) =>
         fordereBeschreibungsfreigabeAn(ctx, {

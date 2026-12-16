@@ -76,7 +76,7 @@ export const RISIKO_AUDIT_LABEL: Record<string, string> = {
   'tcms.risiko.abgelehnt': 'Vorschlag abgelehnt',
 };
 
-/** „StB Dr. Anna Roth" → „Dr. Roth", „Leon Brandt" → „L. Brandt". */
+/** „StB Dr. Anna Muster" → „Dr. Muster", „Leon Mustermann" → „L. Mustermann". */
 export function kurzName(name: string | null | undefined): string {
   if (!name) return '—';
   const n = name.replace(/^StB\s+/, '').trim();

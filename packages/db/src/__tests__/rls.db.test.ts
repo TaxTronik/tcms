@@ -1612,8 +1612,8 @@ describe.skipIf(!AKTIV)('Mandantentrennung in PostgreSQL', () => {
       // erweitert, NOT NULL entfernt).
       for (const [sql, erwartet] of [
         [
-          `INSERT INTO "Nachricht" (id, "empfaengerId", zweck, betreff, text) VALUES ('${randomUUID()}', 'Jana Weller', 'FREIGABE_CODE', 'x', 'x')`,
-          regel.eingabe('invalid input syntax for type uuid: "Jana Weller"'),
+          `INSERT INTO "Nachricht" (id, "empfaengerId", zweck, betreff, text) VALUES ('${randomUUID()}', 'Jana Beispiel', 'FREIGABE_CODE', 'x', 'x')`,
+          regel.eingabe('invalid input syntax for type uuid: "Jana Beispiel"'),
         ],
         [
           `INSERT INTO "Nachricht" (id, "empfaengerId", zweck, betreff, text) VALUES ('${randomUUID()}', '${randomUUID()}', 'UNBEKANNT', 'x', 'x')`,
