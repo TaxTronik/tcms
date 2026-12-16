@@ -189,7 +189,12 @@ describe.skipIf(!AKTIV)('Demo-Actions gegen PostgreSQL', () => {
     const r = await codeAnfordern(null, form({ freigabeId: beschreibungsFreigabe }));
     expect(r).toMatchObject({ ok: expect.stringContaining('Bestätigungscode') });
     const [letzter, kette] = await imDemo(async (tx) => [
-      await tx.auditEvent.findFirstOrThrow({ orderBy: { pos: 'desc' } }),
+      // Nur Einträge dieser Freigabe: Die übrigen DB-Testdateien von apps/web laufen parallel
+      // und schreiben in denselben Demo-Tenant (sonst ist „der letzte Eintrag“ ein fremder).
+      await tx.auditEvent.findFirstOrThrow({
+        where: { objektTyp: 'Freigabe', objektId: beschreibungsFreigabe },
+        orderBy: { pos: 'desc' },
+      }),
       await pruefeAuditKette(tx),
     ]);
     expect(letzter).toMatchObject({
