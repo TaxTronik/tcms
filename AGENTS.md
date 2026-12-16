@@ -88,6 +88,13 @@ für KI-Werkzeuge.
   Pfadparameter, Query, Body und Antwort, Status). Beide
   Seiten nutzen denselben Code; Änderungen hier brauchen Positiv- und
   Negativtests (`pnpm --filter @tcms/contract test`).
+  Dienstunabhängig sind `akteur-jws.ts` (Signieren und Prüfen über ein Profil:
+  `akteurProfil`, `signiereMitProfil`, `pruefeMitProfil`; `signatur.ts` bindet
+  nur das Profil des Tax-CMS), `fehler-basis.ts` (Statuscodes, Fehlerobjekt und
+  Umschlag über zwei Grundlisten, `DienstFehlerBasis`; `fehler.ts` bindet die
+  Listen des Tax-CMS), `json.ts` und `zeichen.ts`. Der fibu-Dienst übernimmt sie
+  als vendorte Kopie; sie importieren deshalb nichts aus diesem Paket außer
+  `./json` (`__tests__/akteur-jws.test.ts` prüft das).
 - `apps/api` – interner HTTP-Dienst (Hono auf Node 24) für die kanzleikonsole:
   `erzeugeApp(deps)` mit Authentifizierungskette, Routentabelle
   (`routen.ts`, Mandantenbindung, Abgleich mit dem Endpunktregister),
