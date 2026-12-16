@@ -50,10 +50,18 @@ overrides:
   # GHSA-333x-w4r6-6crp (Scheme-Spoofing, Host-Verwechslung, Pfadäquivalenz,
   # Scheme-Injektion); transitiv über ajv unter der Prisma-CLI.
   fast-uri: '3.1.9'
-  # GHSA-g3hv-75wg-m249 (DoS über globparts amplification); transitiv nur über
-  # eslint/typescript-eslint (devDependencies, Lint). 11.x behält die API von
-  # minimatch 10 (geprüft: `pnpm lint` und die Fehlerprobe).
-  minimatch: '11.0.5'
+  # GHSA-g3hv-75wg-m249 (DoS über globparts amplification), GHSA-cf2h-pxjq-68xw,
+  # GHSA-c859-jr93-m5j4, GHSA-hqmv-qgp3-jx75 (ReDoS bzw. quadratische
+  # Kompilierzeit bis 11.0.7); transitiv nur über eslint/typescript-eslint
+  # (devDependencies, Lint). 11.x behält die API von minimatch 10 (geprüft:
+  # `pnpm lint` und die Fehlerprobe); 11.0.10 wie in der kanzleikonsole.
+  minimatch: '11.0.10'
+  # GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f (Befehls- und
+  # Argumentinjektion unter Windows, behoben ab 7.1.1); transitiv über eslint
+  # und über foreground-child unter @prisma/dev der Prisma-CLI (prisma hängt an
+  # @prisma/client, daher im blockierenden `pnpm audit --prod`). 7.1.2 bleibt im
+  # 7.x-Zweig, den beide verlangen (^7.0.x).
+  cross-spawn: '7.1.2'
 
 # Install-Skripte, die laufen dürfen (alle anderen sind gesperrt):
 #   @prisma/engines  lädt die Schema-Engine für `prisma migrate` (Entwicklung);
