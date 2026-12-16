@@ -1,20 +1,24 @@
 -- =============================================================================
--- Rollen des Tax-CMS (ADR 0001 §4) – die eine Quelle der Rollenattribute und
+-- Rollen eines Dienstes (ADR 0001 §4) – die eine Quelle der Rollenattribute und
 -- Rechte für Entwicklung (01_bootstrap.sql) und Betrieb
--- (packages/db/betrieb/bootstrap.sql, Image tcms-migrate).
+-- (packages/db/betrieb/bootstrap.sql, Image <dienst>-migrate). Gemeinsam für
+-- tcms und fibu (fibu übernimmt die Datei als vendorte Kopie); die Namen kommen
+-- aus psql-Variablen, die Werte aus packages/db/dienst.conf.
 --
 -- Läuft als Superuser in der Zieldatenbank (psql, nicht als Migration) und
--- erwartet die psql-Variablen `tcms_owner_passwort` und `tcms_app_passwort`.
--- Idempotent: legt die Rollen an oder gleicht sie an (Attribute, Passwort,
--- Mitgliedschaften) und richtet Schema- und Datenbankrechte der aktuellen
--- Datenbank ein.
+-- erwartet die psql-Variablen `owner_rolle`, `app_rolle`, `owner_passwort`
+-- und `app_passwort`, optional `zusatz_schema`. Idempotent: legt die Rollen an
+-- oder gleicht sie an (Attribute, Passwort, Mitgliedschaften) und richtet Schema-
+-- und Datenbankrechte der aktuellen Datenbank ein.
 --
---   tcms_owner  Eigentümer der Tabellen, nur für Migrationen und Seed.
---               Kein Superuser, kein BYPASSRLS: auch der Seed läuft im
---               Tenant-Kontext (FORCE ROW LEVEL SECURITY).
---   tcms_app    Laufzeitrolle des Dienstes und der Demo. NOBYPASSRLS, kein
---               Superuser, keine Mitgliedschaft in einer anderen Rolle, nur
---               DML (die Grants je Tabelle setzt die Migration).
+--   Eigentümer   Eigentümer der Tabellen, nur für Migrationen und Seed.
+--                Kein Superuser, kein BYPASSRLS: auch der Seed läuft im
+--                Tenant-Kontext (FORCE ROW LEVEL SECURITY).
+--   Laufzeit     Rolle des Dienstes. NOBYPASSRLS, kein Superuser, keine
+--                Mitgliedschaft in einer anderen Rolle, nur DML (die Grants je
+--                Tabelle setzt die Migration).
+--   Zusatzschema optional ein weiteres Schema des Eigentümers (Funktionen der
+--                Datenbankregeln); die Laufzeitrolle darf es nur benutzen.
 --
 -- Passwörter gelangen nur als psql-Variable in die Anweisung (`format('%L')`,
 -- `\gexec`), nie in eine Kommandozeile. Vorher schaltet die Transaktion das
@@ -33,15 +37,27 @@
 \set VERBOSITY terse
 \set SHOW_CONTEXT never
 
-\if :{?tcms_owner_passwort}
+\if :{?owner_rolle}
 \else
-  \warn 'rollen.psql: psql-Variable tcms_owner_passwort fehlt'
-  DO $fehlt$ BEGIN RAISE EXCEPTION 'Passwort für tcms_owner fehlt'; END $fehlt$;
+  \warn 'rollen.psql: psql-Variable owner_rolle fehlt'
+  DO $fehlt$ BEGIN RAISE EXCEPTION 'Name der Eigentümerrolle fehlt'; END $fehlt$;
 \endif
-\if :{?tcms_app_passwort}
+\if :{?app_rolle}
 \else
-  \warn 'rollen.psql: psql-Variable tcms_app_passwort fehlt'
-  DO $fehlt$ BEGIN RAISE EXCEPTION 'Passwort für tcms_app fehlt'; END $fehlt$;
+  \warn 'rollen.psql: psql-Variable app_rolle fehlt'
+  DO $fehlt$ BEGIN RAISE EXCEPTION 'Name der Laufzeitrolle fehlt'; END $fehlt$;
+\endif
+\if :{?owner_passwort}
+\else
+  \warn 'rollen.psql: psql-Variable owner_passwort fehlt'
+  SELECT pg_catalog.format('DO $fehlt$ BEGIN RAISE EXCEPTION %L; END $fehlt$',
+    'Passwort für ' || :'owner_rolle' || ' fehlt') \gexec
+\endif
+\if :{?app_passwort}
+\else
+  \warn 'rollen.psql: psql-Variable app_passwort fehlt'
+  SELECT pg_catalog.format('DO $fehlt$ BEGIN RAISE EXCEPTION %L; END $fehlt$',
+    'Passwort für ' || :'app_rolle' || ' fehlt') \gexec
 \endif
 
 -- Die Stichprobe je Transaktion entscheidet der Server beim BEGIN; ein SET
@@ -68,41 +84,51 @@ SET LOCAL client_min_messages = warning;
 -- aus, nicht das Anmelden oder Rollenänderungen anderer Werkzeuge.
 LOCK TABLE pg_catalog.pg_authid IN SHARE UPDATE EXCLUSIVE MODE;
 
-SELECT 'CREATE ROLE tcms_owner'
-WHERE NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'tcms_owner') \gexec
-SELECT 'CREATE ROLE tcms_app'
-WHERE NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'tcms_app') \gexec
+SELECT pg_catalog.format('CREATE ROLE %I', :'owner_rolle')
+WHERE NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = :'owner_rolle') \gexec
+SELECT pg_catalog.format('CREATE ROLE %I', :'app_rolle')
+WHERE NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = :'app_rolle') \gexec
 
 -- Rollenattribute (eine Quelle; Test: packages/db/src/__tests__/bootstrap.test.ts).
-ALTER ROLE tcms_owner WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION
+ALTER ROLE :"owner_rolle" WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION
   NOBYPASSRLS INHERIT;
-ALTER ROLE tcms_app WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION
+ALTER ROLE :"app_rolle" WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION
   NOBYPASSRLS NOINHERIT;
 
-SELECT pg_catalog.format('ALTER ROLE tcms_owner PASSWORD %L', :'tcms_owner_passwort') \gexec
-SELECT pg_catalog.format('ALTER ROLE tcms_app PASSWORD %L', :'tcms_app_passwort') \gexec
+SELECT pg_catalog.format('ALTER ROLE %I PASSWORD %L', :'owner_rolle', :'owner_passwort') \gexec
+SELECT pg_catalog.format('ALTER ROLE %I PASSWORD %L', :'app_rolle', :'app_passwort') \gexec
 
 -- Die Laufzeitrolle darf keine andere Rolle übernehmen können (SET ROLE auf
 -- eine Rolle, die Tabellen besitzt oder RLS umgeht): jede Mitgliedschaft weg.
-SELECT pg_catalog.format('REVOKE %I FROM tcms_app GRANTED BY %I', r.rolname, g.rolname)
+SELECT pg_catalog.format('REVOKE %I FROM %I GRANTED BY %I', r.rolname, :'app_rolle', g.rolname)
 FROM pg_catalog.pg_auth_members m
 JOIN pg_catalog.pg_roles r ON r.oid = m.roleid
 JOIN pg_catalog.pg_roles g ON g.oid = m.grantor
-WHERE m.member = (SELECT oid FROM pg_catalog.pg_roles WHERE rolname = 'tcms_app') \gexec
+WHERE m.member = (SELECT oid FROM pg_catalog.pg_roles WHERE rolname = :'app_rolle') \gexec
 
 -- Schema: nur der Eigentümer legt Objekte an; die App-Rolle darf es benutzen.
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
-GRANT USAGE, CREATE ON SCHEMA public TO tcms_owner;
-GRANT USAGE ON SCHEMA public TO tcms_app;
+GRANT USAGE, CREATE ON SCHEMA public TO :"owner_rolle";
+GRANT USAGE ON SCHEMA public TO :"app_rolle";
+
+-- Optional ein weiteres Schema des Eigentümers (fibu: `app` für die Funktionen der
+-- Datenbankregeln); anlegen darf dort nur der Eigentümer, die App-Rolle benutzt es.
+\if :{?zusatz_schema}
+SELECT pg_catalog.format('CREATE SCHEMA IF NOT EXISTS %I AUTHORIZATION %I', :'zusatz_schema', :'owner_rolle'),
+       pg_catalog.format('ALTER SCHEMA %I OWNER TO %I', :'zusatz_schema', :'owner_rolle'),
+       pg_catalog.format('REVOKE ALL ON SCHEMA %I FROM PUBLIC', :'zusatz_schema'),
+       pg_catalog.format('GRANT USAGE ON SCHEMA %I TO %I', :'zusatz_schema', :'app_rolle')
+WHERE :'zusatz_schema' <> '' \gexec
+\endif
 
 -- Temporäre Objekte braucht keine der Rollen. Verbinden dürfen sich mit dieser
 -- Datenbank nur die beiden Rollen (und Superuser), nicht PUBLIC. Ob sich
--- tcms_app mit anderen Datenbanken des Clusters verbinden kann, regelt diese
+-- die Laufzeitrolle mit anderen Datenbanken des Clusters verbinden kann, regelt diese
 -- Datei nicht (läuft nur in der Zieldatenbank): Sache des Clusterbetriebs
 -- (pg_hba.conf, REVOKE CONNECT in den Nachbardatenbanken; ADR 0001 §8).
 SELECT pg_catalog.format('REVOKE TEMPORARY, CONNECT ON DATABASE %I FROM PUBLIC',
   pg_catalog.current_database()) \gexec
-SELECT pg_catalog.format('GRANT CONNECT ON DATABASE %I TO tcms_owner, tcms_app',
-  pg_catalog.current_database()) \gexec
+SELECT pg_catalog.format('GRANT CONNECT ON DATABASE %I TO %I, %I',
+  pg_catalog.current_database(), :'owner_rolle', :'app_rolle') \gexec
 COMMIT;
 RESET log_transaction_sample_rate;

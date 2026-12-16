@@ -8,7 +8,9 @@
 -- Rollen ab.
 --
 -- Rollenattribute und Rechte stehen nur in `rollen.psql` (gemeinsam mit dem
--- Produktions-Bootstrap des Images tcms-migrate, packages/db/betrieb/).
+-- Produktions-Bootstrap des Images tcms-migrate, packages/db/betrieb/, und mit
+-- fibu). Die Rollennamen hier und in packages/db/dienst.conf stimmen überein
+-- (bootstrap.test.ts).
 --
 -- Passwörter sind fix und gleich dem Rollennamen. NICHT für Produktion – dort
 -- setzt tcms-migrate die Zufallspasswörter aus TCMS_DB_OWNER_PASSWORD und
@@ -16,8 +18,10 @@
 -- die aktuelle Datenbank.
 -- =============================================================================
 
-\set tcms_owner_passwort tcms_owner
-\set tcms_app_passwort tcms_app
+\set owner_rolle tcms_owner
+\set app_rolle tcms_app
+\set owner_passwort tcms_owner
+\set app_passwort tcms_app
 \ir rollen.psql
-\unset tcms_owner_passwort
-\unset tcms_app_passwort
+\unset owner_passwort
+\unset app_passwort

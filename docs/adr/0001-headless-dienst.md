@@ -678,7 +678,8 @@ Gegenmittel:
   `Prisma.join` nur mit festen Literalen als Trenner, Präfix und Suffix,
   Prisma-Bausteine nur über `Prisma.…`, nie importiert oder destrukturiert);
   `pg`-Abfragen nur mit festem SQL-Text; `set_config` und `tcms.tenant_id` nur in
-  `packages/db/src/tenant.ts`. Ausnahmen nur für Tests und den Seed, je Datei und
+  `packages/db/src/kontext.ts` (Implementierung, mit fibu geteilt) und
+  `packages/db/src/tenant.ts` (Bindung an die Werte von tcms). Ausnahmen nur für Tests und den Seed, je Datei und
   Regel begründet; Laufzeitcode kann nicht freigestellt werden.
 - **Prüfung des Kontexts vor dem Commit.** `mitTenant` prüft nach dem Callback in
   derselben Transaktion, dass `tcms.tenant_id` noch genau der gesetzte Tenant ist;

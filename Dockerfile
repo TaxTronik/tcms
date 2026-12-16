@@ -103,6 +103,7 @@ CMD ["node", "--enable-source-maps", "/app/dist/server.mjs"]
 # Basis per Digest in der ARG oben gepinnt (hadolint erkennt das nicht).
 # hadolint ignore=DL3006
 FROM ${POSTGRES_IMAGE} AS migrate-dateien
+COPY packages/db/dienst.conf /opt/tcms/dienst.conf
 COPY packages/db/betrieb /opt/tcms/betrieb
 COPY packages/db/prisma/init/rollen.psql /opt/tcms/prisma/init/rollen.psql
 COPY packages/db/prisma/migrations /opt/tcms/prisma/migrations
@@ -126,7 +127,7 @@ RUN set -eu; \
     test "$(id -u)" = "70"; \
     test ! -e /usr/local/bin/gosu; \
     bash -n /opt/tcms/betrieb/migrate.sh; \
-    cat /opt/tcms/betrieb/*.sql /opt/tcms/prisma/init/rollen.psql \
+    cat /opt/tcms/dienst.conf /opt/tcms/betrieb/*.sql /opt/tcms/prisma/init/rollen.psql \
       /opt/tcms/prisma/migrations/*/migration.sql >/dev/null; \
     test ! -w /opt/tcms/betrieb/migrate.sh && test ! -w /opt/tcms/prisma/migrations; \
     psql --version; \

@@ -103,10 +103,11 @@ function migriere(z: { superUrl: string; ownerUrl: string }, skript = SKRIPT): P
   });
 }
 
-/** Kopie des db-Pakets (betrieb + prisma), damit die echten Migrationen unberührt bleiben. */
+/** Kopie des db-Pakets (dienst.conf, betrieb, prisma), damit die echten Migrationen unberührt bleiben. */
 function kopiereDbPaket(): string {
   const kopie = mkdtempSync(join(tmpdir(), 'rt2-migrate-'));
   kopien.push(kopie);
+  cpSync(join(DB_PAKET, 'dienst.conf'), join(kopie, 'dienst.conf'));
   cpSync(join(DB_PAKET, 'betrieb'), join(kopie, 'betrieb'), { recursive: true });
   cpSync(join(DB_PAKET, 'prisma'), join(kopie, 'prisma'), { recursive: true });
   return kopie;

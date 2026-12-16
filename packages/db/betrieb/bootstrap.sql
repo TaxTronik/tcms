@@ -1,26 +1,31 @@
 -- =============================================================================
--- Produktions-Bootstrap (tcms-migrate, Schritt 1; Betriebsschnittstelle
--- Stufe 2). Läuft mit psql als Superuser (TCMS_DB_SUPERUSER_URL) in der
--- Datenbank des Tax-CMS, aufgerufen von migrate.sh.
+-- Produktions-Bootstrap (<dienst>-migrate, Schritt 1; Betriebsschnittstelle
+-- Stufe 2). Läuft mit psql als Superuser in der Datenbank des Dienstes,
+-- aufgerufen von migrate.sh. Gemeinsam für tcms und fibu (vendorte Kopie).
 --
--- Die Passwörter liest psql selbst aus der Umgebung (`\getenv`), sie stehen
--- weder in einer Kommandozeile noch in dieser Datei. Rollenattribute und
--- Rechte kommen aus derselben Quelle wie in der Entwicklung (`rollen.psql`).
+-- Die Rollennamen, das Präfix der Umgebung und ein Zusatzschema übergibt
+-- migrate.sh als psql-Variablen aus packages/db/dienst.conf. Die Passwörter
+-- liest psql selbst aus der Umgebung (`\getenv`), sie stehen weder in einer
+-- Kommandozeile noch in dieser Datei. Rollenattribute und Rechte kommen aus
+-- derselben Quelle wie in der Entwicklung (`rollen.psql`).
 -- =============================================================================
 
 \set ON_ERROR_STOP on
 \set VERBOSITY terse
 \set SHOW_CONTEXT never
 
-SELECT rolsuper AS tcms_ist_superuser
+SELECT rolsuper AS lauf_ist_superuser
 FROM pg_catalog.pg_roles WHERE rolname = current_user \gset
-\if :tcms_ist_superuser
+\if :lauf_ist_superuser
 \else
-  DO $kein$ BEGIN RAISE EXCEPTION 'TCMS_DB_SUPERUSER_URL verwendet keinen Superuser'; END $kein$;
+  SELECT pg_catalog.format('DO $kein$ BEGIN RAISE EXCEPTION %L; END $kein$',
+    :'umgebung' || '_DB_SUPERUSER_URL verwendet keinen Superuser') \gexec
 \endif
 
-\getenv tcms_owner_passwort TCMS_DB_OWNER_PASSWORD
-\getenv tcms_app_passwort TCMS_DB_APP_PASSWORD
+-- migrate.sh reicht die Passwörter unter festen Namen weiter (nur in der
+-- Umgebung dieses psql-Prozesses).
+\getenv owner_passwort LAUF_OWNER_PASSWORT
+\getenv app_passwort LAUF_APP_PASSWORT
 \ir ../prisma/init/rollen.psql
-\unset tcms_owner_passwort
-\unset tcms_app_passwort
+\unset owner_passwort
+\unset app_passwort

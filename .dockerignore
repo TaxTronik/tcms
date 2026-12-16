@@ -42,11 +42,13 @@
 !packages/db/betrieb/migrate.sh
 !packages/db/betrieb/bootstrap.sql
 !packages/db/betrieb/pruefung.sql
+!packages/db/dienst.conf
 !packages/db/src
 
 # Innerhalb der zugelassenen Verzeichnisse wieder ausschließen: Tests und
 # Testhilfen gehören in kein Image.
 **/__tests__
+packages/db/src/testing
 **/*.test.ts
 **/*.db.test.ts
 **/*.perf.test.ts

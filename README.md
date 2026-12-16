@@ -137,7 +137,8 @@ auf ein Objekt eines anderen Tenants scheitert also schon in der Datenbank.
 - RLS schützt nicht gegen beliebiges SQL der Laufzeitrolle (bekanntes Restrisiko, ADR 0001 §10).
   Raw-SQL daher nur als parametrisiertes Tagged Template; der statische Test
   `packages/db/src/__tests__/roh-sql.test.ts` verbietet `…RawUnsafe`, `Prisma.raw`, zusammengesetzte
-  SQL-Texte und `set_config` außerhalb von `tenant.ts`.
+  SQL-Texte und `set_config` außerhalb von `kontext.ts` (Implementierung) und `tenant.ts` (Bindung an
+  `tcms.tenant_id`). Beide Dateien sind mit fibu geteilt bzw. dort nachgebildet (AGENTS.md).
 - Audit: Hashkette je Tenant (Kettenversion 2), Advisory-Lock je Tenant, `(tenant_id, prevHash)`
   eindeutig. `schreibeAudit(tx, …)` nimmt den Tenant aus dem Kontext und vergibt unter der Sperre
   die Position `pos` (je Tenant lückenlos 1, 2, 3, …, `(tenant_id, pos)` eindeutig);
@@ -648,11 +649,15 @@ docker build --target migrate -t <praefix>/tcms-migrate:1.2.3 .
 | `tcms-api`     | Node 24 Alpine, `dist/server.mjs`, Produktionsabhängigkeiten, erzeugter Prisma-Client; kein pnpm/npm/tsx/esbuild, keine Prisma-CLI, keine Seeds/Demo/Tests. UID/GID 10001, Port 3200, Healthcheck `node /app/healthcheck.mjs`. Umgebung wie unter „Dienst (headless)". |
 | `tcms-migrate` | PostgreSQL 18 Alpine (psql), ohne Node. Ohne Argumente: Bootstrap der Rollen, Migrationen mit Ledger `_prisma_migrations` (SHA-256), Prüfung von Rollen und RLS. UID 70.                                                                                               |
 
+Die Werte des Dienstes (Präfix `TCMS` der Umgebung, Rollen, Sperre der Migrationen, Policy, Tabellen
+ohne Tenant oder nur zum Anhängen) liest der Läufer aus `packages/db/dienst.conf` (im Image
+`/opt/tcms/dienst.conf`; nur `NAME=WERT`, nie als Shell ausgeführt, jeder Wert gegen ein festes Muster).
+Läufer, Bootstrap, Prüfung und `rollen.psql` sind so für tcms und fibu dieselben Dateien.
 `tcms-migrate` (`packages/db/betrieb/migrate.sh`) braucht `TCMS_DB_SUPERUSER_URL`, `TCMS_DB_OWNER_URL`
 (Rolle `tcms_owner`, Passwort darf fehlen), `TCMS_DB_OWNER_PASSWORD` und `TCMS_DB_APP_PASSWORD`. Er ist
 idempotent und bricht ab, wenn eine angewandte Migration eine andere Prüfsumme hat, eine Migration
 unvollständig ist, die Datenbank Migrationen kennt, die das Image nicht kennt, oder die Prüfung scheitert
-(Exit 64 Konfiguration, 65 unzulässige Migration, 69 psql fehlt oder ist älter als 15, 2 Bootstrap,
+(Exit 64 Konfiguration, 65 unzulässige Migration oder `dienst.conf`, 69 psql fehlt oder ist älter als 15, 2 Bootstrap,
 3 Migration, 4 Prüfung). Jede `migration.sql` liest er genau einmal und prüft, hasht und führt dieselben
 Bytes aus; vor jeder Verbindung weist er Backslashes (psql-Metabefehle), NUL, `CONCURRENTLY`, offene
 Literale oder Kommentare am Dateiende und jede Transaktionssteuerung auf oberster Ebene ab (`BEGIN`,
