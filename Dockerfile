@@ -20,7 +20,7 @@
 # Regeln: scripts/pruefe-dockerfile.mjs (CI).
 # =============================================================================
 
-ARG NODE_IMAGE=node:24-alpine3.23@sha256:3946fb783fdce8a2812136ea694bc95c698c4f4096f3fd18568dc27a8ac389dc
+ARG NODE_IMAGE=node:24.24.0-alpine3.24@sha256:0a86784c21bbebb1d901d01fcfb06659da580c0d7e81a712d93e4fa2fb3a89f0
 ARG POSTGRES_IMAGE=postgres:18-alpine@sha256:ff64c9e3bdf8e2120107d3559de8db314e8305f7e38c5105903c6295876738ff
 
 # ----- Build (nie ausgeliefert) ------------------------------------------------
