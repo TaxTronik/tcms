@@ -313,8 +313,9 @@ const positiveMs = (wert: number | undefined, standard: number): number => {
  *                      wartet, steht hinter einer hängenden oder fremden
  *                      Transaktion (z. B. einer Migration). Abbruch mit 55P03.
  *   statement_timeout  halbes Transaktionslimit (15 s, höchstens
- *                      `ANWEISUNG_MAX_MS`): Eine einzelne Anweisung endet in der Datenbank spätestens dann, die Verbindung
- *                      wird frei, auch wenn Prisma die Transaktion schon
+ *                      `ANWEISUNG_MAX_MS`): Eine einzelne Anweisung endet in
+ *                      der Datenbank spätestens dann, die Verbindung wird
+ *                      frei, auch wenn Prisma die Transaktion schon
  *                      aufgegeben hat. Abbruch mit 57014.
  *
  * Beide Abbrüche beantworten Dienst und Dienstkern mit `503 ZEITLIMIT`
