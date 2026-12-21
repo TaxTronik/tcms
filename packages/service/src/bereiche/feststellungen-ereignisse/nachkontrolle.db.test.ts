@@ -11,6 +11,11 @@ import { kalendertag } from '@tcms/domain';
 import { verweisAblage } from '../../ablage';
 import { imDienst, keinPersonenVerzeichnis, type DienstKontext } from '../../kontext';
 import {
+  ladeDurchfuehrung,
+  ladeKontrollaufgabe,
+  listeKontrollaufgaben,
+} from '../durchfuehrung/lesen';
+import {
   beginneDurchfuehrung,
   gegenzeichneDurchfuehrung,
   haengeNachweisAn,
@@ -25,12 +30,14 @@ import {
   verweis,
   type Fall,
 } from '../durchfuehrung/testfall';
+import { ladePortalUebersicht } from '../lesepfade/portal';
 import {
   erfasseFeststellung,
   erledigeMassnahme,
   legeMassnahmeAn,
   legeNachkontrolleAn,
   schalteFeststellungWeiter,
+  setzeVertraulich,
 } from './feststellungen';
 import { ladeFeststellung } from './feststellungen-lesen';
 
@@ -160,6 +167,8 @@ describe.skipIf(!AKTIV)('Nachkontrolle: maßgeblicher Stand', () => {
     const { id: m1 } = await massnahme('Konto abstimmen');
     await weiter('IN_WUERDIGUNG');
     return {
+      id,
+      im,
       uhr,
       m1,
       weiter,
@@ -312,5 +321,63 @@ describe.skipIf(!AKTIV)('Nachkontrolle: maßgeblicher Stand', () => {
     const d = await x.detail(nach(heute, 5));
     expect(d.nachkontrolle).toMatchObject({ ohneBefund: false });
     expect(d.status).toBe('GESCHLOSSEN');
+  });
+
+  it('Portal nennt die Nummer der (vertraulichen) Feststellung nicht, auch nicht bei älteren Einträgen (Befund 41)', async () => {
+    const f = await baueFall();
+    const A = akteure(f);
+    const x = await aufbau(f);
+    const { nummer } = await x.detail();
+    const z = { mandantId: f.mandant, feststellungId: x.id };
+    await x.im(A.bt, (ctx) => setzeVertraulich(ctx, { ...z, vertraulich: true }));
+    const nk = await x.im(A.bt, (ctx) =>
+      legeNachkontrolleAn(ctx, { ...z, kontrolleId: f.k2.id, faelligAm: '2026-11-30' }),
+    );
+    const d = { mandantId: f.mandant, durchfuehrungId: nk.durchfuehrungId };
+    const portal = async (a: Akteur) => {
+      const [liste, uebersicht, aufgabe] = [
+        await x.im(a, (ctx) => listeKontrollaufgaben(ctx, { mandantId: f.mandant })),
+        await x.im(a, (ctx) => ladePortalUebersicht(ctx, { mandantId: f.mandant })),
+        await x.im(a, (ctx) => ladeKontrollaufgabe(ctx, d)),
+      ];
+      expect(JSON.stringify([liste, uebersicht, aufgabe])).not.toContain(nummer);
+      return [
+        liste.aufgaben.find((y) => y.id === d.durchfuehrungId)?.periodeLabel,
+        uebersicht.aufgaben.find((y) => y.durchfuehrungId === d.durchfuehrungId)?.periodeLabel,
+        aufgabe.periodeLabel,
+      ];
+    };
+    const neutral = 'außerplanmäßig (Nachkontrolle)';
+    for (const a of [A.ma, A.gv]) expect(await portal(a)).toEqual([neutral, neutral, neutral]);
+    // Altbestand trägt die Nummer in der Bezeichnung (auch als Original eines Nachtrags).
+    const alt = `außerplanmäßig (Nachkontrolle ${nummer})`;
+    await f.tx((tx) =>
+      tx.durchfuehrung.update({ where: { id: d.durchfuehrungId }, data: { periodeLabel: alt } }),
+    );
+    for (const a of [A.ma, A.gv]) expect(await portal(a)).toEqual([neutral, neutral, neutral]);
+    // Die Kanzlei sieht den Bezug weiter.
+    const kanzlei = await x.im(A.bearbeiter, (ctx) => ladeDurchfuehrung(ctx, d));
+    expect(kanzlei.anlass).toBe(`Nachkontrolle ${nummer}`);
+  });
+
+  it('Portal: Nachtrag zu einem älteren Eintrag nennt die Nummer weder selbst noch im Original (Befund 41)', async () => {
+    const f = await baueFall();
+    const A = akteure(f);
+    const x = await aufbau(f);
+    const { nummer } = await x.detail();
+    const original = await f.durchfuehrung('k2', {
+      periodeLabel: `außerplanmäßig (Nachkontrolle ${nummer})`,
+    });
+    const nachtrag = await f.durchfuehrung('k2', {
+      periodeLabel: `außerplanmäßig (Nachkontrolle ${nummer}) · Nachtrag`,
+    });
+    await f.tx((tx) =>
+      tx.durchfuehrung.update({ where: { id: nachtrag }, data: { nachtragZuId: original } }),
+    );
+    const aufgabe = await x.im(A.ma, (ctx) =>
+      ladeKontrollaufgabe(ctx, { mandantId: f.mandant, durchfuehrungId: nachtrag }),
+    );
+    expect(aufgabe.periodeLabel).toBe('außerplanmäßig (Nachkontrolle) · Nachtrag');
+    expect(aufgabe.original?.periodeLabel).toBe('außerplanmäßig (Nachkontrolle)');
   });
 });

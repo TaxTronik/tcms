@@ -49,6 +49,7 @@ import {
 } from '@tcms/contract';
 import { naechsterFeststellungsschritt, p153Abschliessend, p153Erforderlich } from '@tcms/domain';
 import type { Protokoll } from '../../audit';
+import { NACHKONTROLLE_LABEL } from '../../kern/nachkontrolle-label';
 import { naechsteWiedervorlageNr } from '../../kern/nummern';
 import { heuteDatum } from '../../kern/zeit';
 import {
@@ -618,7 +619,7 @@ export async function legeNachkontrolleAn(
       kontrolleId: e.kontrolleId,
       faelligAm,
       anlass: `Nachkontrolle ${f.nummer}`,
-      label: `außerplanmäßig (Nachkontrolle ${f.nummer})`,
+      label: NACHKONTROLLE_LABEL,
       zeitpunkt,
     });
     await tx.feststellung.update({ where: { id: f.id }, data: { nachkontrolleId: d.id } });

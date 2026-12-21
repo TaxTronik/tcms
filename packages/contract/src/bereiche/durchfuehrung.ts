@@ -619,7 +619,10 @@ export const DurchfuehrungDetailSchema = z
   .strict();
 export type DurchfuehrungDetail = z.infer<typeof DurchfuehrungDetailSchema>;
 
-/** Kontrollaufgabe im Portal (P2): ohne Kanzlei-Interna (Verlauf, Feststellungen, Risiken). */
+/**
+ * Kontrollaufgabe im Portal (P2): ohne Kanzlei-Interna (Verlauf, Feststellungen,
+ * Risiken); auch die Periodenbezeichnung einer Nachkontrolle nennt keine Nummer.
+ */
 export const KontrollaufgabeSchema = z
   .object({ ...aufgabeFelder, kontrolle: z.object(kontrolleFelder).strict() })
   .strict();

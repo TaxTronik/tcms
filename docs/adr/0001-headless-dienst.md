@@ -718,6 +718,9 @@ Kontexts innerhalb derselben Transaktion.
   Feststellung bleiben für alle mit Leserecht sichtbar: Beschreibung und Folgetexte
   eines Ereignisses, aus dem eine Feststellung entstand, der Ergebniskommentar einer
   Durchführung mit Befund, die für eine Nachkontrolle gewählte Kontrolle.
+  Das Portal nennt die Nummer der Feststellung nicht: Die Periodenbezeichnung
+  einer Nachkontrolle ist neutral (ältere Einträge gibt es über
+  `periodeFuerPortal` aus), die Nummer steht nur im Anlass der Kanzlei-Antworten.
   Eine eingefrorene CMS-Beschreibung (Snapshot, unveränderlich) behält eine
   Feststellung, die erst nach dem Einfrieren vertraulich wurde; neue Versionen
   nehmen vertrauliche Feststellungen nie auf. Die Kanzleileitung

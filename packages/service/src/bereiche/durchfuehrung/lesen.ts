@@ -31,6 +31,7 @@ import {
   type NachweiseJeDokumentEingabe,
 } from '@tcms/contract';
 import { addTage, fmtDatum, isoDatum, statusAm, type AnzeigeStatus } from '@tcms/domain';
+import { periodeFuerPortal } from '../../kern/nachkontrolle-label';
 import { auditGrenze, heuteDatum, leseStand, tagesende } from '../../kern/zeit';
 import {
   feststellungsStatusZumStand,
@@ -573,8 +574,11 @@ export async function ladeKontrollaufgabe(
   const { stand, historisch } = leseStand(e.stand, lage.heute);
   const g = await gemeinsam(ctx, lage, stand, historisch);
   const namen = await namenAufloesen(ctx, g.personen);
+  const { original } = g.felder;
   return {
     ...g.felder,
+    periodeLabel: periodeFuerPortal(g.felder.periodeLabel),
+    original: original && { ...original, periodeLabel: periodeFuerPortal(original.periodeLabel) },
     kontrolle: g.kontrolle,
     rechte: rechteZumStand(lage, historisch, namen.name),
     namen: namen.liste,
@@ -644,7 +648,7 @@ export async function listeKontrollaufgaben(
       id: d.id,
       kontrolleCode: k.code,
       titel: d.kontrolleStand.titel,
-      periodeLabel: d.periodeLabel,
+      periodeLabel: periodeFuerPortal(d.periodeLabel),
       periodeBis: isoDatum(d.periodeBis),
       faelligAm: isoDatum(d.faelligAm),
       status: d.status,
