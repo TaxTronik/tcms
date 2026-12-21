@@ -789,6 +789,15 @@ function berechne(
     if (s) kontrollStandJe.set(k.id, s);
   }
 
+  // Nachkontrollen je Durchführung mit Feststellung (ohne verworfene) für den Betriebsstand.
+  const nachkontrollenJe = new Map<string, (string | null)[]>();
+  for (const f of programm.feststellungen) {
+    if (!f.durchfuehrungId || f.erfasstAm.getTime() > ende.getTime()) continue;
+    if (feststellungsStatusZumStand(f, spaeter.get(f.id) ?? [], ende) === 'VERWORFEN') continue;
+    const liste = nachkontrollenJe.get(f.durchfuehrungId);
+    if (liste) liste.push(f.nachkontrolleId);
+    else nachkontrollenJe.set(f.durchfuehrungId, [f.nachkontrolleId]);
+  }
   const alleDurchf: (DurchfuehrungView & {
     periodeVonRaw: Date;
     zeit: DurchfuehrungImBetrieb;
@@ -806,6 +815,8 @@ function berechne(
         id: d.id,
         nachtragZuId: d.nachtragZuId,
         angelegtAm: d.createdAt,
+        ausserplanmaessig: d.ausserplanmaessig,
+        nachkontrollen: nachkontrollenJe.get(d.id) ?? [],
         periodeVon: d.periodeVon,
         status: d.status,
         periodeBis: d.periodeBis,
@@ -880,6 +891,7 @@ function berechne(
 
   // ---- Kontrollen ----
   const periodeTurnus = programm.erklaerungsTurnus;
+  const alleZeiten = alleDurchf.map((d) => d.zeit);
   const kontrollen: KontrolleView[] = [];
   for (const k of programm.kontrollen) {
     const ks = kontrollStandJe.get(k.id);
@@ -909,10 +921,11 @@ function berechne(
     const frequenz = abweichung?.freigegebenVon ? abweichung.frequenz : ableitung.effektiv;
     const eigene = alleDurchf.filter((d) => d.kontrolleId === k.id);
     for (const d of eigene) d.gt = ableitung.gt;
-    // Reihenfolge legt die Domain fest (Periode, Nachtrag vor Original, Anlage, ID).
+    // Reihenfolge und Einordnung legt die Domain fest (planmäßig, Zusatz- und Nachkontrolle).
     const betrieb = betriebsStand(
       eigene.map((d) => d.zeit),
       stand,
+      alleZeiten,
     );
     const sortiert = [...eigene].sort((a, b) => a.faelligAm.getTime() - b.faelligAm.getTime());
     const letzte =

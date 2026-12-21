@@ -147,8 +147,9 @@ export function nettoDesign(b: Klasse, kontrollen: readonly KontrolleFuerNetto[]
 
 /**
  * Netto (Betrieb): wie Design, aber der Abschlag einer Kontrolle zählt nur,
- * wenn ihre letzte fällige Durchführung ohne Befund abgeschlossen und
- * gegengezeichnet ist. Überfällig oder mit Befund → Abschlag entfällt.
+ * wenn ihre letzte fällige planmäßige Durchführung ohne Befund abgeschlossen und
+ * gegengezeichnet ist (`betriebsStand`). Überfällig oder mit Befund → Abschlag
+ * entfällt.
  */
 export function nettoBetrieb(b: Klasse, kontrollen: readonly KontrolleFuerNetto[]): NettoErgebnis {
   const zaehlend = kontrollen.filter((k) => k.design === 'ANGEMESSEN' && k.betrieb === 'OK');
