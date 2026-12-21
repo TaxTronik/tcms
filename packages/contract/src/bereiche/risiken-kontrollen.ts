@@ -498,7 +498,9 @@ export const KontrollNeuplanungSchema = z
     turnusNachher: TurnusSchema,
     /** Periodenlabels der entfernten (nur geplante, unberührte) Durchführungen. */
     entfernt: z.array(z.string()),
+    /** Neu angelegt, auch schon verstrichene Teilperioden der entfernten. */
     angelegt: z.array(z.string()),
+    /** Unberührte, die bleiben (gleiche Periode oder vom neuen Turnus nicht abgedeckt). */
     behalten: z.array(z.string()),
     /** Planungshorizont (Kalendertag). */
     bis: kalendertag,

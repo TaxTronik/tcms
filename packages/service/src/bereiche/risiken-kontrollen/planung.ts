@@ -11,10 +11,9 @@
 
 import type { Prisma, Tx } from '@tcms/db';
 import {
-  addTage,
   brutto,
   leiteFrequenzAb,
-  perioden,
+  nachTag,
   type Frequenz,
   type FrequenzAbleitung,
   type GovernanceTyp,
@@ -23,6 +22,7 @@ import {
 } from '@tcms/domain';
 import type { KontrollNeuplanung } from '@tcms/contract';
 import { gleicheAbweichung } from '../../kern/abweichung';
+import { geplanteDurchfuehrung, gleichePlanAb } from '../../kern/planung';
 import { konflikt, sperreDurchfuehrungen } from './gemeinsam';
 
 // Regel der Frequenzabweichung im Kern (eine Regel für Operation, Arbeitskorb und Historie).
@@ -190,13 +190,6 @@ export async function neuerKontrollStand(
   return tx.kontrolleStand.create({ data: fortschreibung(alt, aenderung, zeitpunkt, personId) });
 }
 
-function gleichePeriode(
-  a: { periodeVon: Date; periodeBis: Date },
-  b: { von: Date; bis: Date },
-): boolean {
-  return a.periodeVon.getTime() === b.von.getTime() && a.periodeBis.getTime() === b.bis.getTime();
-}
-
 /**
  * Bedingung „unberührt": nur geplante, nicht begonnene, nicht eingereichte,
  * nicht abgeschlossene Durchführungen ohne offenen Entfallen-Antrag (der
@@ -232,11 +225,30 @@ export async function loescheUnberuehrte(tx: Tx, ids: readonly string[]): Promis
 }
 
 /**
- * Plant künftige Durchführungen einer Kontrolle nach neuem Turnus. Betroffen
- * sind nur unberührte Durchführungen, deren Periode nach heute endet. Neue
- * Perioden reichen bis zum Planungshorizont des Programms (Ende des
- * Wirksamkeitszeitraums bzw. der spätesten geplanten Durchführung). Ohne
- * Wirksamkeitszeitraum wird nichts geplant (wie im Seed).
+ * Planungshorizont eines Programms: Ende des Wirksamkeitszeitraums bzw. der
+ * spätesten planmäßigen Durchführung.
+ */
+export async function planungshorizont(
+  tx: Tx,
+  programm: { id: string; wirksamBis: Date | null },
+): Promise<Date | null> {
+  const spaeteste = await tx.durchfuehrung.aggregate({
+    where: { kontrolle: { programmId: programm.id }, ausserplanmaessig: false },
+    _max: { periodeBis: true },
+  });
+  const max = spaeteste._max.periodeBis;
+  const bis = programm.wirksamBis;
+  return max && (!bis || max.getTime() > bis.getTime()) ? max : bis;
+}
+
+/**
+ * Plant die Durchführungen einer Kontrolle nach neuem Turnus. Ersetzt werden nur
+ * unberührte Durchführungen, deren Periode nach heute endet, und nachgeplante
+ * (nach Periodenende angelegte), die noch nicht überfällig sind – eine
+ * zurückgenommene Änderung stellt so den früheren Plan wieder her. Der neue
+ * Plan beginnt mit der frühesten ersetzten Periode, damit auch ihr schon
+ * verstrichener Teil geprüft wird (`gleichePlanAb`), und reicht bis zum
+ * Planungshorizont. Ohne Wirksamkeitszeitraum wird nichts geplant (wie im Seed).
  */
 export async function planeDurchfuehrungenNeu(
   tx: Tx,
@@ -254,19 +266,11 @@ export async function planeDurchfuehrungenNeu(
 ): Promise<KontrollNeuplanung | null> {
   const programm = await tx.tcmsProgramm.findUnique({
     where: { id: a.programmId },
-    select: { wirksamAb: true, wirksamBis: true },
+    select: { id: true, wirksamAb: true, wirksamBis: true },
   });
   if (!programm?.wirksamAb) return null;
-  const spaeteste = await tx.durchfuehrung.aggregate({
-    where: { kontrolle: { programmId: a.programmId }, ausserplanmaessig: false },
-    _max: { periodeBis: true },
-  });
-  const kandidatenHorizont = [programm.wirksamBis, spaeteste._max.periodeBis].filter(
-    (d): d is Date => d != null,
-  );
-  if (kandidatenHorizont.length === 0) return null;
-  const horizont = new Date(Math.max(...kandidatenHorizont.map((d) => d.getTime())));
-  if (horizont.getTime() <= a.heute.getTime()) return null;
+  const horizont = await planungshorizont(tx, programm);
+  if (!horizont || horizont.getTime() <= a.heute.getTime()) return null;
 
   // TS-05: Durchführungen dieser Kontrolle sperren, bevor über sie entschieden wird.
   await sperreDurchfuehrungen(tx, a.kontrolleId);
@@ -285,51 +289,39 @@ export async function planeDurchfuehrungenNeu(
     !d.abgeschlossenAm &&
     !d.entfallenBegruendung &&
     !d.entfallenVon &&
-    d.periodeBis.getTime() > a.heute.getTime() &&
+    (d.periodeBis.getTime() > a.heute.getTime() ||
+      (nachTag(d.createdAt, d.periodeBis) && d.faelligAm.getTime() >= a.heute.getTime())) &&
     d._count.nachweise === 0 &&
     d._count.feststellungen === 0 &&
     d._count.nachkontrolleFuer === 0;
-  const kandidaten = alle.filter(istKandidat);
-  const feste = alle.filter((d) => !istKandidat(d));
-
-  const soll = perioden(a.turnusNachher, addTage(a.heute, 1), horizont);
-  const behalten = new Set<string>();
-  const neu: Prisma.DurchfuehrungCreateManyInput[] = [];
-  for (const p of soll) {
-    if (feste.some((d) => gleichePeriode(d, p))) continue;
-    const vorhanden = kandidaten.find((d) => gleichePeriode(d, p));
-    if (vorhanden) {
-      behalten.add(vorhanden.id);
-      continue;
-    }
-    neu.push({
-      kontrolleId: a.kontrolleId,
-      kontrolleStandId: a.standId,
-      periodeLabel: p.label,
-      periodeVon: p.von,
-      periodeBis: p.bis,
-      faelligAm: addTage(p.bis, a.faelligNachTagen),
-      status: 'GEPLANT',
-      createdAt: a.zeitpunkt,
-    });
-  }
-  const weg = kandidaten.filter((d) => !behalten.has(d.id));
+  const { neu, behalten, weg } = gleichePlanAb({
+    turnus: a.turnusNachher,
+    wirksamAb: programm.wirksamAb,
+    bis: horizont,
+    heute: a.heute,
+    ersetzbar: alle.filter(istKandidat),
+    feste: alle
+      .filter((d) => !istKandidat(d))
+      .map((d) => ({ ...d, entfallen: d.status === 'ENTFALLEN' })),
+  });
   await loescheUnberuehrte(
     tx,
     weg.map((d) => d.id),
   );
-  if (neu.length) await tx.durchfuehrung.createMany({ data: neu });
+  if (neu.length) {
+    await tx.durchfuehrung.createMany({
+      data: neu.map((p) => geplanteDurchfuehrung(a, p, { heute: a.heute, zeitpunkt: a.zeitpunkt })),
+    });
+  }
   if (weg.length === 0 && neu.length === 0) return null;
   return {
     kontrolleId: a.kontrolleId,
     code: a.code,
     turnusVorher: a.turnusVorher,
     turnusNachher: a.turnusNachher,
-    entfernt: weg
-      .sort((x, y) => x.periodeVon.getTime() - y.periodeVon.getTime())
-      .map((d) => d.periodeLabel),
-    angelegt: neu.map((d) => d.periodeLabel),
-    behalten: kandidaten.filter((d) => behalten.has(d.id)).map((d) => d.periodeLabel),
+    entfernt: weg.map((d) => d.periodeLabel),
+    angelegt: neu.map((p) => p.label),
+    behalten: behalten.map((d) => d.periodeLabel),
     bis: horizont.toISOString().slice(0, 10),
   };
 }

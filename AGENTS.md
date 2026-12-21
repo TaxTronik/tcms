@@ -41,8 +41,10 @@ für KI-Werkzeuge.
   Stände nach Version), das Lesen
   des Geschäftsprofils (`kern/profil.ts`, Profilregeln in `@tcms/domain`) und
   die Kontrollvorlagen für neue Kontrollen aus dem Katalog
-  (`kern/kontroll-vorlage.ts`: Vorbelegung der Zuständigkeit, erster Stand,
-  geplante Durchführungen), der Zustellstatus der Nachrichten zu Freigaben
+  (`kern/kontroll-vorlage.ts`: Vorbelegung der Zuständigkeit, erster Stand),
+  die Planung aus dem Turnus (`kern/planung.ts`: Beginn nie vor dem
+  Wirksamkeitszeitraum, Fälligkeit nachgeplanter Perioden, Abgleich mit dem
+  bestehenden Plan ohne Lücke), der Zustellstatus der Nachrichten zu Freigaben
   (`kern/zustellung.ts`), die Zuständigkeitsregel für neue Kontrollstände
   (`kern/zustaendigkeit-pruefung.ts`: Personen je Partei, Kanzleipersonen fail
   closed, Gegenzeichnung beim Mandanten nur bei Kontrollen des Mandanten) und

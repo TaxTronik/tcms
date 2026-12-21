@@ -51,13 +51,13 @@ import {
 } from '@tcms/domain';
 import { mitAudit, type Protokoll } from '../../audit';
 import {
-  geplanteDurchfuehrung,
   gueltigerStand,
   kontrollStandDaten,
   mandantSeiteVorbelegen,
   standardKontrollZustaendigkeit,
   type VorbelegungsRollen,
 } from '../../kern/kontroll-vorlage';
+import { geplanteDurchfuehrung, planungsBeginn } from '../../kern/planung';
 import { leseProfil } from '../../kern/profil';
 import { naechsteEreignisnummern } from '../../kern/nummern';
 import { heuteDatum, tagAlsDatum } from '../../kern/zeit';
@@ -73,7 +73,12 @@ import {
   sperreRisiken,
 } from './gemeinsam';
 import { pruefeKanzleiPersonen } from './kontrollen';
-import { effektiveFrequenz, neuerKontrollStand, planeDurchfuehrungenNeu } from './planung';
+import {
+  effektiveFrequenz,
+  neuerKontrollStand,
+  planeDurchfuehrungenNeu,
+  planungshorizont,
+} from './planung';
 
 const TAG_MS = 86_400_000;
 
@@ -565,17 +570,8 @@ export async function vorgeschlagenesRisikoAufnehmen(
 
       // --- Planungshorizont ---
       const heute = heuteDatum(ctx.uhr);
-      const start =
-        programm.wirksamAb && addTage(programm.wirksamAb, -1).getTime() > heute.getTime()
-          ? addTage(programm.wirksamAb, -1)
-          : heute;
-      const spaeteste = await tx.durchfuehrung.aggregate({
-        where: { kontrolle: { programmId: programm.id }, ausserplanmaessig: false },
-        _max: { periodeBis: true },
-      });
-      let ende: Date | null = programm.wirksamBis;
-      const max = spaeteste._max.periodeBis;
-      if (max && (!ende || max.getTime() > ende.getTime())) ende = max;
+      const start = programm.wirksamAb ? planungsBeginn(programm.wirksamAb, heute) : heute;
+      const ende = await planungshorizont(tx, programm);
       const turnus = programm.erklaerungsTurnus;
 
       const neueKontrollen: string[] = [];
@@ -733,8 +729,13 @@ export async function vorgeschlagenesRisikoAufnehmen(
           turnus,
         );
         if (ende && ende.getTime() >= start.getTime()) {
+          const ziel = {
+            kontrolleId: k.id,
+            standId: k.staende[0]!.id,
+            faelligNachTagen: kk.faelligNachTagen,
+          };
           const daten = perioden(ableitung.effektiv.turnus, start, ende).map((p) =>
-            geplanteDurchfuehrung(k.id, k.staende[0]!.id, kk.faelligNachTagen, p, zeitpunkt),
+            geplanteDurchfuehrung(ziel, p, { heute, zeitpunkt }),
           );
           if (daten.length) await tx.durchfuehrung.createMany({ data: daten });
           anzahlDurchf += daten.length;
