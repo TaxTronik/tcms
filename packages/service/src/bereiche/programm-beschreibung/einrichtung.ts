@@ -315,8 +315,9 @@ export async function ladeEinrichtung(
 
 /**
  * Speichert einen Schritt in den Entwurf. `weiter` prüft den Schritt und
- * schließt ihn ab (unvollständig → `UNGUELTIG`, nichts gespeichert); Profil-
- * oder Risikoänderungen verlangen eine erneute Bestätigung der Folgeschritte.
+ * schließt ihn ab (unvollständig oder ein früherer Schritt offen → `UNGUELTIG`,
+ * nichts gespeichert); Profil- oder Risikoänderungen verlangen eine erneute
+ * Bestätigung der Folgeschritte.
  */
 export async function speichereEinrichtungsschritt(
   ctx: DienstKontext,
@@ -376,6 +377,13 @@ export async function speichereEinrichtungsschritt(
   }
 
   if (e.ziel === 'weiter') {
+    // Kein Schritt wird übersprungen: Nach einer Profil- oder Risikoänderung sind die
+    // Folgeschritte neu zu bestätigen, bevor ein späterer abgeschlossen werden kann.
+    const offen = alt.abgeschlossen + 1;
+    if (e.schritt > offen)
+      fachlichUngueltig(`Schritt ${offen} ist noch nicht abgeschlossen.`, `schritt${offen}`, [
+        `Bitte zuerst Schritt ${offen} mit „Weiter" abschließen.`,
+      ]);
     const f = pruefeAlle(e.schritt, neu, umfeld, gvIds);
     if (f.length)
       fachlichUngueltig(

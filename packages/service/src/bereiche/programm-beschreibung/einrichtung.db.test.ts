@@ -461,6 +461,57 @@ describe.skipIf(!AKTIV)('Einrichtungsassistent (Service, PostgreSQL)', () => {
     expect(v1).toBe(1);
   });
 
+  it('„weiter" überspringt keinen Schritt: neue Risiken nach einer Profiländerung brauchen Schritt 4', async () => {
+    const m = await neuerMandant(w);
+    await bereiteVor(w, m.mandantId, m.gv);
+    const a = btFuer(w, m.mandantId);
+    const basis = { mandantId: m.mandantId, personen: personen(w), ziel: 'weiter' as const };
+    const schritt5 = () =>
+      im(a, (ctx) =>
+        speichereEinrichtungsschritt(ctx, { ...basis, schritt: 5, daten: { kontrollen: {} } }),
+      );
+    const anlegen = () =>
+      im(a, (ctx) =>
+        legeProgrammAn(ctx, {
+          mandantId: m.mandantId,
+          daten: { kontrollen: {} },
+          personen: personen(w),
+        }),
+      );
+    const codes = async () => (await lies(a, m.mandantId)).plan!.risiken.map((r) => r.code);
+    const vorher = await codes();
+    const profil = testProfil();
+    profil.p7.gutscheine = true;
+    profil.p7.bundles = true;
+    const r2 = await speichere(a, 2, { profil }, 'weiter', m.mandantId);
+    expect(r2.abgeschlossen).toBe(3);
+    expect((await codes()).filter((c) => !vorher.includes(c)).length).toBeGreaterThan(0);
+    // Schritt 5 schließt den offenen Schritt 4 nicht mit ab; nichts gespeichert.
+    const f = await fehlerVon(schritt5());
+    expect(f.code).toBe('UNGUELTIG');
+    expect(f.felder).toEqual({ schritt4: ['Bitte zuerst Schritt 4 mit „Weiter" abschließen.'] });
+    expect((await lies(a, m.mandantId)).entwurf).toMatchObject({
+      abgeschlossen: 3,
+      stand: r2.stand,
+    });
+    expect((await fehlerVon(anlegen())).code).toBe('UNGUELTIG');
+    // Nach der erneuten Bestätigung geht es weiter bis Version 1.
+    expect((await speichere(a, 4, { risiken: {} }, 'weiter', m.mandantId)).abgeschlossen).toBe(4);
+    expect((await schritt5()).abgeschlossen).toBe(5);
+    expect((await anlegen()).risiken).toBeGreaterThan(0);
+  });
+
+  it('„weiter" im leeren Entwurf: nur Schritt 1; Speichern ohne „weiter" bleibt überall möglich', async () => {
+    const m = await neuerMandant(w);
+    const a = btFuer(w, m.mandantId);
+    const f = await fehlerVon(speichere(a, 4, { risiken: {} }, 'weiter', m.mandantId));
+    expect(f.code).toBe('UNGUELTIG');
+    expect(f.felder).toEqual({ schritt1: ['Bitte zuerst Schritt 1 mit „Weiter" abschließen.'] });
+    const r = await speichere(a, 4, { risiken: {} }, 'speichern', m.mandantId);
+    expect(r.abgeschlossen).toBe(0);
+    expect((await speichere(a, 1, SCHRITT1, 'weiter', m.mandantId)).abgeschlossen).toBe(1);
+  });
+
   it('TS-05: Speichern und „Version 1 anlegen" nur auf dem gesehenen Entwurf (sonst KONFLIKT)', async () => {
     const m = await neuerMandant(w);
     await bereiteVor(w, m.mandantId, m.gv);

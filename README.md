@@ -608,6 +608,9 @@ ob beim Mandanten gegengezeichnet wird; ältere Snapshots ohne das Feld tragen �
 Kalendertag der Uhr des Dienstes (Europe/Berlin), mit dem auch die Prüfung beim Speichern rechnet.
 Nennt die Query keine Berufsträger:in bzw. Hauptbearbeitung, bleiben die damit vorbelegten Personen
 im Plan `null` (offen, Prüfpunkt in Schritt 5), nie eine leere Zeichenkette (tcms-s10).
+`POST …/einrichtung/entwurf` mit `ziel: weiter` schließt nur den nächsten offenen Schritt oder einen
+früheren ab, sonst `400` mit dem offenen Schritt in `felder`; nach einer Profil- oder Risikoänderung sind
+die Folgeschritte neu zu bestätigen.
 
 Bestätigungscodes erreichen die Empfänger nur über den Postausgang (Adresse = Personen-ID); keine
 andere Antwort, kein Log und kein Audit enthält einen Code. Eine offene Nachricht ist nach `zweck`
