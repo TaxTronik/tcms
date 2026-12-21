@@ -78,14 +78,6 @@ export function StichtagSelector({ stand, heute }: { stand: string; heute: strin
   );
 }
 
-/** Hängt den aktuellen Stichtag an interne Links an. */
-export function useStandHref(href: string): string {
-  const params = useSearchParams();
-  const stand = params.get('stand');
-  if (!stand) return href;
-  return href.includes('?') ? `${href}&stand=${stand}` : `${href}?stand=${stand}`;
-}
-
 // ----------------------------------------------------------------------------
 // Formulare mit Server Actions
 // ----------------------------------------------------------------------------

@@ -1,7 +1,6 @@
 import 'server-only';
 import { cache } from 'react';
 import { DienstFehler } from '@tcms/contract';
-import { KLASSE_RANG, strengere, type Klasse } from '@tcms/domain';
 import {
   imDienst,
   ladeKontext as ladeKernKontext,
@@ -154,9 +153,3 @@ export function personKurzname(
   const n = ctx.personen.get(id)?.name ?? '—';
   return n.replace(/^StB\s+/, '');
 }
-
-export function klasseRang(k: Klasse): number {
-  return KLASSE_RANG[k];
-}
-
-export { strengere };
