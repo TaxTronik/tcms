@@ -20,6 +20,7 @@ import {
   type PortalUebersichtEingabe,
 } from '@tcms/contract';
 import { isoDatum, MONATE, monatSchluessel } from '@tcms/domain';
+import { periodeFuerPortal } from '../../kern/nachkontrolle-label';
 import { ladeKontext, type KontrolleView, type TcmsKontext } from '../../kern/tcms-kontext';
 import type { DienstKontext } from '../../kontext';
 import {
@@ -75,7 +76,7 @@ function portalAufgaben(ctx: TcmsKontext, a: Akteur, rollen: readonly KontaktRol
       durchfuehrungId: d.id,
       code: d.code,
       titel: d.titel,
-      periodeLabel: d.periodeLabel,
+      periodeLabel: periodeFuerPortal(d.periodeLabel),
       faelligAm: d.faelligAm,
       anzeige: d.anzeige,
       status: d.status,

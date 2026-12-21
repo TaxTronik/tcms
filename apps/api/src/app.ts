@@ -348,9 +348,9 @@ function fehlerAntwort(
     felder.fehler = 'UNGUELTIG';
     return fehler(400, { code: 'UNGUELTIG', felder: felderAusZod(e) }, requestId, zusatz);
   }
-  // RT4-T-08: Text, den die Datenbank nicht speichern kann (NUL, einzelnes Surrogat,
-  // ungültige Darstellung), ist ein Eingabefehler. Ins Log nur der feste Code –
-  // Meldung, Details und Stack enthalten Eingabewerte.
+  // RT4-T-08, Befund 50: Text, den die Datenbank nicht speichern kann (NUL, einzelnes
+  // Surrogat, ungültige Darstellung), und unmögliche Kalendertage sind Eingabefehler. Ins
+  // Log nur der feste Code – Meldung, Details und Stack enthalten Eingabewerte.
   const dbCode = eingabeFehlercode(e);
   if (dbCode !== null) {
     felder.fehler = 'UNGUELTIG';

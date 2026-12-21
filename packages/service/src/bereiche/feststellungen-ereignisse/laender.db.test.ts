@@ -9,6 +9,7 @@ import { randomUUID } from 'node:crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { LaenderSchema, type Akteur, type LandEingabe } from '@tcms/contract';
 import { ladeKontext } from '../../kern/tcms-kontext';
+import { imDienst, type DienstKontext } from '../../kontext';
 import { fuegeLandHinzu, ladeLaender, speichereLandStaende } from './laender';
 import {
   akteure,
@@ -21,6 +22,7 @@ import {
   im,
   inTenant,
   neueFeststellung,
+  PORTS,
   type Welt,
 } from './testwelt';
 
@@ -251,6 +253,103 @@ describe.skipIf(!AKTIV)('Länder-Monitor gegen PostgreSQL', () => {
     expect(k?.schwelle.status).toBe('WARNUNG');
   });
 
+  it('Jahreswechsel: Summen, Schwelle und T-04 beziehen sich auf das Kalenderjahr des Stichtags (Befund 1)', async () => {
+    const am = <T>(v: Welt, tag: string, fn: (ctx: DienstKontext) => Promise<T>) =>
+      imDienst(
+        akteure(v).hb,
+        {
+          ...PORTS,
+          uhr: { jetzt: () => new Date(`${tag}T10:00:00Z`), heute: () => tag },
+        },
+        fn,
+      );
+    const neu = (v: Welt, tag: string, code: string, lfd: number, vj: number) =>
+      am(v, tag, (ctx) =>
+        fuegeLandHinzu(ctx, {
+          mandantId: v.mandant,
+          datenstand: tag,
+          land: land(code, { fernverkaeufeLfdEur: lfd, fernverkaeufeVorjahrEur: vj }),
+        }),
+      );
+    const fort = (v: Welt, tag: string, code: string, lfd: number, vj: number) =>
+      am(v, tag, async (ctx) => {
+        const alt = await ctx.tx.landStand.findFirstOrThrow({
+          where: { programmId: v.programm, land: code },
+          orderBy: [{ stand: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
+        });
+        return speichereLandStaende(ctx, {
+          mandantId: v.mandant,
+          datenstand: tag,
+          laender: [
+            {
+              ...land(code, { fernverkaeufeLfdEur: lfd, fernverkaeufeVorjahrEur: vj }),
+              gesehenerStandId: alt.id,
+            },
+          ],
+        });
+      });
+    const lage = (v: Welt, heute: string, stand?: string) =>
+      am(v, heute, async (ctx) => {
+        const e = { mandantId: v.mandant, ...(stand ? { stand } : {}) };
+        const k = await ladeKontext(ctx, e);
+        const l = await ladeLaender(ctx, e);
+        return {
+          status: k.schwelle.status,
+          lfd: k.fernverkaeufeLfd,
+          vj: k.fernverkaeufeVorjahr,
+          kontext: k.laender.filter((x) => x.nichtAktuell).map((x) => x.land),
+          monitor: l.historie.filter((x) => x.nichtAktuell).map((x) => x.land),
+        };
+      });
+
+    // Übersehene Überschreitung: 2026 zusammen 11.000 €, im Januar ist erst FR fortgeschrieben.
+    const v = await baueWelt();
+    await neu(v, '2026-12-31', 'FR', 7_000, 0);
+    await neu(v, '2026-12-31', 'AT', 4_000, 0);
+    expect(await lage(v, '2026-12-31')).toEqual({
+      status: 'UEBERSCHRITTEN',
+      lfd: 11_000,
+      vj: 0,
+      kontext: [],
+      monitor: [],
+    });
+    const seit1Januar = {
+      status: 'UEBERSCHRITTEN',
+      lfd: 0,
+      vj: 11_000,
+      kontext: ['FR', 'AT'],
+      monitor: ['FR', 'AT'].sort(),
+    };
+    const am1Januar = await lage(v, '2027-01-01');
+    expect({ ...am1Januar, monitor: [...am1Januar.monitor].sort() }).toEqual(seit1Januar);
+    expect((await fort(v, '2027-01-31', 'FR', 500, 7_000)).ereignisse).toEqual([]);
+    expect(await lage(v, '2027-01-31')).toEqual({
+      status: 'UEBERSCHRITTEN',
+      lfd: 500,
+      vj: 11_000,
+      kontext: ['AT'],
+      monitor: ['AT'],
+    });
+    // Das Nachziehen von AT ändert die Lage nicht: kein weiteres T-04.
+    expect((await fort(v, '2027-02-10', 'AT', 100, 4_000)).ereignisse).toEqual([]);
+    // Rückblicke behalten den Bezug auf das Jahr ihres Stichtags.
+    expect((await lage(v, '2027-02-10', '2026-12-31')).lfd).toBe(11_000);
+    expect(await lage(v, '2027-02-10', '2027-01-31')).toMatchObject({ lfd: 500, vj: 11_000 });
+
+    // Fehlalarm: 2026 zusammen 8.500 €, 2027 erst 4.000 € – nichts ist überschritten.
+    const u = await baueWelt();
+    await neu(u, '2026-12-31', 'FR', 2_000, 0);
+    await neu(u, '2026-12-31', 'AT', 6_500, 0);
+    expect((await fort(u, '2027-05-31', 'FR', 4_000, 2_000)).ereignisse).toEqual([]);
+    expect(await lage(u, '2027-05-31')).toMatchObject({
+      status: 'UNTERSCHRITTEN',
+      lfd: 4_000,
+      vj: 8_500,
+    });
+    // Ein Land ohne Stand seit dem Vorvorjahr zählt nicht mehr mit.
+    expect(await lage(u, '2028-03-01')).toMatchObject({ lfd: 0, vj: 4_000 });
+  });
+
   it('Lesen: Historie zum Stichtag, keine vertraulichen Feststellungen; vertragskonform', async () => {
     await hinzu(A.hb, land('SK'));
     await hinzu(A.hb, land('IT'));
@@ -281,6 +380,27 @@ describe.skipIf(!AKTIV)('Länder-Monitor gegen PostgreSQL', () => {
     );
     expect(alt.historie).toEqual([]);
     expect(alt.historisch).toBe(true);
+  });
+
+  it('Altbestand mit ausgeschriebenem Land zählt zum Ländercode, „Deutschland“ nie als Ausland (Befund 40)', async () => {
+    const f = await neueFeststellung(w);
+    // Frühere Erklärungen: Freitext, vom Dienst groß geschrieben gespeichert.
+    await inTenant(w, (tx) =>
+      tx.betroffeneErklaerung.createMany({
+        data: ['ÖSTERREICH', 'AT', 'DEUTSCHLAND', 'DE', 'Dänemark', 'EU-AUSLAND'].map((x) => ({
+          feststellungId: f.id,
+          steuerart: 'USt',
+          land: x,
+          zeitraum: 'Q3 2026',
+        })),
+      }),
+    );
+    const l = await im(A.hb, (ctx) => ladeLaender(ctx, { mandantId: w.mandant }));
+    const laender = l.feststellungen.filter((x) => x.eintraege.some((e) => e.id === f.id));
+    expect(laender.map((x) => x.land).sort()).toEqual(['AT', 'DK', 'EU-AUSLAND']);
+    expect(
+      laender.find((x) => x.land === 'AT')!.eintraege.filter((e) => e.id === f.id),
+    ).toHaveLength(1);
   });
 
   it('Länderbezüge: aktive Risiken mit Grund, Kontrollen daran, Ereignisse, die das Land nennen', async () => {

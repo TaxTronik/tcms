@@ -14,6 +14,7 @@ import {
   FeststellungListeSchema,
   P153BodySchema,
   type Akteur,
+  type WuerdigungEingabe,
 } from '@tcms/contract';
 import type { DienstKontext } from '../../kontext';
 import { ladeDurchfuehrung } from '../durchfuehrung/lesen';
@@ -62,6 +63,28 @@ describe.skipIf(!AKTIV)('Feststellungen gegen PostgreSQL', () => {
   });
 
   const feststellung = (a: Akteur, id: string) => ({ mandantId: w.mandant, feststellungId: id, a });
+
+  /** Würdigungsangaben, wie der Aufrufer sie im Detail sieht (`bisher`). */
+  const wuerdigungGesehen = (id: string) =>
+    inTenant(w, (tx) =>
+      tx.feststellung.findUniqueOrThrow({
+        where: { id },
+        select: { schwere: true, auswirkung: true, ursache: true },
+      }),
+    );
+  /** Ändert die Würdigungsangaben auf dem aktuellen oder dem genannten gesehenen Stand. */
+  const wuerdige = async (
+    a: Akteur,
+    feststellungId: string,
+    e: Pick<WuerdigungEingabe, 'schwere' | 'auswirkung' | 'ursache'> & {
+      bisher?: WuerdigungEingabe['bisher'];
+    },
+  ) => {
+    const bisher = e.bisher ?? (await wuerdigungGesehen(feststellungId));
+    return im(a, (ctx) =>
+      aktualisiereWuerdigung(ctx, { mandantId: w.mandant, feststellungId, ...e, bisher }),
+    );
+  };
 
   /** Antrag und Auswirkung, wie die zweite Person sie sieht (Detail: `verwerfen.antragId`). */
   async function gesehen(feststellungId: string) {
@@ -122,6 +145,7 @@ describe.skipIf(!AKTIV)('Feststellungen gegen PostgreSQL', () => {
           feststellungId: id,
           schwere: 'HOCH',
           auswirkung: 'JA',
+          bisher: { schwere: 'MITTEL', auswirkung: 'JA', ursache: null },
         }),
     },
     {
@@ -570,6 +594,27 @@ describe.skipIf(!AKTIV)('Feststellungen gegen PostgreSQL', () => {
     }
   });
 
+  it('§ 153: eine Frist ohne Wirkung wird abgewiesen, nicht still verworfen (Befund 62)', async () => {
+    const f = await neueFeststellung(w);
+    for (const entscheidung of ['KEINE_PFLICHT', 'UEBERGABE'] as const) {
+      const e = await fehlerVon(
+        im(A.zbt, (ctx) =>
+          entscheideP153(ctx, {
+            mandantId: w.mandant,
+            feststellungId: f.id,
+            entscheidung,
+            begruendung: BEGRUENDUNG,
+            bisher: null,
+            frist: '2026-12-01',
+          }),
+        ),
+      );
+      expect(e.code).toBe('UNGUELTIG');
+      expect(e.felder?.['frist']).toBeDefined();
+    }
+    expect(await auditZahl(w, f.id, 'tcms.feststellung.p153_entschieden')).toBe(0);
+  });
+
   it('TS-05 § 153: zwei gleichzeitige Entscheidungen → genau eine, die andere KONFLIKT', async () => {
     for (let runde = 0; runde < 3; runde++) {
       const f = await neueFeststellung(w);
@@ -604,7 +649,7 @@ describe.skipIf(!AKTIV)('Feststellungen gegen PostgreSQL', () => {
           feststellungId: f.id,
           entscheidung,
           begruendung: BEGRUENDUNG,
-          frist: '2026-12-01',
+          ...(entscheidung === 'WEITERE_KLAERUNG' ? { frist: '2026-12-01' } : {}),
           bisher,
         }),
       );
@@ -687,15 +732,7 @@ describe.skipIf(!AKTIV)('Feststellungen gegen PostgreSQL', () => {
   it('TS-04: Herabstufen auf „NEIN" nur mit Würdigungsrecht', async () => {
     for (const von of ['JA', 'UNKLAR'] as const) {
       const f = await neueFeststellung(w, { auswirkung: von });
-      const herab = (a: Akteur) =>
-        im(a, (ctx) =>
-          aktualisiereWuerdigung(ctx, {
-            mandantId: w.mandant,
-            feststellungId: f.id,
-            schwere: 'GERING',
-            auswirkung: 'NEIN',
-          }),
-        );
+      const herab = (a: Akteur) => wuerdige(a, f.id, { schwere: 'GERING', auswirkung: 'NEIN' });
       for (const a of [A.hb, A.adminOhneBt]) {
         const e = await fehlerVon(herab(a));
         expect([e.code, e.grund]).toEqual(['NICHT_BERECHTIGT', 'WUERDIGEN']);
@@ -716,30 +753,69 @@ describe.skipIf(!AKTIV)('Feststellungen gegen PostgreSQL', () => {
 
   it('Würdigung: Bearbeitung ändert Schwere und Ursache; nach § 153 keine Änderung der Auswirkung', async () => {
     const f = await neueFeststellung(w);
-    await im(A.hb, (ctx) =>
-      aktualisiereWuerdigung(ctx, {
-        mandantId: w.mandant,
-        feststellungId: f.id,
-        schwere: 'HOCH',
-        auswirkung: 'UNKLAR',
-        ursache: 'Schnittstelle',
-      }),
-    );
+    await wuerdige(A.hb, f.id, {
+      schwere: 'HOCH',
+      auswirkung: 'UNKLAR',
+      ursache: 'Schnittstelle',
+    });
     const g = await neueFeststellung(w, {
       p153Entscheidung: 'WEITERE_KLAERUNG',
       status: 'IN_WUERDIGUNG',
     });
-    const e = await fehlerVon(
-      im(A.zbt, (ctx) =>
-        aktualisiereWuerdigung(ctx, {
-          mandantId: w.mandant,
-          feststellungId: g.id,
-          schwere: 'HOCH',
-          auswirkung: 'NEIN',
-        }),
-      ),
-    );
+    const e = await fehlerVon(wuerdige(A.zbt, g.id, { schwere: 'HOCH', auswirkung: 'NEIN' }));
     expect(e.code).toBe('KONFLIKT');
+    expect(e.message).toMatch(/nicht mehr änderbar/);
+  });
+
+  it('Würdigung: ein veraltetes Formular setzt die spätere Einstufung nicht zurück (Befund 12)', async () => {
+    const f = await neueFeststellung(w, { auswirkung: 'UNKLAR' });
+    const alt = await wuerdigungGesehen(f.id);
+    await wuerdige(A.zbt, f.id, {
+      schwere: 'HOCH',
+      auswirkung: 'JA',
+      ursache: 'Lagerverbringen\nnicht gemeldet',
+    });
+    const neu = await wuerdigungGesehen(f.id);
+    const formular = { schwere: 'MITTEL', auswirkung: 'UNKLAR', ursache: 'Schnittstelle' } as const;
+    for (const bisher of [
+      alt,
+      { ...neu, schwere: 'MITTEL' as const },
+      { ...neu, auswirkung: 'UNKLAR' as const },
+      { ...neu, ursache: null },
+    ]) {
+      expect(await fehlerVon(wuerdige(A.hb, f.id, { ...formular, bisher }))).toMatchObject({
+        code: 'KONFLIKT',
+      });
+    }
+    // Auch „NEIN“ aus dem alten Formular einer berechtigten Person beendet den §-153-Pfad nicht.
+    expect(
+      await fehlerVon(
+        wuerdige(A.zbt, f.id, { schwere: 'GERING', auswirkung: 'NEIN', bisher: alt }),
+      ),
+    ).toMatchObject({ code: 'KONFLIKT' });
+    expect(await wuerdigungGesehen(f.id)).toEqual(neu);
+    expect(await auditZahl(w, f.id, 'tcms.feststellung.wuerdigung')).toBe(1);
+    // Auf dem gesehenen Stand; Zeilenenden eines Formularfelds (CRLF) sind kein Unterschied.
+    await wuerdige(A.hb, f.id, {
+      schwere: 'KRITISCH',
+      auswirkung: 'JA',
+      bisher: { ...neu, ursache: 'Lagerverbringen\r\nnicht gemeldet' },
+    });
+    expect((await wuerdigungGesehen(f.id)).schwere).toBe('KRITISCH');
+  });
+
+  it('TS-05 Würdigung: zwei gleichzeitige Änderungen auf demselben Stand → genau eine', async () => {
+    for (let runde = 0; runde < 3; runde++) {
+      const f = await neueFeststellung(w, { auswirkung: 'UNKLAR' });
+      const bisher = await wuerdigungGesehen(f.id);
+      const aendere = (a: Akteur, schwere: 'HOCH' | 'GERING') => () =>
+        wuerdige(a, f.id, { schwere, auswirkung: 'UNKLAR', bisher });
+      expect(
+        genauEinerKonflikt(await gleichzeitig(aendere(A.zbt, 'HOCH'), aendere(A.hb, 'GERING'))),
+        `Runde ${runde}`,
+      ).toBe(true);
+      expect(await auditZahl(w, f.id, 'tcms.feststellung.wuerdigung')).toBe(1);
+    }
   });
 
   // ---------------------------------------------------------------------------
@@ -769,6 +845,9 @@ describe.skipIf(!AKTIV)('Feststellungen gegen PostgreSQL', () => {
       { steuerart: 'USt\u0000' },
       { zeitraum: 'Q3\ud800' },
       { land: 'x'.repeat(41) },
+      // Nur Ländercodes (Auswahl): Ausgeschriebenes landete nicht beim Land (Befund 40).
+      { land: 'Österreich' },
+      { land: 'D' },
       // Einzeilig (tcms-s10): Zeilenumbruch, TAB, Richtungs- und unsichtbare Zeichen.
       { steuerart: 'USt\nOSS' },
       { land: 'D\tE' },
@@ -829,6 +908,16 @@ describe.skipIf(!AKTIV)('Feststellungen gegen PostgreSQL', () => {
     expect((await fehlerVon(lege({ id: w.p.hb, art: 'KANZLEI' }, '2026-10-15'))).code).toBe(
       'UNGUELTIG',
     );
+    // Ein Kontakt des Mandanten (aktiv oder ausgeschieden) ist nie Kanzleiperson (Befund 39).
+    for (const id of [w.p.ohneRolle, w.p.ma, w.p.ma.toUpperCase()]) {
+      expect(await fehlerVon(lege({ id, art: 'KANZLEI' }))).toMatchObject({
+        code: 'UNGUELTIG',
+        felder: { verantwortlich: [expect.any(String)] },
+      });
+    }
+    await expect(lege({ id: w.p.leser, art: 'KANZLEI' })).resolves.toMatchObject({
+      id: expect.any(String),
+    });
     expect(await auditZahl(w, a.id, 'tcms.massnahme.angelegt')).toBe(1);
   });
 
@@ -1011,14 +1100,7 @@ describe.skipIf(!AKTIV)('Feststellungen gegen PostgreSQL', () => {
     await im(A.hb, (ctx) =>
       lehneFeststellungVerwerfenAb(ctx, { mandantId: w.mandant, feststellungId: f.id }),
     );
-    await im(A.hb, (ctx) =>
-      aktualisiereWuerdigung(ctx, {
-        mandantId: w.mandant,
-        feststellungId: f.id,
-        schwere: 'HOCH',
-        auswirkung: 'JA',
-      }),
-    );
+    await wuerdige(A.hb, f.id, { schwere: 'HOCH', auswirkung: 'JA' });
     const anders = 'Doppelt erfasst – die Abweichung ist bereits in F-2026-001 dokumentiert.';
     await beantrage(anders);
     const neu = await gesehen(f.id);

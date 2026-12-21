@@ -405,6 +405,9 @@ export default async function Kontrolldurchfuehrung({
           ) : null}
           {kv?.gt ? <GtBadge gt={kv.gt} /> : null}
           {d.ausserplanmaessig ? <span className="badge-gray">außerplanmäßig</span> : null}
+          {d.ausserplanmaessig && d.anlass && !d.original ? (
+            <span className="text-xs text-muted">Anlass: {d.anlass}</span>
+          ) : null}
         </div>
         <span className="text-xs text-muted shrink0">{kopfRechts}</span>
       </div>

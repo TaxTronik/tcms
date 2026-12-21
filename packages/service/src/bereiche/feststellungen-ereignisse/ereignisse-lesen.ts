@@ -42,7 +42,7 @@ import {
 import { auditGrenze, heuteDatum, leseStand, tagesende } from '../../kern/zeit';
 import type { DienstKontext } from '../../kontext';
 import { liestAlleVertraulichen } from '../../rechte';
-import { ereignisRecht, type EreignisSchritt } from './ereignisse';
+import { ereignisRecht, folgenMitWirkung, type EreignisSchritt } from './ereignisse';
 import {
   isoTag,
   isoTagOderNull,
@@ -211,7 +211,11 @@ export function verlaufText(aktion: string, d: Record<string, unknown>): string 
       return `Folge vorgeschlagen: ${folgeLabel(d)}`;
     case 'tcms.ereignis.folge_erledigt':
       return `Folge erledigt: ${folgeLabel(d)}${d['ziel'] ? ` ${text(d['ziel'])}` : ''}${
-        d['durch'] === 'Neubewertung' ? ' (durch Neubewertung)' : ''
+        d['durch'] === 'Neubewertung' || d['neubewertet'] === true
+          ? ' (durch Neubewertung)'
+          : d['neubewertet'] === false
+            ? ' (ohne Neubewertung)'
+            : ''
       }`;
     case 'tcms.ereignis.folge_verworfen':
       return `Folge verworfen: ${folgeLabel(d)}`;
@@ -445,10 +449,11 @@ export async function ladeEreignis(
   // Rechte-Kennzeichen auf dem aktuellen Stand der Zeile, mit derselben
   // Vorbedingung wie die Operationen (`hindernisEreignis`); im historischen
   // Stand schreibgeschützt (Regel 6: weder erlaubt noch ein 403-Grund).
+  const aktuell = historisch ? null : { ...e, folgen: await folgenMitWirkung(tx, e.folgen) };
   const recht = (schritt: EreignisSchritt) =>
-    historisch
-      ? { erlaubt: false, verweigerung: null }
-      : ereignisRecht(schritt, ctx.akteur, mandantId, e);
+    aktuell
+      ? ereignisRecht(schritt, ctx.akteur, mandantId, aktuell)
+      : { erlaubt: false, verweigerung: null };
   return {
     ...basis,
     stand: isoTag(stand),

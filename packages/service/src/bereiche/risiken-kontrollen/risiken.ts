@@ -367,6 +367,7 @@ async function bewerte(
       where: { id: risikoId },
       data: {
         neuBewerten: false,
+        neuBewertenProfilStandId: null,
         freigabe: neueFreigabe,
         ...(geaendert && risiko.freigabe !== 'IDENTIFIZIERT'
           ? { freigabeEingereichtVon: null }

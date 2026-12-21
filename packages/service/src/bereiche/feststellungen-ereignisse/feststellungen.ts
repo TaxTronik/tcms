@@ -23,6 +23,7 @@ import {
   MassnahmeErledigenSchema,
   MassnahmeSchema,
   NachkontrolleSchema,
+  p153HatFrist,
   P153Schema,
   VertraulichSchema,
   WuerdigungSchema,
@@ -49,8 +50,13 @@ import {
 } from '@tcms/contract';
 import { naechsterFeststellungsschritt, p153Abschliessend, p153Erforderlich } from '@tcms/domain';
 import type { Protokoll } from '../../audit';
+import { NACHKONTROLLE_LABEL } from '../../kern/nachkontrolle-label';
 import { naechsteWiedervorlageNr } from '../../kern/nummern';
 import { heuteDatum } from '../../kern/zeit';
+import {
+  istZuweisungZulaessig,
+  ladeZustaendigkeitsPools,
+} from '../../kern/zustaendigkeit-pruefung';
 import type { DienstKontext } from '../../kontext';
 import {
   beteiligteVon,
@@ -79,6 +85,7 @@ import {
   VERTRAULICH,
   aendere,
 } from './gemeinsam';
+import { ladeNachkontrolleLage } from './nachkontrolle';
 
 const ABGESCHLOSSEN =
   'Die Feststellung ist geschlossen oder verworfen und kann nicht mehr geändert werden.';
@@ -148,37 +155,6 @@ function ergebnis(f: { id: string; nummer: string }, status: FeststellungErgebni
   return { id: f.id, nummer: f.nummer, status };
 }
 
-const ABSCHLUSS = new Set(['OHNE_BEFUND', 'MIT_BEFUND', 'ENTFALLEN']);
-
-/**
- * Ist die Nachkontrolle „ohne Befund und gegengezeichnet“? Korrekturen
- * abgeschlossener Durchführungen entstehen als Nachtrag (Regel 3, eigene Zeile
- * mit `nachtragZuId`); maßgeblich ist daher der jüngste Nachtrag zur
- * Nachkontrolle (auch Nachträge zu Nachträgen), ohne Nachtrag die Nachkontrolle
- * selbst. Ein noch offener Nachtrag sperrt das Schließen.
- */
-async function nachkontrolleOhneBefund(
-  ctx: DienstKontext,
-  nk: { id: string; status: string; gegengezeichnetVon: string | null; createdAt: Date } | null,
-): Promise<boolean> {
-  if (!nk) return false;
-  let massgeblich = nk;
-  let ebene = [nk.id];
-  for (let tiefe = 0; ebene.length > 0 && tiefe < 50; tiefe++) {
-    const nachtraege = await ctx.tx.durchfuehrung.findMany({
-      where: { nachtragZuId: { in: ebene } },
-      select: { id: true, status: true, gegengezeichnetVon: true, createdAt: true },
-      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-    });
-    for (const n of nachtraege) {
-      if (!ABSCHLUSS.has(n.status)) return false;
-      if (n.createdAt.getTime() >= massgeblich.createdAt.getTime()) massgeblich = n;
-    }
-    ebene = nachtraege.map((n) => n.id);
-  }
-  return massgeblich.status === 'OHNE_BEFUND' && !!massgeblich.gegengezeichnetVon;
-}
-
 /** Offener Antrag auf Verwerfen (beantragt, nicht bestätigt). */
 function verwerfenOffen(f: {
   verwerfenBeantragtVon: string | null;
@@ -227,14 +203,18 @@ export async function schalteFeststellungWeiter(
     if (f.status === 'GESCHLOSSEN' || f.status === 'VERWORFEN') {
       throw schrittGesperrt(ABGESCHLOSSEN);
     }
+    const nk =
+      f.status === 'NACHKONTROLLE' && f.nachkontrolle
+        ? await ladeNachkontrolleLage(tx, f.nachkontrolle, f.massnahmen)
+        : null;
     const schritt = naechsterFeststellungsschritt({
       status: f.status,
       auswirkung: f.auswirkung,
       p153Entschieden: p153Abschliessend(f.p153Entscheidung),
       massnahmen: f.massnahmen.length,
       massnahmenOffen: f.massnahmen.filter((m) => m.status === 'OFFEN').length,
-      nachkontrolleOhneBefund:
-        f.status === 'NACHKONTROLLE' && (await nachkontrolleOhneBefund(ctx, f.nachkontrolle)),
+      nachkontrolleOhneBefund: nk?.ohneBefund ?? false,
+      nachkontrolleUeberholt: nk?.ueberholt ?? false,
     });
     if (!schritt.ziel) {
       throw schrittGesperrt('Für diesen Status gibt es keinen weiteren Schritt.');
@@ -278,15 +258,14 @@ export async function entscheideP153(
   const e = pruefe(P153Schema, eingabe);
   const mandantId = e.mandantId.toLowerCase();
   pruefeKanzleiZugriff(ctx, mandantId);
-  const braucheFrist = e.entscheidung === 'BERICHTIGUNG' || e.entscheidung === 'WEITERE_KLAERUNG';
-  if (braucheFrist && !e.frist) {
+  if (p153HatFrist(e.entscheidung) && !e.frist) {
     const text =
       e.entscheidung === 'BERICHTIGUNG'
         ? 'Bitte eine Frist für die Berichtigung setzen.'
         : 'Bitte das Datum setzen, bis zu dem geklärt wird.';
     throw new DienstFehler('UNGUELTIG', text, { frist: [text] });
   }
-  const frist = braucheFrist && e.frist ? alsTag(e.frist) : null;
+  const frist = e.frist ? alsTag(e.frist) : null;
   if (frist) pruefeFrist(frist, heuteDatum(ctx.uhr), 'frist', FRIST_VERGANGEN);
   return aendere(ctx, async (tx, zeitpunkt) => {
     const f = await ladeGesperrt(ctx, mandantId, e.feststellungId);
@@ -378,10 +357,14 @@ export async function entscheideP153(
 // Würdigungsangaben und betroffene Erklärungen
 // ---------------------------------------------------------------------------
 
+/** Text für den Vergleich mit einem Formularfeld: Zeilenenden einheitlich, leer = keiner. */
+const vergleichstext = (t: string | null) => (t ?? '').replace(/\r\n?/g, '\n').trim();
+
 /**
  * Schwere, Auswirkung, Ursache bis zum Ende der Würdigung. Herabstufen auf
  * „keine Auswirkung" beendet den §-153-Pfad und ist eine Würdigungs-
- * entscheidung: nur mit `kannWuerdigen` (TS-04, AGENTS.md Regel 5).
+ * entscheidung: nur mit `kannWuerdigen` (TS-04, AGENTS.md Regel 5). Geändert
+ * wird nur der Stand, den der Aufrufer gesehen hat (`bisher`), sonst KONFLIKT.
  */
 export async function aktualisiereWuerdigung(
   ctx: DienstKontext,
@@ -397,6 +380,13 @@ export async function aktualisiereWuerdigung(
         'KONFLIKT',
         'Schwere und Auswirkung sind nur bis zum Ende der Würdigung änderbar.',
       );
+    }
+    if (
+      f.schwere !== e.bisher.schwere ||
+      f.auswirkung !== e.bisher.auswirkung ||
+      vergleichstext(f.ursache) !== vergleichstext(e.bisher.ursache)
+    ) {
+      throw new DienstFehler('KONFLIKT', GEAENDERT);
     }
     if (f.p153Entscheidung && e.auswirkung !== f.auswirkung) {
       throw new DienstFehler(
@@ -444,14 +434,13 @@ export async function fuegeErklaerungHinzu(
   const mandantId = e.mandantId.toLowerCase();
   pruefeKanzleiZugriff(ctx, mandantId);
   const betrag = e.auswirkungEur == null ? null : Math.round(e.auswirkungEur * 100) / 100;
-  const land = e.land.toUpperCase();
   return aendere(ctx, async (tx) => {
     const f = await ladeZumAendern(ctx, mandantId, e.feststellungId);
     const neu = await tx.betroffeneErklaerung.create({
       data: {
         feststellungId: f.id,
         steuerart: e.steuerart,
-        land,
+        land: e.land,
         zeitraum: e.zeitraum,
         auswirkungEur: betrag,
       },
@@ -468,7 +457,7 @@ export async function fuegeErklaerungHinzu(
           nummer: f.nummer,
           erklaerungId: neu.id,
           steuerart: e.steuerart,
-          land,
+          land: e.land,
           zeitraum: e.zeitraum,
           auswirkungEur: betrag,
         },
@@ -499,14 +488,10 @@ export async function legeMassnahmeAn(
   const verantwortlich = e.verantwortlich.id.toLowerCase();
   return aendere(ctx, async (tx, zeitpunkt) => {
     const f = await ladeZumAendern(ctx, mandantId, e.feststellungId);
-    if (e.verantwortlich.art === 'MANDANT') {
-      const rollen = await tx.mandantKontaktRolle.count({
-        where: { mandantId, kontaktId: verantwortlich, aktiv: true },
-      });
-      if (rollen === 0) {
-        const text = 'Die verantwortliche Person ist für diesen Mandanten nicht zulässig.';
-        throw new DienstFehler('UNGUELTIG', text, { verantwortlich: [text] });
-      }
+    const pools = await ladeZustaendigkeitsPools(tx, mandantId, null);
+    if (!istZuweisungZulaessig(e.verantwortlich, pools)) {
+      const text = 'Die verantwortliche Person ist für diesen Mandanten nicht zulässig.';
+      throw new DienstFehler('UNGUELTIG', text, { verantwortlich: [text] });
     }
     const wv = await naechsteWiedervorlageNr(tx);
     const m = await tx.massnahme.create({
@@ -620,16 +605,21 @@ export async function legeNachkontrolleAn(
         'Eine Nachkontrolle ist ab dem Status „Maßnahmen offen" möglich.',
       );
     }
-    const nk = f.nachkontrolle;
-    if (nk && nk.status !== 'MIT_BEFUND' && nk.status !== 'ENTFALLEN') {
-      throw new DienstFehler('KONFLIKT', 'Es ist bereits eine Nachkontrolle verknüpft.');
+    const nk = f.nachkontrolle && (await ladeNachkontrolleLage(tx, f.nachkontrolle, f.massnahmen));
+    if (nk && !nk.ersetzbar) {
+      throw new DienstFehler(
+        'KONFLIKT',
+        nk.nachtrag && !nk.ohneBefund
+          ? 'Zur verknüpften Nachkontrolle ist ein Nachtrag offen – zuerst abschließen.'
+          : 'Es ist bereits eine Nachkontrolle verknüpft.',
+      );
     }
     const d = await legeAusserplanmaessigeDurchfuehrungAn(tx, {
       programmId: f.programmId,
       kontrolleId: e.kontrolleId,
       faelligAm,
       anlass: `Nachkontrolle ${f.nummer}`,
-      label: `außerplanmäßig (Nachkontrolle ${f.nummer})`,
+      label: NACHKONTROLLE_LABEL,
       zeitpunkt,
     });
     await tx.feststellung.update({ where: { id: f.id }, data: { nachkontrolleId: d.id } });

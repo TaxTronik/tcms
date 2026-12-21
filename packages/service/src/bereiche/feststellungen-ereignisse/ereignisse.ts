@@ -42,7 +42,6 @@ import {
   type FolgenAngelegt,
   type FolgenAnlegen,
   type FolgeVerwerfen,
-  type PersonZuweisung,
   type VerweigerungGrund,
 } from '@tcms/contract';
 import type { Tx } from '@tcms/db';
@@ -57,6 +56,10 @@ import {
 import type { Protokoll } from '../../audit';
 import { naechsteEreignisnummer } from '../../kern/nummern';
 import { heuteDatum } from '../../kern/zeit';
+import {
+  istZuweisungZulaessig,
+  ladeZustaendigkeitsPools,
+} from '../../kern/zustaendigkeit-pruefung';
 import type { DienstKontext } from '../../kontext';
 import { gleicheId, kannBearbeiten, zweitePerson } from '../../rechte';
 import { sperreKontrollen, sperreRisiken } from '../risiken-kontrollen/gemeinsam';
@@ -144,10 +147,11 @@ export async function legeEreignisAn(
 
 async function ladeGesperrt(ctx: DienstKontext, mandantId: string, ereignisId: string) {
   await sperreEreignis(ctx.tx, mandantId, ereignisId);
-  return ctx.tx.ereignis.findUniqueOrThrow({
+  const e = await ctx.tx.ereignis.findUniqueOrThrow({
     where: { id: ereignisId },
     include: { folgen: { orderBy: { id: 'asc' } } },
   });
+  return { ...e, folgen: await folgenMitWirkung(ctx.tx, e.folgen) };
 }
 type Gesperrt = Awaited<ReturnType<typeof ladeGesperrt>>;
 
@@ -170,14 +174,42 @@ function pruefeKeinAntrag(e: { verwerfenBegruendung: string | null }): void {
   if (e.verwerfenBegruendung) throw new DienstFehler('KONFLIKT', ANTRAG_OFFEN);
 }
 
+/** Folge zur Bewertung eines Risikos: trägt die Markierung „neu bewerten“. */
+function istRisikoFolge(f: { art: FolgeArt }): boolean {
+  return f.art === 'RISIKO_NEU_BEWERTEN' || f.art === 'RISIKO_AKTIVIEREN';
+}
+
 /**
- * Folge mit fachlicher Wirkung: mit einem Objekt verknüpft (markiertes bzw.
+ * Ergänzt je Folge `wirkung`: mit einem Objekt verknüpft (markiertes bzw.
  * benanntes Risiko, außerplanmäßige Durchführung, Feststellung). Folgen ohne
  * Objekt (Hinweis, Profil ändern, Risiko aktivieren ohne Risiko im Programm)
- * erledigt jede bearbeitende Person ohne Nachweis.
+ * erledigt jede bearbeitende Person ohne Nachweis. Dasselbe gilt für eine
+ * erledigte Risikofolge ohne Neubewertung: Nur mit Neubewertung verweist sie
+ * auf den neuen Risikostand (`bewerte`, `erledigeFolge`), sonst auf das Risiko.
  */
-export function folgeMitWirkung(f: { objektId: string | null }): boolean {
-  return f.objektId != null;
+export async function folgenMitWirkung<
+  F extends { art: FolgeArt; status: FolgeStand['status']; objektId: string | null },
+>(tx: Tx, folgen: readonly F[]): Promise<(F & { wirkung: boolean })[]> {
+  const zuPruefen = folgen.flatMap((f) =>
+    f.status === 'ERLEDIGT' && istRisikoFolge(f) && f.objektId ? [f.objektId] : [],
+  );
+  const staende = new Set(
+    zuPruefen.length
+      ? (
+          await tx.risikoStand.findMany({
+            where: { id: { in: zuPruefen } },
+            select: { id: true },
+            orderBy: { id: 'asc' },
+          })
+        ).map((s) => s.id)
+      : [],
+  );
+  return folgen.map((f) => ({
+    ...f,
+    wirkung:
+      f.objektId != null &&
+      (f.status !== 'ERLEDIGT' || !istRisikoFolge(f) || staende.has(f.objektId)),
+  }));
 }
 
 /** „In Triage" beim ersten Triage-Schritt (Status NEU), sonst nichts. */
@@ -201,24 +233,9 @@ async function triageStart(
   };
 }
 
-/** Zuständige Person: Kanzleiperson oder Mandantenkontakt mit aktiver Rolle bei diesem Mandanten. */
-async function zuweisungZulaessig(
-  tx: Tx,
-  mandantId: string,
-  p: PersonZuweisung | null | undefined,
-): Promise<boolean> {
-  if (!p || p.art === 'KANZLEI') return true;
-  const n = await tx.mandantKontaktRolle.count({
-    where: { mandantId, kontaktId: p.id.toLowerCase(), aktiv: true },
-  });
-  return n > 0;
-}
-
 /** Folge, die die Neubewertungs-Markierung eines Risikos tragen kann. */
 function risikoDerFolge(folge: { art: FolgeArt; objektId: string | null }): string | null {
-  return folge.art === 'RISIKO_NEU_BEWERTEN' || folge.art === 'RISIKO_AKTIVIEREN'
-    ? folge.objektId
-    : null;
+  return istRisikoFolge(folge) ? folge.objektId : null;
 }
 
 /**
@@ -240,10 +257,39 @@ async function sperreRisikoDerFolge(
 }
 
 /**
- * Hebt die Neubewertungs-Markierung eines Risikos auf, wenn keine andere
- * angelegte Folge sie braucht. Die Risiko-Zeile hat der Aufrufer vor der
+ * Der Risikostand, mit dem eine angelegte Folge erledigt ist, sonst null (unter
+ * der Sperre des Risikos). Solange die Folge angelegt ist, nimmt nur eine
+ * Neubewertung die Markierung zurück (`gibMarkierungFrei` lässt sie stehen):
+ * Ist sie weg und das Risiko aktiv, wurde seit dem Anlegen neu bewertet bzw.
+ * das Risiko aufgenommen.
+ */
+async function neubewertungZurFolge(
+  ctx: DienstKontext,
+  folge: { objektId: string | null },
+  zeitpunkt: Date,
+): Promise<string | null> {
+  if (!folge.objektId) return null;
+  const r = await ctx.tx.risiko.findUnique({
+    where: { id: folge.objektId },
+    select: {
+      neuBewerten: true,
+      entscheidung: true,
+      inaktivAb: true,
+      staende: { where: { gueltigBis: null }, select: { id: true }, orderBy: { id: 'asc' } },
+    },
+  });
+  if (!r || r.neuBewerten || r.entscheidung !== 'UEBERNOMMEN') return null;
+  if (r.inaktivAb && r.inaktivAb.getTime() <= zeitpunkt.getTime()) return null;
+  return r.staende[0]?.id ?? null;
+}
+
+/**
+ * Hebt die Neubewertungs-Markierung eines Risikos auf, wenn weder eine andere
+ * angelegte Folge noch eine Profiländerung (`neuBewertenProfilStandId`) sie
+ * braucht. Die Risiko-Zeile hat der Aufrufer vor der
  * Änderung der Folge gesperrt (`sperreRisikoDerFolge`), damit ein
- * gleichzeitiges Markieren nicht verloren geht (TS-05).
+ * gleichzeitiges Markieren nicht verloren geht (TS-05). Das Aufheben ist keine
+ * Neubewertung und heißt im Audit auch nicht so.
  */
 async function gibMarkierungFrei(
   ctx: DienstKontext,
@@ -263,9 +309,13 @@ async function gibMarkierungFrei(
     },
   });
   if (andere > 0) return null;
-  await tx.risiko.update({ where: { id: folge.objektId }, data: { neuBewerten: false } });
+  const n = await tx.risiko.updateMany({
+    where: { id: folge.objektId, neuBewerten: true, neuBewertenProfilStandId: null },
+    data: { neuBewerten: false },
+  });
+  if (n.count === 0) return null;
   return {
-    aktion: 'tcms.risiko.neubewertung_erledigt',
+    aktion: 'tcms.risiko.markierung_aufgehoben',
     objektTyp: 'Risiko',
     objektId: folge.objektId,
     programmId: e.programmId,
@@ -373,6 +423,7 @@ export async function legeFolgenAn(
       e.programmId,
       kontrollIds.map((k) => k.id),
     );
+    const pools = await ladeZustaendigkeitsPools(tx, mandantId, null);
     const plaene: Plan[] = [];
     const fehler: string[] = [];
     const felder: Record<string, string[]> = {};
@@ -388,7 +439,7 @@ export async function legeFolgenAn(
         throw new DienstFehler('KONFLIKT', 'Eine gewählte Folge ist nicht mehr offen.');
       }
       const label = `${FOLGE_LABEL[folge.art]}${folge.ziel ? ` ${folge.ziel}` : ''}`;
-      if (!(await zuweisungZulaessig(tx, mandantId, wahl.zustaendig))) {
+      if (wahl.zustaendig && !istZuweisungZulaessig(wahl.zustaendig, pools)) {
         melde(i, `${label}: Zuständigkeit ist nicht zulässig.`);
         continue;
       }
@@ -657,9 +708,15 @@ export async function erledigeFolge(
       }
     }
     const risikoGesperrt = await sperreRisikoDerFolge(ctx, e, f);
+    const standId = risikoGesperrt ? await neubewertungZurFolge(ctx, f, zeitpunkt) : null;
     const n = await tx.ereignisFolge.updateMany({
       where: { id: f.id, ereignisId: e.id, status: 'ANGELEGT' },
-      data: { status: 'ERLEDIGT', erledigtAm: zeitpunkt },
+      data: {
+        status: 'ERLEDIGT',
+        erledigtAm: zeitpunkt,
+        // Nachweis der Neubewertung wie bei `bewerte`: der neue Risikostand.
+        ...(standId ? { objektId: standId } : {}),
+      },
     });
     if (n.count !== 1) throw new DienstFehler('KONFLIKT', GEAENDERT);
     const protokoll: Protokoll[] = [
@@ -668,7 +725,13 @@ export async function erledigeFolge(
         objektTyp: 'EreignisFolge',
         objektId: f.id,
         programmId: e.programmId,
-        detail: { ereignis: e.nummer, art: f.art, label: FOLGE_LABEL[f.art], ziel: f.ziel },
+        detail: {
+          ereignis: e.nummer,
+          art: f.art,
+          label: FOLGE_LABEL[f.art],
+          ziel: f.ziel,
+          ...(risikoGesperrt ? { neubewertet: standId !== null } : {}),
+        },
       },
     ];
     const frei = await gibMarkierungFrei(ctx, e, f, `Ereignis ${e.nummer}`, risikoGesperrt);
@@ -743,17 +806,19 @@ export interface EreignisStand {
   status: string;
   verwerfenBegruendung: string | null;
   verwerfenBeantragtVon: string | null;
-  folgen: readonly {
-    status: 'VORGESCHLAGEN' | 'ANGELEGT' | 'ERLEDIGT' | 'VERWORFEN';
-    objektId: string | null;
-  }[];
+  folgen: readonly FolgeStand[];
+}
+
+interface FolgeStand {
+  art: FolgeArt;
+  status: 'VORGESCHLAGEN' | 'ANGELEGT' | 'ERLEDIGT' | 'VERWORFEN';
+  /** Aus `folgenMitWirkung`. */
+  wirkung: boolean;
 }
 
 /** Eine Folge mit fachlicher Wirkung ist angelegt oder erledigt (dann kein Verwerfen). */
 function folgenMitWirkungUmgesetzt(e: EreignisStand): boolean {
-  return e.folgen.some(
-    (f) => (f.status === 'ANGELEGT' || f.status === 'ERLEDIGT') && folgeMitWirkung(f),
-  );
+  return e.folgen.some((f) => (f.status === 'ANGELEGT' || f.status === 'ERLEDIGT') && f.wirkung);
 }
 
 export type EreignisSchritt = 'abschliessen' | 'verwerfenBeantragen' | 'verwerfenBestaetigen';
@@ -791,16 +856,21 @@ export function hindernisEreignis(
           'Keine Folge ist erledigt. Bitte „Ereignis verwerfen“ verwenden – das bestätigt eine zweite Person.',
         );
       }
-      // Ebenso, wenn Folgen verworfen sind und nur Folgen ohne Wirkung (Hinweis,
-      // Profil) erledigt: Diese erledigt jede bearbeitende Person ohne Nachweis,
-      // sie ersetzen die zweite Person nicht.
+      // Ebenso, wenn Folgen verworfen (oder Risikofolgen ohne Neubewertung erledigt)
+      // sind und keine Folge mit Wirkung erledigt ist: Folgen ohne Wirkung (Hinweis,
+      // Profil) erledigt jede bearbeitende Person ohne Nachweis, sie ersetzen die
+      // zweite Person nicht.
       if (
-        e.folgen.some((f) => f.status === 'VERWORFEN') &&
-        !e.folgen.some((f) => f.status === 'ERLEDIGT' && folgeMitWirkung(f))
+        e.folgen.some(
+          (f) =>
+            f.status === 'VERWORFEN' ||
+            (f.status === 'ERLEDIGT' && istRisikoFolge(f) && !f.wirkung),
+        ) &&
+        !e.folgen.some((f) => f.status === 'ERLEDIGT' && f.wirkung)
       ) {
         return new DienstFehler(
           'KONFLIKT',
-          'Folgen sind verworfen, erledigt sind nur Folgen ohne verknüpftes Objekt (Hinweis, Profil). Bitte „Ereignis verwerfen“ verwenden – das bestätigt eine zweite Person.',
+          'Folgen sind verworfen oder ohne Neubewertung erledigt, eine erledigte Folge mit Nachweis fehlt. Bitte das Risiko neu bewerten oder „Ereignis verwerfen“ verwenden – das bestätigt eine zweite Person.',
         );
       }
       return null;
@@ -930,7 +1000,7 @@ export async function bestaetigeEreignisVerwerfen(
     if (!gleicheId(e.verwerfenAntragId, x.antragId)) throw new DienstFehler('KONFLIKT', GEAENDERT);
     const von = antragsteller(e);
     const offene = e.folgen.filter(
-      (f) => f.status === 'VORGESCHLAGEN' || (f.status === 'ANGELEGT' && !folgeMitWirkung(f)),
+      (f) => f.status === 'VORGESCHLAGEN' || (f.status === 'ANGELEGT' && !f.wirkung),
     );
     if (offene.length > 0) {
       await tx.ereignisFolge.updateMany({

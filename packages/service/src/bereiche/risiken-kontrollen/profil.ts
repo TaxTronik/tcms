@@ -205,7 +205,7 @@ export async function profilAendern(
       );
       const risiken = await tx.risiko.findMany({
         where: { programmId: programm.id, id: { in: refs.map((r) => r.id) } },
-        select: { id: true, code: true, entscheidung: true, inaktivAb: true, neuBewerten: true },
+        select: { id: true, code: true, entscheidung: true, inaktivAb: true },
         orderBy: { id: 'asc' },
       });
       const aktive = risiken.filter(
@@ -224,13 +224,28 @@ export async function profilAendern(
         .map((v) => v.code);
       const protokolle: Protokoll[] = [];
 
+      // Risiken, deren Markierung eine angelegte Folge dieser Änderung trägt. Für alle
+      // anderen ist der Profilstand selbst die Quelle: Verwerfen oder Erledigen einer
+      // fremden Folge hebt sie nicht auf (`gibMarkierungFrei`).
+      const mitFolge = new Set(
+        typen.flatMap((t) =>
+          (ereignistyp(t.typ)?.folgen ?? []).flatMap((f) =>
+            f.art === 'RISIKO_NEU_BEWERTEN' && f.ziel ? [f.ziel] : [],
+          ),
+        ),
+      );
       const markiert: { code: string; grund: string }[] = [];
       for (const r of aktive) {
         const grund = nb.get(r.code);
         if (!grund) continue;
         markiert.push({ code: r.code, grund });
-        if (!r.neuBewerten)
-          await tx.risiko.updateMany({ where: { id: r.id }, data: { neuBewerten: true } });
+        await tx.risiko.updateMany({
+          where: { id: r.id },
+          data: {
+            neuBewerten: true,
+            ...(mitFolge.has(r.code) ? {} : { neuBewertenProfilStandId: stand.id }),
+          },
+        });
         protokolle.push({
           aktion: 'tcms.risiko.neu_bewerten_markiert',
           objektTyp: 'Risiko',

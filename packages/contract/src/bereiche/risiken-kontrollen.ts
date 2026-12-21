@@ -30,6 +30,7 @@ import {
   StandSchema,
 } from './lesepfade';
 import { FreigabeZustellungSchema } from './zustellung';
+import { KalendertagSchema, MonatGespeichertSchema, MonatSchema } from '../datum';
 
 // -----------------------------------------------------------------------------
 // Bausteine
@@ -302,7 +303,6 @@ export const VerantwortlicheAendernSchema = z
 
 // --- Geschäftsprofil ---------------------------------------------------------
 
-const monat = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 const land = z.string().regex(/^[A-Z]{2}$/);
 const betrag = z.number().finite().min(0).max(1e12);
 type Bezeichnung = (max?: number) => z.ZodType<string, string>;
@@ -311,8 +311,8 @@ const bezeichnung: Bezeichnung = (max = 120) => einzeilig(0, max);
 /** Gespeicherte Bezeichnung: nur Länge, damit Profile vor RT4-T-03 lesbar bleiben. */
 const bezeichnungGespeichert: Bezeichnung = (max = 120) => z.string().trim().max(max);
 
-/** Geschäftsprofil P1–P12 (Fachkonzept §4) mit der Regel `text` für Bezeichnungen. */
-function profilSchema(text: Bezeichnung) {
+/** Geschäftsprofil P1–P12 (Fachkonzept §4) mit den Regeln für Bezeichnungen und Monate. */
+function profilSchema(text: Bezeichnung, monat: z.ZodType<string, string>) {
   return z
     .object({
       p1: z
@@ -397,13 +397,16 @@ function profilSchema(text: Bezeichnung) {
  * Shop-System und Marktplätze erscheinen als Kanäle in eingefrorenen
  * Beschreibungen).
  */
-export const ProfilAntwortenSchema = profilSchema(bezeichnung);
+export const ProfilAntwortenSchema = profilSchema(bezeichnung, MonatSchema);
 /**
  * Gespeichertes Geschäftsprofil (Antworten, gespeicherte Entwürfe, Lesen im
- * Dienst): dieselbe Struktur, Bezeichnungen nur mit Längengrenze, damit vor
- * RT4-T-03 gespeicherte Profile lesbar bleiben.
+ * Dienst): dieselbe Struktur, Bezeichnungen nur mit Längengrenze und Monate
+ * ohne Untergrenze, damit früher gespeicherte Profile lesbar bleiben.
  */
-export const ProfilAntwortenGespeichertSchema = profilSchema(bezeichnungGespeichert);
+export const ProfilAntwortenGespeichertSchema = profilSchema(
+  bezeichnungGespeichert,
+  MonatGespeichertSchema,
+);
 
 export type ProfilAntworten = z.infer<typeof ProfilAntwortenSchema>;
 
@@ -417,7 +420,7 @@ const profilAendern = {
   /** Offener Profilstand, auf dem die Änderung beruht (sonst KONFLIKT). */
   profilStandId: ObjektIdSchema,
   profil: ProfilAntwortenSchema,
-  gueltigAb: kalendertag,
+  gueltigAb: KalendertagSchema,
   ereignisseAnlegen: z.boolean(),
 };
 export const ProfilAendernBodySchema = z.object(profilAendern).strict();

@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { p153HatFrist } from '@tcms/contract';
 import {
   ANZEIGE_LABEL,
   AUSWIRKUNG_BADGE,
@@ -13,6 +14,7 @@ import {
   fmtEur,
   isoDatum,
   KLASSE_LABEL,
+  LAND_NAME,
   naechsterFeststellungsschritt,
   p153Erforderlich,
   P153_LABEL,
@@ -53,6 +55,8 @@ import { personKurzname, personName } from '@/server/kontext';
 import { ladeStaffSeite, NUR_AKTUELL } from '@/server/seite';
 
 export const metadata = { title: 'Feststellung' };
+
+const LAENDER_AUSWAHL = Object.entries(LAND_NAME).sort(([, a], [, b]) => a.localeCompare(b, 'de'));
 
 type SP = Record<string, string | string[] | undefined>;
 
@@ -111,7 +115,8 @@ export default async function FeststellungDetailSeite({
     p153Entschieden: p153Fertig,
     massnahmen: f.massnahmen.length,
     massnahmenOffen,
-    nachkontrolleOhneBefund: f.nachkontrolle?.anzeige === 'OHNE_BEFUND',
+    nachkontrolleOhneBefund: f.nachkontrolle?.ohneBefund ?? false,
+    nachkontrolleUeberholt: f.nachkontrolle?.ueberholt ?? false,
   });
 
   // Stepper
@@ -160,10 +165,8 @@ export default async function FeststellungDetailSeite({
   const erklaerungSumme = f.erklaerungen.reduce((s, e) => s + (e.auswirkungEur ?? 0), 0);
 
   const nkMoeglich = f.status === 'MASSNAHMEN_OFFEN' || f.status === 'NACHKONTROLLE';
-  const nkErsetzbar =
-    !f.nachkontrolle ||
-    f.nachkontrolle.anzeige === 'MIT_BEFUND' ||
-    f.nachkontrolle.anzeige === 'ENTFALLEN';
+  // Regel aus dem Dienst (maßgeblicher Stand samt Nachträgen, letzte Maßnahme).
+  const nkErsetzbar = !f.nachkontrolle || f.nachkontrolle.ersetzbar;
 
   // §-153-Block
   const p153Sperre = ctx.historisch
@@ -304,7 +307,16 @@ export default async function FeststellungDetailSeite({
                   titel="Würdigung: Schwere, Auswirkung, Ursache"
                   hinweis="Bei steuerlicher Auswirkung „ja“ oder „unklar“ startet der §-153-Pfad. Nach dokumentierter Würdigung ist die Auswirkung nicht mehr änderbar."
                   action={aktualisiereWuerdigung}
-                  felder={{ mandantId: id, id: f.id }}
+                  felder={{
+                    mandantId: id,
+                    id: f.id,
+                    // Gesehener Stand; als JSON, damit Zeilenenden erhalten bleiben.
+                    bisher: JSON.stringify({
+                      schwere: f.schwere,
+                      auswirkung: f.auswirkung,
+                      ursache: f.ursache,
+                    }),
+                  }}
                   disabled={!kannAendern}
                   disabledGrund={sperre ?? undefined}
                 >
@@ -483,14 +495,23 @@ export default async function FeststellungDetailSeite({
                         <label className="label-sm" htmlFor="e-land">
                           Land
                         </label>
-                        <input
+                        <select
                           id="e-land"
                           name="land"
                           className="input"
+                          style={{ width: '100%' }}
                           required
-                          maxLength={40}
-                          placeholder="DE"
-                        />
+                          defaultValue=""
+                        >
+                          <option value="" disabled>
+                            Land wählen …
+                          </option>
+                          {LAENDER_AUSWAHL.map(([code, name]) => (
+                            <option key={code} value={code}>
+                              {name} ({code})
+                            </option>
+                          ))}
+                        </select>
                       </div>
                       <div className="gc-4">
                         <label className="label-sm" htmlFor="e-zeitraum">
@@ -742,6 +763,7 @@ export default async function FeststellungDetailSeite({
                       ? 'Weitere Klärung nötig bis [Datum]'
                       : P153_LABEL[o],
                 text: P153_ERLAEUTERUNG[o],
+                mitFrist: p153HatFrist(o),
               }))}
               darf={p153Sperre === null}
               sperrGrund={p153Sperre}
@@ -791,6 +813,22 @@ export default async function FeststellungDetailSeite({
                       {f.nachkontrolle.periodeLabel} · fällig {fmtDatum(f.nachkontrolle.faelligAm)}
                       {f.nachkontrolle.ausserplanmaessig ? ' · außerplanmäßig' : ''}
                     </div>
+                    {f.nachkontrolle.nachtrag ? (
+                      <div className="text-xs text-muted mt-1">
+                        maßgeblich:{' '}
+                        <Link
+                          href={mitStand(`${basis}/durchfuehrungen/${f.nachkontrolle.nachtrag.id}`)}
+                        >
+                          {f.nachkontrolle.nachtrag.periodeLabel}
+                        </Link>
+                      </div>
+                    ) : null}
+                    {f.nachkontrolle.ueberholt ? (
+                      <div className="text-xs text-secondary mt-1">
+                        Nach dieser Nachkontrolle wurde eine Maßnahme angelegt oder erledigt – zum
+                        Schließen ist eine erneute Nachkontrolle nötig.
+                      </div>
+                    ) : null}
                   </div>
                   <span className="text-xs text-muted">
                     Nachkontrolle der Maßnahmen: geschlossen wird nach „abgeschlossen – ohne Befund“

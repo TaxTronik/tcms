@@ -17,7 +17,7 @@ import {
 } from '@tcms/service';
 import { demoPerson } from '../demo';
 import type { Ergebnis } from '../ergebnis';
-import { dienstAktion, eingabe, feld, optional } from '../feststellungen-daten';
+import { dienstAktion, eingabe, feld, json, optional } from '../feststellungen-daten';
 import { betrag } from '../formular';
 import { brauchtKanzleiFuer } from '../sitzung';
 
@@ -68,7 +68,8 @@ export async function entscheideP153(_prev: Ergebnis, fd: FormData): Promise<Erg
     (r) =>
       `Entscheidung dokumentiert: ${P153_LABEL[r.entscheidung].replace(' bis …', '')}${r.wiedervorlageNr ? ` · Wiedervorlage #${r.wiedervorlageNr}` : ''}.`,
     {
-      ungueltig: 'Bitte eine Option wählen und die Entscheidung begründen (mindestens 30 Zeichen).',
+      ungueltig:
+        'Bitte die Entscheidung begründen (mindestens 30 Zeichen). Eine Frist gibt es nur bei Berichtigung und weiterer Klärung.',
     },
   );
 }
@@ -87,6 +88,7 @@ export async function aktualisiereWuerdigung(_prev: Ergebnis, fd: FormData): Pro
           schwere: feld(fd, 'schwere'),
           auswirkung: feld(fd, 'auswirkung'),
           ursache: optional(fd, 'ursache') ?? null,
+          bisher: json(fd, 'bisher'),
         }),
       ),
     () => 'Würdigungsangaben gespeichert.',

@@ -47,7 +47,8 @@ für KI-Werkzeuge.
   geplante Durchführungen), der Zustellstatus der Nachrichten zu Freigaben
   (`kern/zustellung.ts`), die Zuständigkeitsregel für neue Kontrollstände
   (`kern/zustaendigkeit-pruefung.ts`: Personen je Partei, Kanzleipersonen fail
-  closed, Gegenzeichnung beim Mandanten nur bei Kontrollen des Mandanten) und
+  closed, Gegenzeichnung beim Mandanten nur bei Kontrollen des Mandanten;
+  `istZuweisungZulaessig` für Maßnahmen und Folgen) und
   die Zuständigkeit einer Durchführung
   (`kern/zustaendigkeit.ts`: offene aus dem aktuell gültigen Kontrollstand,
   abgeschlossene aus ihrem eigenen; Inhalt immer aus dem geplanten Stand –
@@ -365,8 +366,10 @@ für KI-Werkzeuge.
   sichtbare Zeichen (`sichtbareLaenge`: ohne Unsichtbares und Platzhalter wie U+2800,
   Leerraumfolgen einfach), auch wo erst der Dienst oder eine Zusatzregel prüft (nie
   `trim().length`). Der Akteursname der Bestätigung (`nam`) folgt `einzeilig(1, 200)`
-  (`AkteurNameSchema`, auch in `normalisiereAkteur`). Scheitert trotzdem ein Text an der Datenbank (22021, 22P05,
-  22P02, `eingabeFehlercode` aus `@tcms/db`), antworten Dienst (`fehlerAntwort`) und
+  (`AkteurNameSchema`, auch in `normalisiereAkteur`). Kalendertage und Monate einer Eingabe (auch `stand`)
+  nutzen `KalendertagSchema` und `MonatSchema` (`datum.ts`, Untergrenze 1990 bzw. 1900); Antworten mit
+  gespeicherten Angaben prüfen nur das Format. Scheitert trotzdem eine Eingabe an der Datenbank (22021, 22P05,
+  22P02, 22007, 22008, `eingabeFehlercode` aus `@tcms/db`), antworten Dienst (`fehlerAntwort`) und
   Dienstkern (`imDienst`, `imSystemdienst`) `UNGUELTIG`; ins Log nur der Code (`dbFehler`).
   Ebenso antworten beide auf ein Zeitlimit der Datenbank (55P03 `lock_timeout` 5 s, 57014
   `statement_timeout` = halbes Transaktionslimit, höchstens 30 s, beide setzt `mitTenant` transaktionslokal;
@@ -441,7 +444,7 @@ vorhandenen Tokens aufsetzen.
   Länge in UTF-16-Einheiten); keine eigenen Zeichenklassen
   in Vertrag, Dienst oder Demo. Jeder Titel und jeder Name einer Eingabe (auch
   Vorlagendaten der Nachrichten, Namen eingefrorener Beschreibungen,
-  Teilbereich und Bezeichnungen des Geschäftsprofils, Steuerart, Land und Zeitraum
+  Teilbereich und Bezeichnungen des Geschäftsprofils, Steuerart und Zeitraum
   betroffener Erklärungen, Quellangabe einer Feststellung) nutzt `einzeilig(min, max)`
   (RT4-T-03, tcms-s10); `__tests__/eingabetexte.test.ts` prüft das für jedes Feld des
   Endpunktregisters: Jedes freie Textfeld ist einzeilig, außer den ausdrücklich

@@ -1,19 +1,21 @@
 // =============================================================================
-// Datenbankfehler wegen ungültiger Texteingaben (RT4-T-08). PostgreSQL weist
-// beim Speichern ab, was keine gültige Zeichenkette ist:
+// Datenbankfehler wegen ungültiger Eingaben (RT4-T-08, Befund 50). PostgreSQL
+// weist ab, was keine gültige Zeichenkette bzw. kein Kalendertag ist:
 //
 //   22021  character_not_in_repertoire   NUL in TEXT („invalid byte sequence 0x00")
 //   22P05  untranslatable_character      `\u0000` in JSONB
 //   22P02  invalid_text_representation   ungültiges JSON (einzelnes Surrogat),
 //                                         ungültige UUID u. a.
+//   22007  invalid_datetime_format       kein Datum
+//   22008  datetime_field_overflow       Datum außerhalb des Kalenders (Jahr 0000)
 //
-// Der Vertrag weist solche Eingaben vorher ab (Text-Basisregel); bleibt eine
+// Der Vertrag weist solche Eingaben vorher ab (Text-Basisregel, `datum.ts`); bleibt eine
 // Lücke, antwortet der Dienst `400 UNGUELTIG` statt `500 INTERN`. Gelesen
 // werden nur die Codes (Prisma mit adapter-pg: `meta.driverAdapterError.cause`,
 // `pg` direkt: `code`), nie Meldungen oder Details – sie enthalten Eingabewerte.
 // =============================================================================
 
-export const EINGABE_FEHLERCODES = ['22P05', '22021', '22P02'] as const;
+export const EINGABE_FEHLERCODES = ['22P05', '22021', '22P02', '22007', '22008'] as const;
 export type EingabeFehlercode = (typeof EINGABE_FEHLERCODES)[number];
 
 /**
@@ -96,7 +98,7 @@ function sucheCode<C extends string>(e: unknown, codes: readonly C[]): C | null 
   return suche(e, 0);
 }
 
-/** Code eines Datenbankfehlers wegen ungültiger Texteingabe, sonst `null`. */
+/** Code eines Datenbankfehlers wegen ungültiger Eingabe, sonst `null`. */
 export function eingabeFehlercode(e: unknown): EingabeFehlercode | null {
   return sucheCode(e, EINGABE_FEHLERCODES);
 }

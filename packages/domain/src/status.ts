@@ -288,7 +288,10 @@ export interface FeststellungFakten {
   p153Entschieden: boolean;
   massnahmen: number;
   massnahmenOffen: number;
+  /** Aus `nachkontrolleLage`: ohne Befund, gegengezeichnet und nicht überholt. */
   nachkontrolleOhneBefund: boolean;
+  /** Aus `nachkontrolleLage`: nennt den Grund der Sperre genauer. */
+  nachkontrolleUeberholt?: boolean;
 }
 
 /** Nächster zulässiger Status und, falls blockiert, der Grund. */
@@ -317,7 +320,9 @@ export function naechsterFeststellungsschritt(f: FeststellungFakten): {
       if (!f.nachkontrolleOhneBefund) {
         return {
           ziel: 'GESCHLOSSEN',
-          blockiert: 'Nachkontrolle ohne Befund und gegengezeichnet fehlt',
+          blockiert: f.nachkontrolleUeberholt
+            ? 'erneute Nachkontrolle fehlt (nach der letzten Nachkontrolle wurde eine Maßnahme angelegt oder erledigt)'
+            : 'Nachkontrolle ohne Befund und gegengezeichnet fehlt',
         };
       }
       return { ziel: 'GESCHLOSSEN', blockiert: null };

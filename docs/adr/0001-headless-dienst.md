@@ -341,8 +341,8 @@ Routentabelle weisen mehrdeutige Muster ab).
 
 - Basis `/v1`. JSON, UTF-8. Body höchstens 256 KiB (`413`). Antworten
   `{ ok: true, daten }` bzw. `{ ok: false, fehler: { code, meldung?, felder?, grund?, konflikt? } }`.
-- Codes: `400 UNGUELTIG` (zod, mit `felder`; ebenso Text, den die Datenbank
-  nicht speichern kann – 22021, 22P05, 22P02 –, dann ohne `felder`, RT4-T-08),
+- Codes: `400 UNGUELTIG` (zod, mit `felder`; ebenso Eingaben, die die Datenbank
+  nicht speichern kann – 22021, 22P05, 22P02, 22007, 22008 –, dann ohne `felder`, RT4-T-08),
   `401 NICHT_AUTHENTIFIZIERT`,
   `403 NICHT_BERECHTIGT` (mit fachlichem Grund, z. B. Vier-Augen),
   `404 NICHT_GEFUNDEN` (auch fremder Tenant/Mandant), `409 KONFLIKT`
@@ -402,7 +402,8 @@ Routentabelle weisen mehrdeutige Muster ab).
   der Meldungen unter einer Sperre je Person und Mandant), darüber `409` mit
   `konflikt: ZU_VIELE_MELDUNGEN`. Wiederholungen mit Idempotenzschlüssel zählen
   nicht. Abgelaufene Schlüssel der Person räumt die nächste Meldung.
-- Datumswerte als ISO-8601-Strings, keine `Map`/`Set`/`Date` im JSON.
+- Datumswerte als ISO-8601-Strings, keine `Map`/`Set`/`Date` im JSON. Tage in
+  Eingaben ab 1990-01-01, Monate ab 1900-01 (sonst `400 UNGUELTIG`).
 - Lesen zu einem Stichtag: `?stand=YYYY-MM-DD`. Schreibende Endpunkte nehmen
   **keinen** Stichtag an und arbeiten immer auf dem aktuellen Stand.
   Stichtage, „heute“ und die Einordnung von Zeitpunkten (Einreichung,
@@ -749,6 +750,9 @@ Kontexts innerhalb derselben Transaktion.
   Feststellung bleiben für alle mit Leserecht sichtbar: Beschreibung und Folgetexte
   eines Ereignisses, aus dem eine Feststellung entstand, der Ergebniskommentar einer
   Durchführung mit Befund, die für eine Nachkontrolle gewählte Kontrolle.
+  Das Portal nennt die Nummer der Feststellung nicht: Die Periodenbezeichnung
+  einer Nachkontrolle ist neutral (ältere Einträge gibt es über
+  `periodeFuerPortal` aus), die Nummer steht nur im Anlass der Kanzlei-Antworten.
   Eine eingefrorene CMS-Beschreibung (Snapshot, unveränderlich) behält eine
   Feststellung, die erst nach dem Einfrieren vertraulich wurde; neue Versionen
   nehmen vertrauliche Feststellungen nie auf. Die Kanzleileitung

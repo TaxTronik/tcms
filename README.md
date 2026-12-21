@@ -440,7 +440,7 @@ Kontrollaufgabe oder Speichern), Gegenzeichnen und Bestätigen beim Mandanten di
 nicht durchgeführt (Beginnen, Speichern, Nachweise, Einreichen `409`).
 Einzeilige Texte (`einzeilig`: Mandantenname, Rechtsform, Kontaktfunktion, alle Titel und Namen
 einschließlich der Vorlagendaten von Nachrichten und der Namen eingefrorener Beschreibungen,
-Teilbereich und Bezeichnungen des Geschäftsprofils – RT4-T-03; Steuerart, Land und Zeitraum
+Teilbereich und Bezeichnungen des Geschäftsprofils – RT4-T-03; Steuerart und Zeitraum
 betroffener Erklärungen und die Quellangabe einer Feststellung – tcms-s10; jedes freie Textfeld außer
 den mehrzeiligen Freitexten, `MEHRZEILIG` in `eingabetexte.test.ts`) und Dateinamen
 (Nachweis, Ereignis-Anlage) folgen einer Zeichenregel (`UNZULAESSIGE_ZEICHEN`,
@@ -517,9 +517,9 @@ Mandantenpfade bleiben an `cli` gebunden; Schreibrechte ändern sich dadurch nic
 | Methode | Pfad                                                                                         | Recht                                                                                           |
 | ------- | -------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
 | GET     | `feststellungen`, `feststellungen/{id}`                                                      | Kanzlei mit Bezug (`kannLesen`)                                                                 |
-| POST    | `feststellungen` (201), `…/{id}/weiter` (`von`), `…/{id}/wuerdigung`                         | `kannBearbeiten`; „NEIN" nur `kannWuerdigen`                                                    |
+| POST    | `feststellungen` (201), `…/{id}/weiter` (`von`), `…/{id}/wuerdigung` (`bisher`)              | `kannBearbeiten`; „NEIN" nur `kannWuerdigen`                                                    |
 | POST    | `…/{id}/erklaerungen`, `…/{id}/massnahmen`, `…/{id}/nachkontrolle`                           | `kannBearbeiten` (201)                                                                          |
-| POST    | `…/{id}/p153` (`entscheidung`, `bisher`), `…/{id}/vertraulich`                               | `kannWuerdigen`                                                                                 |
+| POST    | `…/{id}/p153` (`entscheidung`, `bisher`, `frist`), `…/{id}/vertraulich`                      | `kannWuerdigen`                                                                                 |
 | POST    | `…/{id}/verwerfen/beantragen` · `bestaetigen` · `ablehnen`                                   | `kannBearbeiten`, Bestätigung zweite Person; bei Auswirkung ≠ „NEIN" zusätzlich `kannWuerdigen` |
 | POST    | `massnahmen/{id}/erledigen`                                                                  | `kannBearbeiten` oder verantwortlich                                                            |
 | GET     | `ereignisse`, `ereignisse/{id}`, `ereignisse/{id}/anlagen/{sha256}`                          | Kanzlei mit Bezug                                                                               |
@@ -546,6 +546,11 @@ Ereignisnummern (`<Jahr>-T-<nnnn>`) laufen wie Feststellungsnummern je Programm 
 Kanzlei: Kontakte sehen sie im Portal, eine kanzleiweite Folge verriete das Meldeaufkommen anderer
 Mandanten. Wiedervorlage-Nummern bleiben kanzleiweit.
 
+`…/{id}/wuerdigung` nennt in `bisher` die gesehenen Angaben (`schwere`, `auswirkung`, `ursache` oder
+`null`); hat sie inzwischen jemand geändert, antwortet der Dienst `409` und ändert nichts.
+`…/{id}/p153` verlangt `frist` bei Berichtigung und weiterer Klärung und weist sie bei den anderen beiden
+Entscheidungen ab (`400` mit Feld `frist`).
+
 `…/verwerfen/bestaetigen` nimmt den gesehenen Antrag mit: bei Ereignissen `{ antragId }`
 (`verwerfenAntrag.antragId` im Detail), bei Feststellungen `{ antragId, auswirkung }`
 (`verwerfen.antragId` und die gesehene steuerliche Auswirkung). Wurde der Antrag zurückgezogen und neu
@@ -553,9 +558,16 @@ gestellt oder die Auswirkung geändert, antwortet der Dienst `409`. Solange das 
 Ereignisses beantragt ist, werden keine Folgen angelegt oder vorgeschlagen; Folgen mit verknüpftem Objekt
 (Risiko, Durchführung, Feststellung) schließen Antrag und Bestätigung aus. Abschließen ohne zweite Person
 verlangt eine erledigte Folge mit Objekt, sobald eine Folge verworfen ist (Hinweis-Folgen allein ersetzen
-die zweite Person nicht). Eine Feststellung mit offenen Maßnahmen wird nicht verworfen, eine mit offenem
-Antrag nicht geschlossen; das Schließen folgt dem jüngsten Nachtrag der Nachkontrolle. Fristen und
-Fälligkeiten liegen höchstens fünf Jahre nach heute, das Datum eines Ereignisses höchstens zwei Jahre
+die zweite Person nicht). Eine Risikofolge zählt nur mit Neubewertung seit dem Anlegen (sie verweist dann
+auf den neuen Risikostand); ohne sie hebt „erledigt“ nur die Markierung auf
+(`tcms.risiko.markierung_aufgehoben`) und zählt wie eine verworfene. Eine Markierung aus einer
+Profiländerung ohne eigene Folge (`Risiko.neuBewertenProfilStandId`) hebt nur die Neubewertung auf. Eine Feststellung mit offenen Maßnahmen wird nicht verworfen, eine mit offenem
+Antrag nicht geschlossen. Der maßgebliche Stand der Nachkontrolle steht einmal in `nachkontrolleLage`
+(`@tcms/domain`) und gilt für Schließen, neue Nachkontrolle und Detail: Es zählt ihr jüngster Nachtrag, ein
+offener Nachtrag lässt das Ergebnis offen; wurde nach ihrer Ausführung eine Maßnahme angelegt oder erledigt,
+ist sie überholt und erlaubt das Schließen nicht mehr. Eine neue Nachkontrolle ist möglich bei Stand „mit
+Befund“ oder „entfallen“ oder wenn sie überholt ist; das Detail nennt dazu `nachkontrolle.nachtrag`,
+`ueberholt`, `ohneBefund` und `ersetzbar`. Fristen und Fälligkeiten liegen höchstens fünf Jahre nach heute, das Datum eines Ereignisses höchstens zwei Jahre
 vor oder nach heute.
 
 `GET ereignis-anlagen?dokumentId=` (tcms-s11) ist das Gegenstück zu `nachweise?dokumentId=` für Anlagen
@@ -569,7 +581,7 @@ mehrdeutig zu `ereignisse/{id}` wäre.
 
 `POST …/{id}/weiter` antwortet `409` nur, wenn der Status inzwischen ein anderer als `von` ist
 (gleichzeitige Änderung); ist der Schritt auf dem gesehenen Stand fachlich gesperrt (abgeschlossen, kein
-weiterer Schritt, §-153-Würdigung offen, Maßnahme fehlt oder offen, Nachkontrolle fehlt), `400 UNGUELTIG`
+weiterer Schritt, §-153-Würdigung offen, Maßnahme fehlt oder offen, Nachkontrolle fehlt oder überholt), `400 UNGUELTIG`
 mit dem Grund in `felder.von`.
 
 `GET ereignisse/{id}` trägt `rechte` für `abschliessen` und `verwerfen.beantragen`/`verwerfen.bestaetigen`,
@@ -578,13 +590,20 @@ würde (dieselbe Vorbedingung `hindernisEreignis` wie die Operation), `null` bei
 Zustand entgegensteht (`409`); im historischen Stand nie erlaubt. `GET portal/ereignisse` liefert `melden`
 (Melderecht wie `POST portal/ereignisse`: GV oder TCB) und `programmVorhanden`.
 
+Umsätze im Länder-Monitor gelten für das Kalenderjahr ihres Datenstands. Summen und Lieferschwelle
+beziehen sich auf das Kalenderjahr des Stichtags (`fernverkaeufeImJahr` in `@tcms/domain`, für Kontext,
+Beschreibung und das Ereignis T-04): Ein Stand aus dem Vorjahr zählt mit seinem laufenden Wert als Vorjahr,
+ein älterer gar nicht. Länder ohne Stand im Jahr des Stichtags tragen `nichtAktuell: true` (Kontext
+`laender[]`, `GET laender` `historie[]`, Baustein `LAENDER`).
+
 `GET laender` liefert je Land im Monitor `bezuege` (jüngster Stand bis zum Stichtag, deterministisch
 aus seinen Merkmalen): aktive Risiken mit Länderbezug (Code und Grund: Fernverkäufe, Steuersätze, OSS,
 Lager, ZM), Codes der aktiven Kontrollen an diesen Risiken und IDs der Ereignisse bis zum Stichtag, die
 den Namen des Landes in Titel oder Beschreibung nennen (der Code allein nicht: „IT“, „HR“, „NL“ sind
 gängige Abkürzungen). Feststellungen gehen in die Bezüge nicht ein; `feststellungen` ordnet sie über das
 Land betroffener Erklärungen zu und enthält vertrauliche nur für die Kanzleileitung, für alle anderen
-nie (RT-01, tcms-s12). `POST laender/staende` nennt je Land `gesehenerStandId` (jüngster Stand der
+nie (RT-01, tcms-s12). Neue Erklärungen nennen das Land als Ländercode; ausgeschriebene Länder älterer
+Einträge ordnet `landCode` (`@tcms/domain`) über die Landesnamen des Katalogs zu. `POST laender/staende` nennt je Land `gesehenerStandId` (jüngster Stand der
 Historie); ist inzwischen ein anderer Stand der jüngste, antwortet der Dienst `409`.
 
 **Endpunkte Programm, Beschreibung, Freigaben, Postausgang** (`…` = `/v1/mandanten/:mandantId`;

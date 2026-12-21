@@ -40,7 +40,9 @@ vi.mock('next/navigation', () => ({
 
 const { erzeugeCookie } = await import('../sitzung-regeln');
 const { codeAnfordern, kenntnisnehmen } = await import('./freigaben');
-const { entscheideP153, erfasseFeststellung } = await import('./feststellungen');
+const { aktualisiereWuerdigung, entscheideP153, erfasseFeststellung } = await import(
+  './feststellungen'
+);
 const { brauchtPortal } = await import('../sitzung');
 
 const als = (personId: string) => {
@@ -209,14 +211,15 @@ describe.skipIf(!AKTIV)('Demo-Actions gegen PostgreSQL', () => {
   });
 
   it('§-153: Berufsträger ohne Zuständigkeit und Bearbeitung abgewiesen, zuständige BT entscheidet', async () => {
-    const eingabe = form({
+    const felder = {
       mandantId: DEMO_IDS.talwind,
       id: p153Feststellung,
       bisher: '',
       entscheidung: 'WEITERE_KLAERUNG',
       begruendung: 'Sachverhalt mit dem Mandanten klären, Unterlagen zur Lieferschwelle anfordern.',
       frist: '2026-12-31',
-    });
+    };
+    const eingabe = form(felder);
     als(DEMO_IDS.thomas);
     expect(await entscheideP153(null, eingabe)).toEqual({
       fehler: 'Dieser Schritt ist Berufsträger:innen vorbehalten.',
@@ -226,11 +229,45 @@ describe.skipIf(!AKTIV)('Demo-Actions gegen PostgreSQL', () => {
       fehler: 'Dieser Schritt ist Berufsträger:innen vorbehalten.',
     });
     als(DEMO_IDS.anna);
+    // Ein Datum zu einer Entscheidung ohne Frist wird nicht still verworfen (Befund 62).
+    const ohneFrist = form({ ...felder, entscheidung: 'UEBERGABE' });
+    expect(await entscheideP153(null, ohneFrist)).toMatchObject({
+      fehler: expect.stringContaining('Eine Frist gibt es nur'),
+    });
     expect(await entscheideP153(null, eingabe)).toMatchObject({ ok: expect.any(String) });
     const f = await imDemo((tx) =>
       tx.feststellung.findUniqueOrThrow({ where: { id: p153Feststellung } }),
     );
     expect(f.p153EntschiedenVon).toBe(DEMO_IDS.anna);
+  });
+
+  it('Würdigungsangaben: das Formular sendet den gesehenen Stand mit, ein veraltetes ergibt einen Konflikt', async () => {
+    const stand = { schwere: 'MITTEL', auswirkung: 'JA', ursache: null as string | null };
+    const speichern = (schwere: string, ursache: string, bisher?: typeof stand) =>
+      aktualisiereWuerdigung(
+        null,
+        form({
+          mandantId: DEMO_IDS.talwind,
+          id: p153Feststellung,
+          schwere,
+          auswirkung: 'JA',
+          ursache,
+          ...(bisher ? { bisher: JSON.stringify(bisher) } : {}),
+        }),
+      );
+    als(DEMO_IDS.anna);
+    expect(await speichern('HOCH', 'Meldung fehlt', stand)).toMatchObject({
+      ok: expect.any(String),
+    });
+    als(DEMO_IDS.leon);
+    expect(await speichern('GERING', 'Rundung', stand)).toEqual({
+      fehler: 'Der Stand hat sich zwischenzeitlich geändert. Bitte neu laden.',
+    });
+    expect(await speichern('GERING', 'Rundung')).toMatchObject({ fehler: expect.any(String) });
+    const f = await imDemo((tx) =>
+      tx.feststellung.findUniqueOrThrow({ where: { id: p153Feststellung } }),
+    );
+    expect(f).toMatchObject({ schwere: 'HOCH', ursache: 'Meldung fehlt' });
   });
 
   it('TS-04: „keine Auswirkung" setzt nur eine Berufsträgerin; sonst „unklar"', async () => {
