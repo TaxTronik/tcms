@@ -312,9 +312,13 @@ für KI-Werkzeuge.
 - Bestätigungen eines Antrags auf Verwerfen (Feststellung, Ereignis) nennen die Kennung des gesehenen
   Antrags (`verwerfenAntragId`, je Antrag neu), bei Feststellungen zusätzlich die gesehene Auswirkung;
   Abweichung unter der Zeilensperre → `KONFLIKT`.
+- Eine Risikoakzeptanz hält den Risikostand fest, den ihr Text nennt (`Freigabe.risikoStandId`);
+  „überholt“ folgt daraus, nie aus Zeitpunkten (nur Altbestand ohne Stand). Eine unveränderte
+  Bestätigung hängt eine offene Anforderung an den neuen Stand.
 - Höchstens eine offene Risikoakzeptanz je Risiko, eine beantragte Übersteuerung je (Risiko,
   Sicht) und ein offener Nachtrag je Durchführung: unter Zeilensperre geprüft und zusätzlich als
-  eindeutiger Teilindex (Verletzung → `KONFLIKT`).
+  eindeutiger Teilindex (Verletzung → `KONFLIKT`). Eine freigegebene Übersteuerung löst die
+  frühere derselben Sicht auditiert ab (`beendeAndereFreigegebene`).
 
 ## Dienst und Authentifizierung (verbindlich, ADR 0001 §3)
 

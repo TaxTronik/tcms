@@ -404,8 +404,20 @@ async function bewerte(
     // eingefrorenen Text („in der genannten Höhe bis zur nächsten Neubewertung“).
     // Ändert sich die Bewertung, ist sie überholt und wird wie eine abgelöste
     // Beschreibungsfreigabe zurückgezogen (Code gelöscht); eine neue Anforderung
-    // mit den aktuellen Werten ist danach möglich.
-    if (geaendert) {
+    // mit den aktuellen Werten ist danach möglich. Eine unveränderte Bestätigung
+    // lässt den Text zutreffen: Die offene Anforderung gilt für den neuen Stand.
+    if (!geaendert) {
+      await tx.freigabe.updateMany({
+        where: {
+          programmId: programm.id,
+          art: 'RISIKOAKZEPTANZ',
+          refId: risikoId,
+          status: 'OFFEN',
+          risikoStandId: alt.id,
+        },
+        data: { risikoStandId: neu.id },
+      });
+    } else {
       const offen = await tx.freigabe.findMany({
         where: {
           programmId: programm.id,
@@ -1126,6 +1138,8 @@ export async function risikoakzeptanzAnfordern(
           refId: risiko.id,
           titel,
           inhalt,
+          // Der Text nennt genau diesen Stand; danach bemisst sich „überholt“.
+          risikoStandId: sicht.standId,
           angefordertVon: ctx.akteur.id,
           angefordertAm: zeitpunkt,
           empfaengerId,
@@ -1153,6 +1167,7 @@ export async function risikoakzeptanzAnfordern(
             code: risiko.code,
             freigabeId: f.id,
             empfaengerId,
+            standId: sicht.standId,
             netto: sicht.netto,
             appetit: k.appetit,
             begruendung: e.begruendung,

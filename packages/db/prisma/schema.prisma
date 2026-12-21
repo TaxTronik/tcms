@@ -823,6 +823,9 @@ model Freigabe {
   titel            String
   /// Darzustellender Inhalt (Markdown-light) bei Kenntnisnahmen und Akzeptanzen.
   inhalt           String?
+  /// Risikostand, den eine Risikoakzeptanz nennt (nur diese Art, CHECK
+  /// `Freigabe_risikoStandId_check`); fehlt bei Anforderungen vor dieser Spalte.
+  risikoStandId    String?
   angefordertVon   String
   angefordertAm    DateTime       @default(now())
   empfaengerId     String

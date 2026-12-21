@@ -1,13 +1,13 @@
 // Gleichzeitige Änderungen an Risiken derselben Kontrolle (Befund 16): Der Plan
 // folgt immer den festgeschriebenen Ständen, egal wer zuerst wartet.
 import { afterAll, describe, expect, it } from 'vitest';
-import type { PrismaClient, Tx } from '@tcms/db';
-import { mitTenant } from '@tcms/db';
+import type { PrismaClient } from '@tcms/db';
 import { bisWartend } from '../../../__tests__/sperr-hilfen';
 import { zweiteVerbindung } from '../../programm-beschreibung/testwelt';
 import { vorgeschlagenesRisikoAufnehmen } from '../profil';
 import {
   bewerteNeu,
+  halte,
   hbVon,
   im,
   kontext,
@@ -29,27 +29,6 @@ describe.skipIf(!AKTIV)('Risikoaufnahme und Neubewertung gleichzeitig', () => {
     for (const c of verbindungen) await c.$disconnect();
   });
 
-  /** Hält eine Zeilensperre in eigener Verbindung bis zum Aufruf des Ergebnisses. */
-  async function halte(w: Ablauf, client: PrismaClient, sperre: (tx: Tx) => Promise<unknown>) {
-    let loslassen!: () => void;
-    const schranke = new Promise<void>((r) => (loslassen = r));
-    let gehalten!: () => void;
-    const haelt = new Promise<void>((r) => (gehalten = r));
-    const halter = mitTenant(
-      w.tenantId,
-      async (tx) => {
-        await sperre(tx);
-        gehalten();
-        await schranke;
-      },
-      { client, timeoutMs: 30_000 },
-    );
-    await haelt;
-    return async () => {
-      loslassen();
-      await halter;
-    };
-  }
   /** Bis zum Ende oder (gegen eine wartende Operation) nach kurzer Zeit weiter. */
   const kurz = (p: Promise<unknown>) => Promise.race([p, new Promise((r) => setTimeout(r, 1500))]);
   const aufnehmen = (w: Ablauf, client?: PrismaClient) =>

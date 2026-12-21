@@ -1,0 +1,159 @@
+// Eine Risikoakzeptanz gilt für den Risikostand, den die gesetzliche Vertretung
+// akzeptiert hat, nicht für einen Zeitpunkt (Befund 14).
+import { afterAll, describe, expect, it } from 'vitest';
+import type { PrismaClient } from '@tcms/db';
+import { dbAbgewiesen, regel } from '@tcms/db/testhilfe';
+import { bisWartend } from '../../../__tests__/sperr-hilfen';
+import { erteileFreigabe, fordereFreigabeCodeAn } from '../../programm-beschreibung/freigaben';
+import { kontakt, zweiteVerbindung } from '../../programm-beschreibung/testwelt';
+import { ladeRisiko } from '../lesen';
+import { risikoakzeptanzAnfordern, risikoBewertungBestaetigen } from '../risiken';
+import {
+  bewerteNeu,
+  btVon,
+  halte,
+  hbVon,
+  im,
+  kontext,
+  lies,
+  richteEin,
+  risikoVon,
+  type Ablauf,
+} from './ablauf';
+import { BEGRUENDUNG } from './fixture';
+
+const AKTIV = process.env['DB_TESTS'] === '1';
+
+describe.skipIf(!AKTIV)('Risikoakzeptanz und ihr Risikostand', () => {
+  const verbindungen = AKTIV ? [zweiteVerbindung(), zweiteVerbindung()] : [];
+  afterAll(async () => {
+    for (const c of verbindungen) await c.$disconnect();
+  });
+
+  /** Fordert die Akzeptanz des ersten Risikos über dem Risikoappetit samt Code an. */
+  async function angefordert() {
+    const w = await richteEin({
+      am: '2026-01-10',
+      stichtag: '2026-01-31',
+      ab: '2026-02-01',
+      bis: '2026-12-31',
+    });
+    const r = (await kontext(w)).risiken.find((x) => x.ueberAppetit && x.w !== 'HAEUFIG')!;
+    const { freigabeId } = await im(w, hbVon(w), (ctx) =>
+      risikoakzeptanzAnfordern(ctx, {
+        mandantId: w.mandant,
+        risikoId: r.id,
+        empfaengerId: w.gv,
+        begruendung: BEGRUENDUNG,
+      }),
+    );
+    const ziel = { mandantId: w.mandant, freigabeId };
+    const erteile = async (client?: PrismaClient) => {
+      const n = await lies(w, (tx) =>
+        tx.nachricht.findFirstOrThrow({
+          where: { code: { not: null } },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        }),
+      );
+      return im(
+        w,
+        kontakt(w, w.gv, w.mandant),
+        (ctx) => erteileFreigabe(ctx, { ...ziel, code: n.code! }),
+        client,
+      );
+    };
+    await im(w, kontakt(w, w.gv, w.mandant), (ctx) => fordereFreigabeCodeAn(ctx, ziel));
+    const akzeptanz = async () => {
+      const d = await im(w, btVon(w), (ctx) =>
+        ladeRisiko(ctx, { mandantId: w.mandant, risikoId: r.id }),
+      );
+      const a = d.risiko.akzeptanzen.find((x) => x.id === freigabeId)!;
+      return [a.status, a.ueberholt];
+    };
+    const hoeher = () => bewerteNeu(w, r.code, { s: 'H', w: 'HAEUFIG', r: 3, gt: r.gt });
+    const bestaetige = async () => {
+      const { staende } = await risikoVon(w, r.code);
+      return im(w, hbVon(w), (ctx) =>
+        risikoBewertungBestaetigen(ctx, {
+          mandantId: w.mandant,
+          risikoId: r.id,
+          standId: staende[0]!.id,
+          begruendung: BEGRUENDUNG,
+        }),
+      );
+    };
+    return { w, r, freigabeId, erteile, akzeptanz, hoeher, bestaetige };
+  }
+  const mandantHalten = (w: Ablauf) =>
+    halte(
+      w,
+      verbindungen[1]!,
+      (tx) => tx.$queryRaw`SELECT id FROM "Mandant" WHERE id = ${w.mandant}::uuid FOR UPDATE`,
+    );
+
+  it('eine Neubewertung, die auf die Erteilung wartet, macht die Akzeptanz überholt', async () => {
+    const x = await angefordert();
+    // Die Rollenpflege hält die Mandantenzeile: Die Erteilung sperrt die Freigabe und wartet.
+    const los = await mandantHalten(x.w);
+    const erteilt = x.erteile(verbindungen[0]);
+    let neubewertet: Promise<unknown> = Promise.resolve();
+    try {
+      await bisWartend(x.w.tenantId, 'FOR KEY SHARE');
+      neubewertet = x.hoeher();
+      await bisWartend(x.w.tenantId, '"Freigabe"');
+    } finally {
+      await los();
+    }
+    await Promise.all([erteilt, neubewertet]);
+    expect(await x.akzeptanz()).toEqual(['FREIGEGEBEN', true]);
+  }, 60_000);
+
+  it('der akzeptierte Stand entscheidet, nicht der Zeitvergleich', async () => {
+    const x = await angefordert();
+    x.w.stelle('2026-01-12T09:00:00Z');
+    await x.erteile();
+    expect(await x.akzeptanz()).toEqual(['FREIGEGEBEN', false]);
+    // Die Uhr springt zurück (Demo-Uhr, zwei Instanzen): Der neue Stand beginnt vor der Erteilung.
+    x.w.stelle('2026-01-11T09:00:00Z');
+    await x.hoeher();
+    x.w.stelle('2026-01-13T09:00:00Z');
+    expect(await x.akzeptanz()).toEqual(['FREIGEGEBEN', true]);
+  }, 60_000);
+
+  it('eine unveränderte Bestätigung hängt die offene Anforderung an den neuen Stand', async () => {
+    const x = await angefordert();
+    await x.bestaetige();
+    expect(await x.akzeptanz()).toEqual(['OFFEN', false]);
+    await x.erteile();
+    expect(await x.akzeptanz()).toEqual(['FREIGEGEBEN', false]);
+    // Zum Stichtag der Erteilung galt der akzeptierte Stand; jede spätere Bewertung löst ab.
+    x.w.stelle('2026-01-12T09:00:00Z');
+    await x.bestaetige();
+    expect(await x.akzeptanz()).toEqual(['FREIGEGEBEN', true]);
+    const damals = await im(x.w, btVon(x.w), (ctx) =>
+      ladeRisiko(ctx, { mandantId: x.w.mandant, risikoId: x.r.id, stand: '2026-01-11' }),
+    );
+    expect(damals.risiko.akzeptanzen).toMatchObject([{ status: 'FREIGEGEBEN', ueberholt: false }]);
+  }, 60_000);
+
+  it('Altbestand ohne Risikostand folgt der Zeitregel; nur Risikoakzeptanzen tragen einen', async () => {
+    const x = await angefordert();
+    await x.erteile();
+    await lies(x.w, (tx) =>
+      tx.freigabe.update({ where: { id: x.freigabeId }, data: { risikoStandId: null } }),
+    );
+    expect(await x.akzeptanz()).toEqual(['FREIGEGEBEN', false]);
+    x.w.stelle('2026-01-12T09:00:00Z');
+    await x.hoeher();
+    expect(await x.akzeptanz()).toEqual(['FREIGEGEBEN', true]);
+    await dbAbgewiesen(
+      lies(x.w, (tx) =>
+        tx.freigabe.update({
+          where: { id: x.freigabeId },
+          data: { art: 'KENNTNISNAHME', risikoStandId: 'stand' },
+        }),
+      ),
+      regel.check('Freigabe', 'Freigabe_risikoStandId_check'),
+    );
+  }, 60_000);
+});

@@ -197,15 +197,20 @@ async function akzeptanzen(
   });
   // Zustellstatus der Anforderung: nur im aktuellen Stand.
   const zustellungen = await zustellungenDerFreigaben(ctx.tx, k.mandant.id, liste, k);
-  const standAb = new Map(k.risiken.map((r) => [r.id, r.gueltigAb.getTime()]));
+  const staende = new Map(k.risiken.map((r) => [r.id, r]));
   for (const f of liste) {
     // Zum Stichtag noch nicht entschiedene Akzeptanzen gelten als offen.
     const status = f.erledigtAm && f.erledigtAm.getTime() > ende.getTime() ? 'OFFEN' : f.status;
-    // Erteilt vor der zum Stichtag gültigen Bewertung: Die Akzeptanz galt laut
-    // Text nur bis zur nächsten Neubewertung (Befund 61).
-    const ab = standAb.get(f.refId);
+    // Die Akzeptanz gilt laut Text nur bis zur nächsten Neubewertung (Befund 61):
+    // überholt, sobald zum Stichtag ein anderer als der akzeptierte Stand gilt
+    // (Befund 14). Altbestand ohne Stand: erteilt vor der gültigen Bewertung.
+    const gueltig = staende.get(f.refId);
     const ueberholt =
-      status === 'FREIGEGEBEN' && !!f.erledigtAm && ab != null && f.erledigtAm.getTime() < ab;
+      status === 'FREIGEGEBEN' &&
+      gueltig !== undefined &&
+      (f.risikoStandId !== null
+        ? f.risikoStandId !== gueltig.standId
+        : f.erledigtAm !== null && f.erledigtAm < gueltig.gueltigAb);
     out.set(f.refId, [
       ...(out.get(f.refId) ?? []),
       {

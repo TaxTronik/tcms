@@ -140,6 +140,32 @@ export async function richteEin(o: EinrichtungOpt): Promise<Ablauf> {
   return w;
 }
 
+/** Hält eine Zeilensperre in eigener Verbindung bis zum Aufruf des Ergebnisses. */
+export async function halte(
+  w: Ablauf,
+  client: PrismaClient,
+  sperre: (tx: Tx) => Promise<unknown>,
+): Promise<() => Promise<void>> {
+  let loslassen!: () => void;
+  const schranke = new Promise<void>((r) => (loslassen = r));
+  let gehalten!: () => void;
+  const haelt = new Promise<void>((r) => (gehalten = r));
+  const halter = mitTenant(
+    w.tenantId,
+    async (tx) => {
+      await sperre(tx);
+      gehalten();
+      await schranke;
+    },
+    { client, timeoutMs: 30_000 },
+  );
+  await Promise.race([haelt, halter]);
+  return async () => {
+    loslassen();
+    await halter;
+  };
+}
+
 export const kontext = async (w: Ablauf, stand?: string) => {
   const k = await im(w, btVon(w), (ctx) =>
     ladeKontext(ctx, { mandantId: w.mandant, ...(stand ? { stand } : {}) }),

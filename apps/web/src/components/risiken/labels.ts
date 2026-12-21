@@ -74,6 +74,7 @@ export const RISIKO_AUDIT_LABEL: Record<string, string> = {
   'tcms.risiko.uebersteuerung_zurueckgezogen': 'Antrag auf Übersteuerung zurückgezogen',
   'tcms.risiko.uebersteuerung_aufgehoben': 'Übersteuerung aufgehoben',
   'tcms.risiko.akzeptanz_angefordert': 'Risikoakzeptanz beim Mandanten angefordert',
+  'tcms.risiko.akzeptanz_zurueckgezogen': 'Risikoakzeptanz nach Neubewertung zurückgezogen',
   'tcms.risiko.uebernommen': 'Risiko übernommen',
   'tcms.risiko.abgelehnt': 'Vorschlag abgelehnt',
 };

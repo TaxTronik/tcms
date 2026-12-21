@@ -1133,11 +1133,17 @@ describe.skipIf(!AKTIV)('Risiken: Fachoperationen', () => {
           tx.freigabe.count({ where: { art: 'RISIKOAKZEPTANZ', refId: id, status: 'OFFEN' } }),
         ),
       ).toBe(0);
-      // Erteilt (hier direkt gesetzt) und danach neu bewertet → „überholt“ im Lesepfad.
+      // Zum gültigen Stand erteilt (hier direkt gesetzt) und danach neu bewertet → „überholt“.
+      const gueltig = await offenerStand(id);
       await lies((tx) =>
         tx.freigabe.update({
           where: { id: anf.freigabeId },
-          data: { status: 'FREIGEGEBEN', erledigtAm: UHR.jetzt(), anmerkung: null },
+          data: {
+            status: 'FREIGEGEBEN',
+            erledigtAm: UHR.jetzt(),
+            anmerkung: null,
+            risikoStandId: gueltig.id,
+          },
         }),
       );
       const akzeptanz = async () =>
