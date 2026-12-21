@@ -110,6 +110,10 @@ async function programmUnterSperre(tx: Tx, mandantId: string, ohneVersion1: stri
   return p;
 }
 
+/** Offener Stand eines gesperrten Risikos bzw. einer gesperrten Kontrolle. */
+const offenerStand = <T extends { gueltigBis: Date | null }>(staende: readonly T[]) =>
+  staende.find((s) => s.gueltigBis === null);
+
 async function offenerProfilStand(tx: Tx, programmId: string) {
   const s = await tx.profilStand.findFirst({
     where: { programmId, gueltigBis: null },
@@ -399,12 +403,32 @@ export async function vorgeschlagenesRisikoAufnehmen(
     throw new DienstFehler('UNGUELTIG', 'Unbekanntes Katalogrisiko.', { code: ['unbekannt'] });
 
   return konfliktSicher(() =>
-    mitAudit(ctx, async (tx, zeitpunkt) => {
+    mitAudit(ctx, async (tx) => {
       const programm = await programmUnterSperre(
         tx,
         mandantId,
         'Risiken werden bis zur Anlage von Version 1 im Einrichtungsassistenten übernommen.',
       );
+      // Alle Sperren zuerst (Programm → Risiko → Kontrollen), dann Zeitpunkt und
+      // Stände lesen: Eine gleichzeitige Neubewertung derselben Kontrollen ist damit
+      // entweder festgeschrieben und zählt oder wartet auf uns (Befund 16).
+      const vorhandenRef = await tx.risiko.findFirst({
+        where: { programmId: programm.id, code: e.code },
+        select: { id: true },
+      });
+      if (vorhandenRef) await sperreRisiken(tx, programm.id, [vorhandenRef.id]);
+      const kandidaten = kontrollenFuerRisiko(e.code);
+      const bestehendeRefs = await tx.kontrolle.findMany({
+        where: { programmId: programm.id, code: { in: kandidaten.map((k) => k.code) } },
+        select: { id: true },
+        orderBy: { id: 'asc' },
+      });
+      await sperreKontrollen(
+        tx,
+        programm.id,
+        bestehendeRefs.map((k) => k.id),
+      );
+      const zeitpunkt = ctx.uhr.jetzt();
       await pruefeKanzleiPersonen(tx, mandantId, [
         { id: e.verantwortliche.berufstraeger.id, feld: 'verantwortliche.berufstraeger' },
         { id: e.verantwortliche.hauptbearbeitung.id, feld: 'verantwortliche.hauptbearbeitung' },
@@ -439,12 +463,7 @@ export async function vorgeschlagenesRisikoAufnehmen(
       const r = await rollenFuer(tx, mandantId, e.verantwortliche);
       const protokolle: Protokoll[] = [];
 
-      // --- Risiko anlegen oder Ablehnung aufheben (unter Sperre) ---
-      const vorhandenRef = await tx.risiko.findFirst({
-        where: { programmId: programm.id, code: e.code },
-        select: { id: true },
-      });
-      if (vorhandenRef) await sperreRisiken(tx, programm.id, [vorhandenRef.id]);
+      // --- Risiko anlegen oder Ablehnung aufheben ---
       const vorhanden = vorhandenRef
         ? await tx.risiko.findUniqueOrThrow({
             where: { id: vorhandenRef.id },
@@ -485,7 +504,7 @@ export async function vorgeschlagenesRisikoAufnehmen(
           },
         });
         if (z.count !== 1) throw konflikt('Das Risiko wurde inzwischen geändert.');
-        if (!gueltigerStand(vorhanden.staende, zeitpunkt)) {
+        if (!offenerStand(vorhanden.staende)) {
           const version = Math.max(0, ...vorhanden.staende.map((x) => x.version)) + 1;
           await tx.risikoStand.create({ data: { risikoId: vorhanden.id, version, ...standDaten } });
         }
@@ -516,18 +535,7 @@ export async function vorgeschlagenesRisikoAufnehmen(
       };
       protokolle.push(aufgenommen);
 
-      // --- Betroffene Kontrollen sperren, dann unter Sperre lesen ---
-      const kandidaten = kontrollenFuerRisiko(e.code);
-      const bestehendeRefs = await tx.kontrolle.findMany({
-        where: { programmId: programm.id, code: { in: kandidaten.map((k) => k.code) } },
-        select: { id: true },
-        orderBy: { id: 'asc' },
-      });
-      await sperreKontrollen(
-        tx,
-        programm.id,
-        bestehendeRefs.map((k) => k.id),
-      );
+      // --- Betroffene Kontrollen und Risiken unter den Sperren lesen ---
       const bestehende = await tx.kontrolle.findMany({
         where: { id: { in: bestehendeRefs.map((k) => k.id) } },
         include: {
@@ -552,7 +560,7 @@ export async function vorgeschlagenesRisikoAufnehmen(
           (x.inaktivAb && x.inaktivAb.getTime() <= zeitpunkt.getTime())
         )
           continue;
-        const s = gueltigerStand(x.staende, zeitpunkt);
+        const s = offenerStand(x.staende);
         if (!s) continue;
         bruttoJe.set(x.code, {
           code: x.code,
@@ -591,7 +599,7 @@ export async function vorgeschlagenesRisikoAufnehmen(
             await tx.risikoKontrolle.create({ data: { risikoId, kontrolleId: bestehend.id } });
             verknuepft.push(kk.code);
           }
-          let stand = gueltigerStand(bestehend.staende, zeitpunkt);
+          let stand = offenerStand(bestehend.staende);
           if (!stand) continue;
           const idZuCode = new Map([...risikoIdJe.entries()].map(([c, id]) => [id, c]));
           const verkn = (m: Map<string, RisikoFuerFrequenz>) =>

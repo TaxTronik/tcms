@@ -278,12 +278,25 @@ async function bewerte(
   werteNeu: Werte | 'BESTAETIGEN',
   begruendung: string,
 ): Promise<NeuBewertungErgebnis> {
-  return mitAudit(ctx, async (tx, zeitpunkt) => {
+  return mitAudit(ctx, async (tx) => {
     // Sperrordnung: betroffene Ereignisse → offene Risikoakzeptanz (Freigabe) →
     // Risiko → Kontrollen → Durchführungen.
     const ereignisIds = await sperreBetroffeneEreignisse(tx, mandantId, risikoId);
     await sperreOffeneAkzeptanzen(tx, mandantId, risikoId);
     const risiko = await risikoUnterSperre(tx, mandantId, risikoId);
+    const links = await tx.risikoKontrolle.findMany({
+      where: { risikoId },
+      select: { kontrolleId: true },
+      orderBy: [{ risikoId: 'asc' }, { kontrolleId: 'asc' }],
+    });
+    await sperreKontrollen(
+      tx,
+      risiko.programmId,
+      links.map((l) => l.kontrolleId),
+    );
+    // Fachlicher Zeitpunkt erst nach den Sperren: Der neue Stand gilt nach allem,
+    // was eine gleichzeitige Operation bis dahin festgeschrieben hat (Befunde 14, 16).
+    const zeitpunkt = ctx.uhr.jetzt();
     pruefeAktiv(risiko, zeitpunkt);
     const alt = risiko.staende[0];
     if (!alt) throw konflikt('Kein gültiger Risikostand vorhanden.');
@@ -302,18 +315,7 @@ async function bewerte(
     const heute = heuteDatum(ctx.uhr);
     const protokolle: Protokoll[] = [];
 
-    // Verknüpfte, nicht entfallene Kontrollen sperren (Reihenfolge Risiko → Kontrollen)
-    // und ihre Frequenzen vor der Änderung unter der Sperre bestimmen.
-    const links = await tx.risikoKontrolle.findMany({
-      where: { risikoId },
-      select: { kontrolleId: true },
-      orderBy: [{ risikoId: 'asc' }, { kontrolleId: 'asc' }],
-    });
-    await sperreKontrollen(
-      tx,
-      programm.id,
-      links.map((l) => l.kontrolleId),
-    );
+    // Frequenzen der verknüpften, nicht entfallenen Kontrollen vor der Änderung.
     const kontrollen = await tx.kontrolle.findMany({
       where: {
         id: { in: links.map((l) => l.kontrolleId) },

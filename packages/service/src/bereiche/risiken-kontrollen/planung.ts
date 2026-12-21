@@ -76,7 +76,11 @@ export function aenderungenGegen(
   return out.length ? out : ['Stand fortgeschrieben'];
 }
 
-/** Aktuell gültige, verknüpfte Risiken einer Kontrolle mit GT und Bruttoklasse. */
+/**
+ * Aktuell gültige, verknüpfte Risiken einer Kontrolle mit GT und Bruttoklasse.
+ * Unter der Sperre der Kontrolle zählt der festgeschriebene Stand (offener
+ * Stand, Entscheidung), nie der Beginn gegen eine vor der Sperre gelesene Zeit.
+ */
 export async function aktuelleRisikenDerKontrolle(
   tx: Tx,
   kontrolleId: string,
@@ -95,7 +99,7 @@ export async function aktuelleRisikenDerKontrolle(
   });
   return links.flatMap((l) => {
     const r = l.risiko;
-    if (r.entscheidung !== 'UEBERNOMMEN' || r.aktivAb.getTime() > zeitpunkt.getTime()) return [];
+    if (r.entscheidung !== 'UEBERNOMMEN') return [];
     if (r.inaktivAb && r.inaktivAb.getTime() <= zeitpunkt.getTime()) return [];
     const s = [...r.staende].sort((a, b) => b.gueltigAb.getTime() - a.gueltigAb.getTime())[0];
     return s ? [{ code: r.code, gt: s.gt, brutto: brutto(s.s, s.w, s.r as 1 | 2 | 3).klasse }] : [];
