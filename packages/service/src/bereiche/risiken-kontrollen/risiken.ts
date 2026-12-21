@@ -278,12 +278,25 @@ async function bewerte(
   werteNeu: Werte | 'BESTAETIGEN',
   begruendung: string,
 ): Promise<NeuBewertungErgebnis> {
-  return mitAudit(ctx, async (tx, zeitpunkt) => {
+  return mitAudit(ctx, async (tx) => {
     // Sperrordnung: betroffene Ereignisse → offene Risikoakzeptanz (Freigabe) →
     // Risiko → Kontrollen → Durchführungen.
     const ereignisIds = await sperreBetroffeneEreignisse(tx, mandantId, risikoId);
     await sperreOffeneAkzeptanzen(tx, mandantId, risikoId);
     const risiko = await risikoUnterSperre(tx, mandantId, risikoId);
+    const links = await tx.risikoKontrolle.findMany({
+      where: { risikoId },
+      select: { kontrolleId: true },
+      orderBy: [{ risikoId: 'asc' }, { kontrolleId: 'asc' }],
+    });
+    await sperreKontrollen(
+      tx,
+      risiko.programmId,
+      links.map((l) => l.kontrolleId),
+    );
+    // Fachlicher Zeitpunkt erst nach den Sperren: Der neue Stand gilt nach allem,
+    // was eine gleichzeitige Operation bis dahin festgeschrieben hat (Befunde 14, 16).
+    const zeitpunkt = ctx.uhr.jetzt();
     pruefeAktiv(risiko, zeitpunkt);
     const alt = risiko.staende[0];
     if (!alt) throw konflikt('Kein gültiger Risikostand vorhanden.');
@@ -302,18 +315,7 @@ async function bewerte(
     const heute = heuteDatum(ctx.uhr);
     const protokolle: Protokoll[] = [];
 
-    // Verknüpfte, nicht entfallene Kontrollen sperren (Reihenfolge Risiko → Kontrollen)
-    // und ihre Frequenzen vor der Änderung unter der Sperre bestimmen.
-    const links = await tx.risikoKontrolle.findMany({
-      where: { risikoId },
-      select: { kontrolleId: true },
-      orderBy: [{ risikoId: 'asc' }, { kontrolleId: 'asc' }],
-    });
-    await sperreKontrollen(
-      tx,
-      programm.id,
-      links.map((l) => l.kontrolleId),
-    );
+    // Frequenzen der verknüpften, nicht entfallenen Kontrollen vor der Änderung.
     const kontrollen = await tx.kontrolle.findMany({
       where: {
         id: { in: links.map((l) => l.kontrolleId) },
@@ -403,8 +405,20 @@ async function bewerte(
     // eingefrorenen Text („in der genannten Höhe bis zur nächsten Neubewertung“).
     // Ändert sich die Bewertung, ist sie überholt und wird wie eine abgelöste
     // Beschreibungsfreigabe zurückgezogen (Code gelöscht); eine neue Anforderung
-    // mit den aktuellen Werten ist danach möglich.
-    if (geaendert) {
+    // mit den aktuellen Werten ist danach möglich. Eine unveränderte Bestätigung
+    // lässt den Text zutreffen: Die offene Anforderung gilt für den neuen Stand.
+    if (!geaendert) {
+      await tx.freigabe.updateMany({
+        where: {
+          programmId: programm.id,
+          art: 'RISIKOAKZEPTANZ',
+          refId: risikoId,
+          status: 'OFFEN',
+          risikoStandId: alt.id,
+        },
+        data: { risikoStandId: neu.id },
+      });
+    } else {
       const offen = await tx.freigabe.findMany({
         where: {
           programmId: programm.id,
@@ -686,6 +700,45 @@ async function uebersteuerungUnterSperre(tx: Tx, mandantId: string, uebersteueru
   return u;
 }
 
+/**
+ * Beendet unter der Risikosperre alle anderen freigegebenen Übersteuerungen
+ * derselben Sicht und protokolliert jede: Je Risiko und Sicht gilt höchstens
+ * eine, eine ältere lebt nie wieder auf (Befund 17; vor dieser Regel konnten
+ * mehrere freigegeben bleiben).
+ */
+async function beendeAndereFreigegebene(
+  tx: Tx,
+  u: { id: string; risikoId: string; sicht: 'DESIGN' | 'BETRIEB' },
+  risiko: { code: string; programmId: string },
+  von: { zeitpunkt: Date; personId: string; detail: Record<string, unknown> },
+): Promise<Protokoll[]> {
+  const andere = await tx.uebersteuerung.findMany({
+    where: { risikoId: u.risikoId, sicht: u.sicht, status: 'FREIGEGEBEN', id: { not: u.id } },
+    orderBy: [{ beantragtAm: 'asc' }, { id: 'asc' }],
+  });
+  if (andere.length === 0) return [];
+  const z = await tx.uebersteuerung.updateMany({
+    where: { id: { in: andere.map((x) => x.id) }, status: 'FREIGEGEBEN' },
+    data: { status: 'AUFGEHOBEN', aufgehobenVon: von.personId, aufgehobenAm: von.zeitpunkt },
+  });
+  if (z.count !== andere.length) throw konflikt('Die Übersteuerung wurde inzwischen geändert.');
+  return andere.map((x) => ({
+    aktion: 'tcms.risiko.uebersteuerung_aufgehoben',
+    objektTyp: 'Risiko',
+    objektId: x.risikoId,
+    programmId: risiko.programmId,
+    detail: {
+      code: risiko.code,
+      uebersteuerungId: x.id,
+      sicht: x.sicht,
+      klasse: x.klasse,
+      berechnetBeiAntrag: x.berechnet,
+      freigegebenVon: x.entschiedenVon,
+      ...von.detail,
+    },
+  }));
+}
+
 /** Berechnete Nettoklasse einer Sicht im aktuellen Stand (ohne Übersteuerung). */
 function berechnetIn(
   sicht: 'DESIGN' | 'BETRIEB',
@@ -701,7 +754,8 @@ function berechnetIn(
  * einen anderen Wert, Befund 4). Ablehnen mit Begründung durch eine zweite
  * Person; die beantragende Person zieht ihren Antrag auf demselben Weg zurück
  * (wie bei Entfallen und Verwerfen). Genau eine von gleichzeitigen
- * Entscheidungen wirkt, jede weitere erhält KONFLIKT.
+ * Entscheidungen wirkt, jede weitere erhält KONFLIKT. Eine Freigabe löst die
+ * bisher freigegebene derselben Sicht ab.
  */
 export async function uebersteuerungEntscheiden(
   ctx: DienstKontext,
@@ -737,28 +791,39 @@ export async function uebersteuerungEntscheiden(
         data: { status, entschiedenVon: ctx.akteur.id, entschiedenAm: zeitpunkt },
       });
       if (z.count !== 1) throw konflikt('Über diese Übersteuerung wurde bereits entschieden.');
+      const abgeloest =
+        status === 'FREIGEGEBEN'
+          ? await beendeAndereFreigegebene(tx, u, u.risiko, {
+              zeitpunkt,
+              personId: ctx.akteur.id,
+              detail: { abgeloestDurch: u.id },
+            })
+          : [];
       return {
         wert: { uebersteuerungId: u.id, risikoId: u.risikoId, status },
-        protokoll: {
-          aktion:
-            status === 'FREIGEGEBEN'
-              ? 'tcms.risiko.uebersteuerung_freigegeben'
-              : zurueckgezogen
-                ? 'tcms.risiko.uebersteuerung_zurueckgezogen'
-                : 'tcms.risiko.uebersteuerung_abgelehnt',
-          objektTyp: 'Risiko',
-          objektId: u.risikoId,
-          programmId: u.risiko.programmId,
-          detail: {
-            code: u.risiko.code,
-            uebersteuerungId: u.id,
-            sicht: u.sicht,
-            klasse: u.klasse,
-            berechnet: u.berechnet,
-            beantragtVon: u.beantragtVon,
-            ...(e.begruendung ? { begruendung: e.begruendung } : {}),
+        protokoll: [
+          {
+            aktion:
+              status === 'FREIGEGEBEN'
+                ? 'tcms.risiko.uebersteuerung_freigegeben'
+                : zurueckgezogen
+                  ? 'tcms.risiko.uebersteuerung_zurueckgezogen'
+                  : 'tcms.risiko.uebersteuerung_abgelehnt',
+            objektTyp: 'Risiko',
+            objektId: u.risikoId,
+            programmId: u.risiko.programmId,
+            detail: {
+              code: u.risiko.code,
+              uebersteuerungId: u.id,
+              sicht: u.sicht,
+              klasse: u.klasse,
+              berechnet: u.berechnet,
+              beantragtVon: u.beantragtVon,
+              ...(e.begruendung ? { begruendung: e.begruendung } : {}),
+            },
           },
-        },
+          ...abgeloest,
+        ],
       };
     }),
   );
@@ -770,7 +835,8 @@ export async function uebersteuerungEntscheiden(
  * mit Bearbeitungsrecht, mit Begründung (≥ 30 Zeichen) und Protokoll; eine
  * zweite Person ist nicht nötig, weil der berechnete Wert nie einer Freigabe
  * bedarf (Regel 2/4 verlangen sie nur für die Abweichung davon). Auch eine
- * überholte Übersteuerung (Befund 4) lässt sich so ausdrücklich beenden.
+ * überholte Übersteuerung (Befund 4) lässt sich so ausdrücklich beenden. Weitere
+ * noch freigegebene derselben Sicht (Altbestand) enden mit.
  */
 export async function uebersteuerungAufheben(
   ctx: DienstKontext,
@@ -799,24 +865,32 @@ export async function uebersteuerungAufheben(
         data: { status: 'AUFGEHOBEN', aufgehobenVon: ctx.akteur.id, aufgehobenAm: zeitpunkt },
       });
       if (z.count !== 1) throw konflikt('Die Übersteuerung wurde inzwischen geändert.');
+      const weitere = await beendeAndereFreigegebene(tx, u, u.risiko, {
+        zeitpunkt,
+        personId: ctx.akteur.id,
+        detail: { berechnet: berechnetJetzt, begruendung: e.begruendung, mit: u.id },
+      });
       return {
         wert: { uebersteuerungId: u.id, risikoId: u.risikoId, status: 'AUFGEHOBEN' as const },
-        protokoll: {
-          aktion: 'tcms.risiko.uebersteuerung_aufgehoben',
-          objektTyp: 'Risiko',
-          objektId: u.risikoId,
-          programmId: u.risiko.programmId,
-          detail: {
-            code: u.risiko.code,
-            uebersteuerungId: u.id,
-            sicht: u.sicht,
-            klasse: u.klasse,
-            berechnetBeiAntrag: u.berechnet,
-            berechnet: berechnetJetzt,
-            freigegebenVon: u.entschiedenVon,
-            begruendung: e.begruendung,
+        protokoll: [
+          {
+            aktion: 'tcms.risiko.uebersteuerung_aufgehoben',
+            objektTyp: 'Risiko',
+            objektId: u.risikoId,
+            programmId: u.risiko.programmId,
+            detail: {
+              code: u.risiko.code,
+              uebersteuerungId: u.id,
+              sicht: u.sicht,
+              klasse: u.klasse,
+              berechnetBeiAntrag: u.berechnet,
+              berechnet: berechnetJetzt,
+              freigegebenVon: u.entschiedenVon,
+              begruendung: e.begruendung,
+            },
           },
-        },
+          ...weitere,
+        ],
       };
     }),
   );
@@ -1065,6 +1139,8 @@ export async function risikoakzeptanzAnfordern(
           refId: risiko.id,
           titel,
           inhalt,
+          // Der Text nennt genau diesen Stand; danach bemisst sich „überholt“.
+          risikoStandId: sicht.standId,
           angefordertVon: ctx.akteur.id,
           angefordertAm: zeitpunkt,
           empfaengerId,
@@ -1092,6 +1168,7 @@ export async function risikoakzeptanzAnfordern(
             code: risiko.code,
             freigabeId: f.id,
             empfaengerId,
+            standId: sicht.standId,
             netto: sicht.netto,
             appetit: k.appetit,
             begruendung: e.begruendung,

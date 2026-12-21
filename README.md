@@ -484,11 +484,15 @@ nur Kanzleipersonen mit `cli.id` = Mandant; Lesen mit `?stand=YYYY-MM-DD`, Schre
 | POST    | `/kontrollen/:kontrolleId/abweichung/entscheiden`                                               | Bearbeiten, zweite Person, `standId`    |
 | GET     | `/profil`                                                                                       | Lesen                                   |
 | POST    | `/profil` (`profilStandId`), `/profil/risiko-aufnehmen` (201)                                   | Bearbeiten                              |
+| POST    | `/profil/risiko-ablehnen` (`profilStandId`)                                                     | Bearbeiten, Begründung ≥ 30 Zeichen     |
+| POST    | `/programm/wirksamkeitszeitraum/fortsetzen`                                                     | Bearbeiten, gesehenes Ende (`bisher`)   |
 
 Versionierte Änderungen beruhen auf dem gesehenen Stand: Ist inzwischen ein anderer Stand gültig,
 antwortet der Dienst mit `409 KONFLIKT`; gleichzeitige Entscheidungen wirken genau einmal.
 „Ablehnen“ durch die beantragende Person zieht einen offenen Antrag (Übersteuerung,
-Frequenzabweichung) zurück; freigeben darf sie nicht. Eine Übersteuerung gilt nur für den
+Frequenzabweichung) zurück; freigeben darf sie nicht. Die Entscheidung über eine Frequenzabweichung
+nennt zusätzlich die gesehene Mindestfrequenz (`mindestBisher`, aus `ableitung.mindest`): Hat eine
+Neubewertung sie inzwischen geändert, ergibt die Freigabe `409` und der Antrag bleibt bestehen. Eine Übersteuerung gilt nur für den
 berechneten Wert, gegen den sie freigegeben wurde: Ändert er sich (Neubewertung, Designbeurteilung,
 Betrieb der Kontrollen), ist sie `ueberholt` und es gilt der berechnete Wert; die Freigabe eines
 Antrags mit inzwischen anderem berechneten Wert ergibt `409`. Die Inventarfreigabe nennt je Risiko
@@ -501,6 +505,19 @@ kommen aus derselben Regel, `pflichtattributeOk` ist genau bei leerer Liste `tru
 `…/verantwortliche` nimmt zusätzlich die gesehene Seite `partei` (`KANZLEI`/`MANDANT`): Die Personen
 werden gegen sie geprüft, und unter der Zeilensperre muss sie zum Kontrollstand passen (sonst `409`);
 `gegenzeichnungMandant` nur bei `partei: 'MANDANT'` (sonst `400`).
+
+Offene Risikovorschläge (Kontext `vorschlaege`, `vorschlaegeOffen` der Risikoliste, Phase 2, Profil)
+folgen aus dem zum Stichtag gültigen Profil gegen das Inventar: Nach einer Profiländerung steht das
+Programm wieder in Phase 2, bis jeder neue Vorschlag aufgenommen oder begründet abgelehnt ist. Ein
+offener Vorschlag hat im Kontext noch keine Risikozeile (`id: null`).
+
+Der Wirksamkeitszeitraum entsteht mit Version 1; mit ihm endet die Planung. „Fortsetzen“ verlängert
+ihn (`{ bisher, wirksamBis }`, höchstens drei Jahre je Fortsetzung, der Beginn bleibt) und plant die
+aktiven Kontrollen mit ihrer geltenden Frequenz weiter; schon verstrichene Perioden entstehen mit, ihre
+Frist beginnt heute. Historische Stichtage zeigen das damalige Ende. Ohne Fortsetzung zählt ein
+früheres „ohne Befund“ nur, bis die nächste Durchführung des Turnus überfällig wäre: Danach steht die
+Kontrolle auf `betrieb: KEINE` (kein Abschlag im Netto) und nennt `turnusVerstrichenSeit`; das
+Grundelement Programm führt die Zahl als Lücke.
 
 **Feststellungen, Ereignisse, Portal-Meldung, Länder-Monitor** (Pfade unter
 `/v1/mandanten/{mandantId}`; Vertrag in `packages/contract/src/bereiche/feststellungen-ereignisse.ts`).

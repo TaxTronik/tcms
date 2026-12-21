@@ -31,6 +31,7 @@ export {
   naechsteFeststellungsnummer,
   naechsteWiedervorlageNr,
 } from '../kern/nummern';
+export type { ProfilVorschlag } from '../kern/vorschlaege';
 export { auditGrenze, heuteDatum, leseStand, tagAlsDatum, tagesende } from '../kern/zeit';
 export { kontextAlsAntwort, kontextRechte, leseKontext } from './lesepfade/kontext';
 export { ladePortfolio, portfolioZeile } from './lesepfade/portfolio';

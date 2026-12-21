@@ -235,8 +235,17 @@ const abweichung = {
 export const AbweichungBeantragenBodySchema = z.object(abweichung).strict();
 export const AbweichungBeantragenSchema = z.object({ ...kontrolle, ...abweichung }).strict();
 
-/** Entscheidung über genau den gesehenen Antrag (Stand mit der offenen Abweichung). */
-const abweichungEntscheiden = { standId, ...entscheiden };
+/**
+ * Entscheidung über genau den gesehenen Antrag (Stand mit der offenen Abweichung).
+ * `mindestBisher` ist die gesehene Mindestfrequenz (`ableitung.mindest`): Eine
+ * Neubewertung ändert sie, ohne den Kontrollstand zu ändern; beim Freigeben ergibt
+ * eine Abweichung KONFLIKT, der Antrag bleibt bestehen (Befund 18).
+ */
+const abweichungEntscheiden = {
+  standId,
+  mindestBisher: z.object({ turnus: TurnusSchema, anlass: z.boolean() }).strict(),
+  ...entscheiden,
+};
 export const AbweichungEntscheidenBodySchema = z
   .object(abweichungEntscheiden)
   .strict()
@@ -465,6 +474,30 @@ const aufnehmen = {
 export const RisikoAufnehmenBodySchema = z.object(aufnehmen).strict();
 export const RisikoAufnehmenSchema = z.object({ mandantId, ...aufnehmen }).strict();
 
+/**
+ * Lehnt einen offenen Vorschlag nach Version 1 begründet ab (Befund 21).
+ * `profilStandId` ist der Profilstand, aus dem der gesehene Vorschlag stammt
+ * (heute gültig oder im Voraus erfasst), sonst KONFLIKT.
+ */
+const vorschlagAblehnen = {
+  profilStandId: ObjektIdSchema,
+  code: RisikoCodeSchema,
+  begruendung: BegruendungSchema,
+};
+export const RisikoAblehnenBodySchema = z.object(vorschlagAblehnen).strict();
+export const RisikoAblehnenSchema = z.object({ mandantId, ...vorschlagAblehnen }).strict();
+
+// --- Wirksamkeitszeitraum ------------------------------------------------------
+
+/**
+ * Setzt den Wirksamkeitszeitraum fort (Befund 19): `bisher` ist das gesehene
+ * Ende (sonst KONFLIKT), `wirksamBis` das neue – nach dem bisherigen, höchstens
+ * drei Jahre später. Der Beginn bleibt.
+ */
+const fortsetzen = { bisher: kalendertag, wirksamBis: kalendertag };
+export const WirksamkeitszeitraumFortsetzenBodySchema = z.object(fortsetzen).strict();
+export const WirksamkeitszeitraumFortsetzenSchema = z.object({ mandantId, ...fortsetzen }).strict();
+
 export type RisikenLesen = z.infer<typeof RisikenLesenSchema>;
 export type RisikoLesen = z.infer<typeof RisikoLesenSchema>;
 export type KontrollenLesen = z.infer<typeof KontrollenLesenSchema>;
@@ -486,6 +519,8 @@ export type AbweichungAufheben = z.infer<typeof AbweichungAufhebenSchema>;
 export type VerantwortlicheAendern = z.infer<typeof VerantwortlicheAendernSchema>;
 export type ProfilAendern = z.infer<typeof ProfilAendernSchema>;
 export type RisikoAufnehmen = z.infer<typeof RisikoAufnehmenSchema>;
+export type RisikoAblehnen = z.infer<typeof RisikoAblehnenSchema>;
+export type WirksamkeitszeitraumFortsetzen = z.infer<typeof WirksamkeitszeitraumFortsetzenSchema>;
 
 // -----------------------------------------------------------------------------
 // Antworten: Bausteine
@@ -505,7 +540,9 @@ export const KontrollNeuplanungSchema = z
     turnusNachher: TurnusSchema,
     /** Periodenlabels der entfernten (nur geplante, unberührte) Durchführungen. */
     entfernt: z.array(z.string()),
+    /** Neu angelegt, auch schon verstrichene Teilperioden der entfernten. */
     angelegt: z.array(z.string()),
+    /** Unberührte, die bleiben (gleiche Periode oder vom neuen Turnus nicht abgedeckt). */
     behalten: z.array(z.string()),
     /** Planungshorizont (Kalendertag). */
     bis: kalendertag,
@@ -904,6 +941,12 @@ export const KontrolleEintragSchema = z
     frequenz: FrequenzSchema,
     gt: GovernanceTypSchema.nullable(),
     betrieb: z.enum(['OK', 'MIT_BEFUND', 'UEBERFAELLIG', 'KEINE']),
+    /**
+     * Turnus seit der letzten planmäßigen Periode verstrichen, ohne dass eine
+     * weitere Durchführung geplant war: Fälligkeit der ersten fehlenden, sonst
+     * `null`. Ein früheres „ohne Befund“ zählt dann nicht mehr (`betrieb: KEINE`).
+     */
+    turnusVerstrichenSeit: zeitpunkt.nullable(),
     letzte: KontrollDurchfuehrungSchema.nullable(),
     naechste: KontrollDurchfuehrungSchema.nullable(),
     pflichtattributeOk: z.boolean(),
@@ -1039,8 +1082,19 @@ export const ProfilGeaendertSchema = z
     neuBewerten: z.array(z.object({ code: z.string(), grund: z.string() }).strict()),
     /** Nummern der angelegten Ereignisse. */
     ereignisse: z.array(z.string()),
-    /** Neu vorgeschlagene, noch nicht übernommene Katalogrisiken. */
+    /** Offene Vorschläge des neuen Stands: weder übernommen noch begründet abgelehnt. */
     neuVorgeschlagen: z.array(z.string()),
+  })
+  .strict();
+
+export const WirksamkeitszeitraumFortgesetztSchema = z
+  .object({
+    programmId: z.string(),
+    wirksamAb: kalendertag,
+    bisher: kalendertag,
+    wirksamBis: kalendertag,
+    /** Aktive Kontrollen, deren Plan sich geändert hat. */
+    neuplanungen: z.array(KontrollNeuplanungSchema),
   })
   .strict();
 
@@ -1064,6 +1118,8 @@ export const RisikoAufgenommenSchema = z
     durchfuehrungen: z.number().int(),
   })
   .strict();
+
+export const RisikoAbgelehntSchema = z.object({ risikoId: z.string(), code: z.string() }).strict();
 
 export type KontrollFrequenz = z.infer<typeof FrequenzSchema>;
 export type KontrollNeuplanung = z.infer<typeof KontrollNeuplanungSchema>;
@@ -1090,3 +1146,5 @@ export type KontrolleGeaendert = z.infer<typeof KontrolleGeaendertSchema>;
 export type ProfilDaten = z.infer<typeof ProfilDatenSchema>;
 export type ProfilGeaendert = z.infer<typeof ProfilGeaendertSchema>;
 export type RisikoAufgenommen = z.infer<typeof RisikoAufgenommenSchema>;
+export type RisikoAbgelehnt = z.infer<typeof RisikoAbgelehntSchema>;
+export type WirksamkeitszeitraumFortgesetzt = z.infer<typeof WirksamkeitszeitraumFortgesetztSchema>;

@@ -303,6 +303,12 @@ const kontrolleSicht = z
     frequenz,
     gt: governanceTyp.nullable(),
     betrieb: betriebsStand,
+    /**
+     * Turnus seit der letzten planmäßigen Periode verstrichen, ohne dass eine
+     * weitere Durchführung geplant war: Fälligkeit der ersten fehlenden, sonst
+     * `null`. Ein früheres „ohne Befund“ zählt dann nicht mehr (`betrieb: KEINE`).
+     */
+    turnusVerstrichenSeit: zeitpunkt.nullable(),
     letzte: durchfuehrungSicht.nullable(),
     naechste: durchfuehrungSicht.nullable(),
     pflichtattributeOk: z.boolean(),
@@ -560,10 +566,12 @@ export const KontextAntwortSchema = z
     profil: z.record(z.string(), z.json()).nullable(),
     profilGueltigAb: zeitpunkt.nullable(),
     risiken: z.array(risikoSicht),
+    /** Offene Vorschläge des gültigen Profils und begründete Ablehnungen. */
     vorschlaege: z.array(
       z
         .object({
-          id: objektId,
+          /** Risikozeile; `null`, solange über den Vorschlag nicht entschieden ist. */
+          id: objektId.nullable(),
           code: text(50),
           grund: text(2000).nullable(),
           entscheidung: z.enum(['VORGESCHLAGEN', 'ABGELEHNT']),

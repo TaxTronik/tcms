@@ -186,6 +186,8 @@ import {
   RisikenListeSchema,
   RisikoakzeptanzAngefordertSchema,
   RisikoakzeptanzAnfordernBodySchema,
+  RisikoAbgelehntSchema,
+  RisikoAblehnenBodySchema,
   RisikoAufgenommenSchema,
   RisikoAufnehmenBodySchema,
   RisikoBestaetigenBodySchema,
@@ -202,6 +204,8 @@ import {
   UebersteuerungEntschiedenSchema,
   UebersteuerungPfadSchema,
   VerantwortlicheAendernBodySchema,
+  WirksamkeitszeitraumFortgesetztSchema,
+  WirksamkeitszeitraumFortsetzenBodySchema,
 } from './bereiche/risiken-kontrollen';
 
 // -----------------------------------------------------------------------------
@@ -900,6 +904,13 @@ export const ENDPUNKTE = register({
     antwort: RisikoAufgenommenSchema,
     status: 201,
   },
+  profilRisikoAblehnen: {
+    methode: 'POST',
+    pfad: `${M}/profil/risiko-ablehnen`,
+    params: MandantPfadSchema,
+    body: RisikoAblehnenBodySchema,
+    antwort: RisikoAbgelehntSchema,
+  },
 
   // ---- Feststellungen und Maßnahmen ----------------------------------------
   feststellungenLesen: {
@@ -1198,6 +1209,13 @@ export const ENDPUNKTE = register({
     body: ProgrammAnlegenBodySchema,
     antwort: ProgrammAnlegenErgebnisSchema,
     status: 201,
+  },
+  wirksamkeitszeitraumFortsetzen: {
+    methode: 'POST',
+    pfad: `${M}/programm/wirksamkeitszeitraum/fortsetzen`,
+    params: MandantPfadSchema,
+    body: WirksamkeitszeitraumFortsetzenBodySchema,
+    antwort: WirksamkeitszeitraumFortgesetztSchema,
   },
 
   // ---- CMS-Beschreibung -------------------------------------------------------

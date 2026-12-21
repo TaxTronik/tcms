@@ -61,7 +61,8 @@ describe.skipIf(!AKTIV)('Lader risiken-kontrollen', () => {
     const r = l.risiken[0]!;
     expect(r.bewertung.brutto.klasse).toBeTruthy();
     expect(r.bewertung.modell).toBe('ec-1.0');
-    expect(l.vorschlaegeOffen).toBe(0);
+    // Ein Vorschlag des Profils ohne Risikozeile (`offenerVorschlag`) ist offen.
+    expect(l.vorschlaegeOffen).toBe(1);
     // Namen nur über das Personenverzeichnis (hier: Testverzeichnis).
     expect(l.namen[a.personen.tcb]).toBe(`Person ${a.personen.tcb.slice(0, 4)}`);
   });

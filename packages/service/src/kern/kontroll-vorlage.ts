@@ -2,9 +2,9 @@
 // Kontrollen aus dem Katalog anlegen (gemeinsamer Kern der Bereiche
 // programm-beschreibung – Version 1 im Einrichtungsassistenten – und
 // risiken-kontrollen – Risikoaufnahme aus dem Profilvorschlag): Vorbelegung
-// der Zuständigkeiten, erster Kontrollstand, geplante Durchführungen und der
-// zu einem Zeitpunkt gültige Stand. Reine Funktionen ohne I/O; vorher je
-// Bereich kopiert (Vorlage `baueProgramm` im Seed).
+// der Zuständigkeiten, erster Kontrollstand und der zu einem Zeitpunkt gültige
+// Stand (geplante Durchführungen: `planung.ts`). Reine Funktionen ohne I/O;
+// vorher je Bereich kopiert (Vorlage `baueProgramm` im Seed).
 //
 // Personen sind IDs der kanzleikonsole. Berufsträger:in, Hauptbearbeitung und
 // Vertretung der Kanzlei kommen als ausdrückliche Eingabe (ADR 0001 §5); sie
@@ -12,7 +12,7 @@
 // =============================================================================
 
 import type { Prisma } from '@tcms/db';
-import { addTage, type KatalogKontrolle, type Periode } from '@tcms/domain';
+import type { KatalogKontrolle } from '@tcms/domain';
 import type { MandantRolle } from '../rechte';
 
 /** Personen für die Vorbelegung der Zuständigkeiten neuer Kontrollen. */
@@ -112,26 +112,6 @@ export function kontrollStandDaten(
     design: 'NICHT_BEURTEILT' as const,
     gueltigAb: zeitpunkt,
     erstelltVon: von,
-    createdAt: zeitpunkt,
-  };
-}
-
-/** Geplante Durchführung einer Periode (fällig `faelligNachTagen` nach Periodenende). */
-export function geplanteDurchfuehrung(
-  kontrolleId: string,
-  standId: string,
-  faelligNachTagen: number,
-  p: Periode,
-  zeitpunkt: Date,
-): Prisma.DurchfuehrungCreateManyInput {
-  return {
-    kontrolleId,
-    kontrolleStandId: standId,
-    periodeLabel: p.label,
-    periodeVon: p.von,
-    periodeBis: p.bis,
-    faelligAm: addTage(p.bis, faelligNachTagen),
-    status: 'GEPLANT',
     createdAt: zeitpunkt,
   };
 }

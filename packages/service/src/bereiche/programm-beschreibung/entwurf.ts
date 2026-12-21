@@ -24,6 +24,7 @@ import {
   ZIEL_VORLAGEN,
 } from '@tcms/domain';
 import { leseProfil } from '../../kern/profil';
+import { MAX_ZEITRAUM_TAGE } from '../../kern/planung';
 import { leseKalendertag } from '../../kern/zeit';
 
 // ---------------------------------------------------------------------------
@@ -157,7 +158,7 @@ export function pruefeSchritt1(e: SetupEntwurf, heute: Date): string[] {
       f.push('Der Wirksamkeitszeitraum beginnt nach dem Angemessenheits-Stichtag.');
     if (bis.getTime() < mindestEnde(ab).getTime())
       f.push('Der Wirksamkeitszeitraum umfasst regelmäßig mindestens sechs Monate (vgl. Tz. 61).');
-    if (bis.getTime() > addTage(ab, 3 * 366).getTime())
+    if (bis.getTime() > addTage(ab, MAX_ZEITRAUM_TAGE).getTime())
       f.push('Der Wirksamkeitszeitraum ist länger als drei Jahre – bitte prüfen.');
   }
   return f;

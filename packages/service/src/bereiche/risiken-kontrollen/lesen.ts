@@ -41,7 +41,6 @@ import {
   fmtDatum,
   katalogRisiko,
   PROFIL_FRAGEN,
-  schlageRisikenVor,
   type Geschaeftsprofil,
 } from '@tcms/domain';
 import type { DienstKontext } from '../../kontext';
@@ -52,6 +51,7 @@ import {
   type RisikoView,
   type TcmsKontext,
 } from '../../kern/tcms-kontext';
+import { entscheidungZumStand, profilVorschlaege } from '../../kern/vorschlaege';
 import { auditGrenze, heuteDatum, leseStand, tagesende } from '../../kern/zeit';
 import { zustellungenDerFreigaben } from '../../kern/zustellung';
 import {
@@ -207,15 +207,20 @@ async function akzeptanzen(
   });
   // Zustellstatus der Anforderung: nur im aktuellen Stand.
   const zustellungen = await zustellungenDerFreigaben(ctx.tx, k.mandant.id, liste, k);
-  const standAb = new Map(k.risiken.map((r) => [r.id, r.gueltigAb.getTime()]));
+  const staende = new Map(k.risiken.map((r) => [r.id, r]));
   for (const f of liste) {
     // Zum Stichtag noch nicht entschiedene Akzeptanzen gelten als offen.
     const status = f.erledigtAm && f.erledigtAm.getTime() > ende.getTime() ? 'OFFEN' : f.status;
-    // Erteilt vor der zum Stichtag gültigen Bewertung: Die Akzeptanz galt laut
-    // Text nur bis zur nächsten Neubewertung (Befund 61).
-    const ab = standAb.get(f.refId);
+    // Die Akzeptanz gilt laut Text nur bis zur nächsten Neubewertung (Befund 61):
+    // überholt, sobald zum Stichtag ein anderer als der akzeptierte Stand gilt
+    // (Befund 14). Altbestand ohne Stand: erteilt vor der gültigen Bewertung.
+    const gueltig = staende.get(f.refId);
     const ueberholt =
-      status === 'FREIGEGEBEN' && !!f.erledigtAm && ab != null && f.erledigtAm.getTime() < ab;
+      status === 'FREIGEGEBEN' &&
+      gueltig !== undefined &&
+      (f.risikoStandId !== null
+        ? f.risikoStandId !== gueltig.standId
+        : f.erledigtAm !== null && f.erledigtAm < gueltig.gueltigAb);
     out.set(f.refId, [
       ...(out.get(f.refId) ?? []),
       {
@@ -555,6 +560,7 @@ function kontrolleEintrag(
     frequenz: { ...x.frequenz },
     gt: x.gt,
     betrieb: x.betrieb,
+    turnusVerstrichenSeit: iso(x.turnusVerstrichenSeit),
     letzte: x.letzte ? durchfuehrungKurz(x.letzte, fj) : null,
     naechste: x.naechste ? durchfuehrungKurz(x.naechste, fj) : null,
     pflichtattributeOk: x.pflichtattributeOk,
@@ -710,6 +716,7 @@ export async function ladeProfil(ctx: DienstKontext, eingabe: ProfilLesen): Prom
           entscheidung: true,
           vorschlagsgrund: true,
           ablehnungsgrund: true,
+          aktivAb: true,
           inaktivAb: true,
           neuBewerten: true,
           createdAt: true,
@@ -745,34 +752,13 @@ export async function ladeProfil(ctx: DienstKontext, eingabe: ProfilLesen): Prom
         (!s.gueltigBis || s.gueltigBis.getTime() > ende.getTime()),
     )
     .sort((a, b) => b.gueltigAb.getTime() - a.gueltigAb.getTime())[0];
-  const risikoJe = new Map(programm.risiken.map((r) => [r.code, r]));
-  const vorschlaege = gueltig
-    ? schlageRisikenVor(gueltig.antworten as unknown as Geschaeftsprofil).map((v) => {
-        const r = risikoJe.get(v.code);
-        const entscheidung =
-          !r || r.entscheidung === 'VORGESCHLAGEN'
-            ? ('OFFEN' as const)
-            : r.entscheidung === 'ABGELEHNT'
-              ? ('ABGELEHNT' as const)
-              : r.inaktivAb && r.inaktivAb.getTime() <= ende.getTime()
-                ? ('DEAKTIVIERT' as const)
-                : ('UEBERNOMMEN' as const);
-        return {
-          code: v.code,
-          kern: v.kern,
-          grund: v.grund,
-          frage: v.frage,
-          entscheidung,
-          risikoId: r?.id ?? null,
-        };
-      })
-    : [];
   return {
     ...basis,
     staende,
-    vorschlaege,
-    risiken: programm.risiken.map((r) => ({
+    vorschlaege: profilVorschlaege(gueltig?.antworten, programm.risiken, ende),
+    risiken: programm.risiken.map(({ aktivAb, ...r }) => ({
       ...r,
+      entscheidung: entscheidungZumStand({ ...r, aktivAb }, ende),
       inaktivAb: iso(r.inaktivAb),
       createdAt: r.createdAt.toISOString(),
     })),

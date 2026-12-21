@@ -38,13 +38,17 @@ für KI-Werkzeuge.
   Feststellungsnummern je Programm, Wiedervorlagen je Tenant; Advisory-Lock je
   Nummernkreis erst nach den Elternzeilen), reine Stichtag-Helfer, die
   Rückrechnung historischer Stände (`kern/rueckrechnung.ts`: Maßnahmen,
-  Feststellungsstatus, Ereignisse und Folgen zum Stichtag für Kontext, Listen
-  und Details), der Antrag einer Frequenzabweichung (`kern/abweichung.ts`,
+  Feststellungsstatus, Ereignisse und Folgen, Ende des Wirksamkeitszeitraums zum
+  Stichtag für Kontext, Listen und Details), der Antrag einer Frequenzabweichung (`kern/abweichung.ts`,
   Stände nach Version), das Lesen
-  des Geschäftsprofils (`kern/profil.ts`, Profilregeln in `@tcms/domain`) und
+  des Geschäftsprofils (`kern/profil.ts`, Profilregeln in `@tcms/domain`), offene
+  und abgelehnte Risikovorschläge (`kern/vorschlaege.ts`: gültiges Profil gegen
+  das Inventar, zum Stichtag) und
   die Kontrollvorlagen für neue Kontrollen aus dem Katalog
-  (`kern/kontroll-vorlage.ts`: Vorbelegung der Zuständigkeit, erster Stand,
-  geplante Durchführungen), der Zustellstatus der Nachrichten zu Freigaben
+  (`kern/kontroll-vorlage.ts`: Vorbelegung der Zuständigkeit, erster Stand),
+  die Planung aus dem Turnus (`kern/planung.ts`: Beginn nie vor dem
+  Wirksamkeitszeitraum, Fälligkeit nachgeplanter Perioden, Abgleich mit dem
+  bestehenden Plan ohne Lücke), der Zustellstatus der Nachrichten zu Freigaben
   (`kern/zustellung.ts`), die Zuständigkeitsregel für neue Kontrollstände
   (`kern/zustaendigkeit-pruefung.ts`: Personen je Partei, Kanzleipersonen fail
   closed, Gegenzeichnung beim Mandanten nur bei Kontrollen des Mandanten;
@@ -55,7 +59,7 @@ für KI-Werkzeuge.
   Operationen, Kennzeichen, Portal, Kontext und Arbeitskorb rechnen gleich).
   Regeln, die mehrere Bereiche brauchen, gibt es nur einmal. Änderungen hier brauchen Tests (`pnpm --filter @tcms/service test`).
   Bereiche unter `src/bereiche/<bereich>` (z. B. `risiken-kontrollen`: Risiken,
-  Kontrollen, Geschäftsprofil). TS-05 dort: Zeile in der Transaktion sperren,
+  Kontrollen, Geschäftsprofil, Fortsetzung des Wirksamkeitszeitraums). TS-05 dort: Zeile in der Transaktion sperren,
   Zustand unter der Sperre lesen, versionierte Änderungen nur auf dem
   gesehenen Stand (`standId`/`profilStandId`, sonst `KONFLIKT`), bedingte
   Updates; Neuplanung löscht nur unberührte geplante Durchführungen.
@@ -322,9 +326,13 @@ für KI-Werkzeuge.
   (`abschnittMerkmale`), Speichern und Einreichen einer Durchführung (`inhalt`), Gegenzeichnen und
   Bestätigen beim Mandanten (`fassung`: Inhalt und aktive Nachweise). Aufrufer senden das Merkmal der
   geladenen Seite, nie ein frisch nachgelesenes.
+- Eine Risikoakzeptanz hält den Risikostand fest, den ihr Text nennt (`Freigabe.risikoStandId`);
+  „überholt“ folgt daraus, nie aus Zeitpunkten (nur Altbestand ohne Stand). Eine unveränderte
+  Bestätigung hängt eine offene Anforderung an den neuen Stand.
 - Höchstens eine offene Risikoakzeptanz je Risiko, eine beantragte Übersteuerung je (Risiko,
   Sicht) und ein offener Nachtrag je Durchführung: unter Zeilensperre geprüft und zusätzlich als
-  eindeutiger Teilindex (Verletzung → `KONFLIKT`).
+  eindeutiger Teilindex (Verletzung → `KONFLIKT`). Eine freigegebene Übersteuerung löst die
+  frühere derselben Sicht auditiert ab (`beendeAndereFreigegebene`).
 
 ## Dienst und Authentifizierung (verbindlich, ADR 0001 §3)
 

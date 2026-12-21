@@ -1,6 +1,6 @@
 'use server';
 
-import type { AbweichungBeantragen, DesignBeurteilen } from '@tcms/contract';
+import type { AbweichungBeantragen, AbweichungEntscheiden, DesignBeurteilen } from '@tcms/contract';
 import { frequenzLabel } from '@tcms/domain';
 import {
   designBeurteilen as dienstDesignBeurteilen,
@@ -110,6 +110,10 @@ export async function frequenzAbweichungEntscheiden(
         mandantId,
         kontrolleId: feld(fd, 'id'),
         standId: feld(fd, 'standId'),
+        mindestBisher: {
+          turnus: feld(fd, 'mindestTurnus') as AbweichungEntscheiden['mindestBisher']['turnus'],
+          anlass: feld(fd, 'mindestAnlass') === 'true',
+        },
         entscheidung: freigeben ? 'FREIGEBEN' : 'ABLEHNEN',
         ...(begruendung ? { begruendung } : {}),
       }),

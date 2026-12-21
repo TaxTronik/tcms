@@ -1,6 +1,6 @@
 // =============================================================================
 // Routen des Bereichs „risiken-kontrollen" (Welle 2): Risikoinventar,
-// Kontrollmatrix, Geschäftsprofil. Jede Route ruft genau eine Funktion aus
+// Kontrollmatrix, Geschäftsprofil, Wirksamkeitszeitraum. Jede Route ruft genau eine Funktion aus
 // @tcms/service (ADR 0001 §2); Rechte, Zustände und Sperren prüft nur der
 // Service. Alle Pfade liegen unter `/v1/mandanten/:mandantId/…` (Bindung an
 // `cli.id`, nur Kanzleipersonen – keine Portal-Endpunkte). Methode, Muster und
@@ -32,7 +32,9 @@ import {
   uebersteuerungBeantragen,
   uebersteuerungEntscheiden,
   verantwortlicheAendern,
+  vorgeschlagenesRisikoAblehnen,
   vorgeschlagenesRisikoAufnehmen,
+  wirksamkeitszeitraumFortsetzen,
 } from '@tcms/service';
 import type { Routen } from '../routen';
 import { dienstKontext } from './kontext';
@@ -118,5 +120,14 @@ export function registriereRisikenKontrollen(r: Routen<Tx>): void {
   );
   r.endpunkt(ENDPUNKTE.profilRisikoAufnehmen, (c) =>
     vorgeschlagenesRisikoAufnehmen(dienstKontext(c), { ...c.body, ...mandant(c) }),
+  );
+
+  r.endpunkt(ENDPUNKTE.profilRisikoAblehnen, (c) =>
+    vorgeschlagenesRisikoAblehnen(dienstKontext(c), { ...c.body, ...mandant(c) }),
+  );
+
+  // --- Wirksamkeitszeitraum --------------------------------------------------
+  r.endpunkt(ENDPUNKTE.wirksamkeitszeitraumFortsetzen, (c) =>
+    wirksamkeitszeitraumFortsetzen(dienstKontext(c), { ...c.body, ...mandant(c) }),
   );
 }

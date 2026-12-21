@@ -152,6 +152,12 @@ export function KontrolleDrawer({
     standId: k.standId,
     code: k.code,
   };
+  // Gesehene Mindestfrequenz für die Entscheidung über eine Abweichung: Eine
+  // Neubewertung ändert sie, ohne dass ein neuer Kontrollstand entsteht.
+  const gesehen = {
+    mindestTurnus: k.ableitung.mindest.turnus,
+    mindestAnlass: String(k.ableitung.mindest.anlass),
+  };
   const kanzlei = [...ctx.personen.values()]
     .filter((p) => p.art === 'KANZLEI')
     .sort((a, b) => a.name.localeCompare(b.name));
@@ -465,7 +471,7 @@ export function KontrolleDrawer({
             {offen ? (
               <>
                 <AktionsForm action={frequenzAbweichungEntscheiden} className="inline-form">
-                  {Object.entries(felder).map(([n, v]) => (
+                  {Object.entries({ ...felder, ...gesehen }).map(([n, v]) => (
                     <input key={n} type="hidden" name={n} value={v} />
                   ))}
                   <input type="hidden" name="entscheidung" value="freigeben" />
@@ -487,7 +493,7 @@ export function KontrolleDrawer({
                   ausloeser={darfEntscheiden ? 'Ablehnen…' : 'Zurückziehen…'}
                   titel={darfEntscheiden ? 'Frequenzabweichung ablehnen' : 'Antrag zurückziehen'}
                   action={frequenzAbweichungEntscheiden}
-                  felder={{ ...felder, entscheidung: 'ablehnen' }}
+                  felder={{ ...felder, ...gesehen, entscheidung: 'ablehnen' }}
                   bestaetigen={darfEntscheiden ? 'Ablehnen' : 'Zurückziehen'}
                   vierAugen={false}
                   disabled={!!sperre}

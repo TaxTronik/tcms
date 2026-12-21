@@ -44,13 +44,13 @@ import type { EntwurfKontrolle, SetupEntwurf } from '@tcms/contract';
 import type { Protokoll } from '../../audit';
 import { leseKalendertag } from '../../kern/zeit';
 import {
-  geplanteDurchfuehrung,
   kontrollStandDaten,
   mandantSeiteVorbelegen,
   standardKontrollZustaendigkeit,
   type VorbelegteZustaendigkeit,
   type VorbelegungsRollen,
 } from '../../kern/kontroll-vorlage';
+import { geplanteDurchfuehrung, planungsBeginn } from '../../kern/planung';
 import {
   istKanzleiPerson,
   pruefeZustaendigkeit,
@@ -246,7 +246,7 @@ export function berechnePlan(e: SetupEntwurf, u: AufbauUmfeld): AufbauPlan {
       ableitung,
       zust: zustaendigkeitAus(kat, e.kontrollen[kat.code], u, r),
       perioden: zeitraum
-        ? perioden(ableitung.effektiv.turnus, addTage(zeitraum.ab, -1), zeitraum.bis)
+        ? perioden(ableitung.effektiv.turnus, planungsBeginn(zeitraum.ab), zeitraum.bis)
         : [],
     });
   }
@@ -490,7 +490,15 @@ export async function schreibeVersion1(
     });
     for (const p of pk.perioden)
       durchf.push(
-        geplanteDurchfuehrung(k.id, k.staende[0]!.id, kat.faelligNachTagen, p, zeitpunkt),
+        geplanteDurchfuehrung(
+          {
+            kontrolleId: k.id,
+            standId: k.staende[0]!.id,
+            faelligNachTagen: kat.faelligNachTagen,
+          },
+          p,
+          { heute: u.heute, zeitpunkt },
+        ),
       );
     // Nur IDs (ADR 0001 §5); Namen löst die kanzleikonsole auf.
     protokolle.push({

@@ -22,6 +22,7 @@ import {
   type Klasse,
   type Paragraph153Entscheidung,
 } from '@tcms/domain';
+import { leseKalendertag } from './zeit';
 
 /** Audit-Eintrag nach dem Stichtag (nur, was die Rückrechnung liest). */
 export interface SpaeterEintrag {
@@ -34,6 +35,9 @@ export interface SpaeterEintrag {
 export type SpaetereEintraege = ReadonlyMap<string, readonly SpaeterEintrag[]>;
 
 export const KEINE_SPAETEREN: SpaetereEintraege = new Map();
+
+/** Fortsetzung des Wirksamkeitszeitraums; das Detail nennt `bisher` und `neu` als Kalendertag. */
+export const ZEITRAUM_FORTGESETZT = 'tcms.programm.zeitraum_fortgesetzt';
 
 /** Aktionen, die einen Zustand ändern, den die Zeile nicht mit Zeitpunkt trägt. */
 const AKTIONEN = [
@@ -48,6 +52,7 @@ const AKTIONEN = [
   'tcms.ereignis.folge_hinzugefuegt',
   'tcms.ereignis.folge_angelegt',
   'tcms.ereignis.folge_verworfen',
+  ZEITRAUM_FORTGESETZT,
 ];
 
 /**
@@ -84,6 +89,19 @@ export async function ladeSpaetereEintraege(
     else je.set(z.objektId, [eintrag]);
   }
   return je;
+}
+
+// ---------------------------------------------------------------------------
+// Programm
+// ---------------------------------------------------------------------------
+
+/** Ende des Wirksamkeitszeitraums zum Stichtag: Die erste spätere Fortsetzung nennt das damalige. */
+export function wirksamBisZumStand(
+  wirksamBis: Date | null,
+  spaeter: readonly SpaeterEintrag[],
+): Date | null {
+  const bisher = spaeter.find((e) => e.aktion === ZEITRAUM_FORTGESETZT)?.detail['bisher'];
+  return (typeof bisher === 'string' ? leseKalendertag(bisher) : null) ?? wirksamBis;
 }
 
 // ---------------------------------------------------------------------------

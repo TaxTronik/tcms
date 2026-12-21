@@ -13,12 +13,14 @@ import {
   RisikenFreigabeSchrittBodySchema,
   RisikenFreigebenBodySchema,
   RisikenFreigebenSchema,
+  RisikoAblehnenBodySchema,
   UebersteuerungAufgehobenSchema,
   UebersteuerungAufhebenBodySchema,
   UebersteuerungAufhebenSchema,
   UebersteuerungEintragSchema,
   UebersteuerungEntscheidenBodySchema,
   UebersteuerungEntscheidenSchema,
+  WirksamkeitszeitraumFortsetzenBodySchema,
 } from './risiken-kontrollen';
 
 const BEGRUENDUNG = 'Begründung mit ausreichend vielen Zeichen für die Prüfung.';
@@ -52,6 +54,33 @@ describe('Inventar freigeben mit gesehenem Stand (Befund 20)', () => {
     }
     expect(ENDPUNKTE.risikenFreigeben.bodySchema).toBe(RisikenFreigebenBodySchema);
     expect(ENDPUNKTE.risikenFreigabeEinreichen.bodySchema).toBe(RisikenFreigabeSchrittBodySchema);
+  });
+});
+
+describe('Über eine Frequenzabweichung entscheiden (Befund 18)', () => {
+  it('nennt Kontrollstand und gesehene Mindestfrequenz', () => {
+    const body = {
+      standId: 's1',
+      mindestBisher: { turnus: 'MONATLICH', anlass: false },
+      entscheidung: 'FREIGEBEN',
+    };
+    const ziel = { mandantId: MANDANT, kontrolleId: 'k1' };
+    expect(AbweichungEntscheidenBodySchema.safeParse(body).success).toBe(true);
+    expect(AbweichungEntscheidenSchema.safeParse({ ...ziel, ...body }).success).toBe(true);
+    for (const schlecht of [
+      { ...body, mindestBisher: undefined },
+      { ...body, mindestBisher: null },
+      { ...body, mindestBisher: { turnus: 'MONATLICH' } },
+      { ...body, mindestBisher: { turnus: 'WOECHENTLICH', anlass: false } },
+      { ...body, mindestBisher: { turnus: 'MONATLICH', anlass: false, gt: 'FF' } },
+      { ...body, entscheidung: 'ABLEHNEN' },
+    ]) {
+      const text = JSON.stringify(schlecht);
+      expect(AbweichungEntscheidenBodySchema.safeParse(schlecht).success, text).toBe(false);
+    }
+    expect(ENDPUNKTE.frequenzAbweichungEntscheiden.bodySchema).toBe(
+      AbweichungEntscheidenBodySchema,
+    );
   });
 });
 
@@ -135,7 +164,7 @@ describe('Übersteuerung aufheben', () => {
 });
 
 describe('Ablehnung braucht eine sichtbare Begründung', () => {
-  const stand = { standId: 's1' };
+  const stand = { standId: 's1', mindestBisher: { turnus: 'QUARTAL', anlass: false } };
   it.each([
     ['Übersteuerung (Body)', UebersteuerungEntscheidenBodySchema, {}],
     [
@@ -163,5 +192,51 @@ describe('Ablehnung braucht eine sichtbare Begründung', () => {
         false,
       );
     }
+  });
+});
+
+describe('Wirksamkeitszeitraum fortsetzen (Befund 19)', () => {
+  it('nur mit gesehenem und neuem Ende als Kalendertag', () => {
+    const ok = { bisher: '2027-03-31', wirksamBis: '2027-09-30' };
+    const body = (x: unknown) => WirksamkeitszeitraumFortsetzenBodySchema.safeParse(x).success;
+    expect(body(ok)).toBe(true);
+    expect(body({ wirksamBis: ok.wirksamBis })).toBe(false);
+    expect(body({ bisher: ok.bisher })).toBe(false);
+    expect(body({ ...ok, wirksamBis: '2027-02-30' })).toBe(false);
+    expect(body({ ...ok, bisher: '2027-03-31T00:00:00Z' })).toBe(false);
+    expect(body({ ...ok, wirksamAb: '2026-04-01' })).toBe(false);
+  });
+
+  it('Registereintrag: POST unter dem Mandanten, nur Kanzlei, Body-Schema', () => {
+    const e = ENDPUNKTE.wirksamkeitszeitraumFortsetzen;
+    expect([e.methode, e.pfad]).toEqual([
+      'POST',
+      '/v1/mandanten/:mandantId/programm/wirksamkeitszeitraum/fortsetzen',
+    ]);
+    expect(e.akteure).toEqual(['KANZLEI']);
+    expect(e.bodySchema).toBe(WirksamkeitszeitraumFortsetzenBodySchema);
+  });
+});
+
+describe('Vorschlag nach Version 1 ablehnen (Befund 21)', () => {
+  it('nur mit gesehenem Profilstand, Katalogcode und Begründung', () => {
+    const ok = { profilStandId: 'p1', code: 'EC-UST-14', begruendung: BEGRUENDUNG };
+    const body = (x: unknown) => RisikoAblehnenBodySchema.safeParse(x).success;
+    expect(body(ok)).toBe(true);
+    const { profilStandId: _s, ...ohne } = ok;
+    expect(body(ohne)).toBe(false);
+    expect(body({ ...ok, begruendung: 'zu kurz' })).toBe(false);
+    expect(body({ ...ok, code: 'UST-14' })).toBe(false);
+    expect(body({ ...ok, risikoId: 'r1' })).toBe(false);
+  });
+
+  it('Registereintrag: POST unter dem Mandanten, nur Kanzlei, Body-Schema', () => {
+    const e = ENDPUNKTE.profilRisikoAblehnen;
+    expect([e.methode, e.pfad]).toEqual([
+      'POST',
+      '/v1/mandanten/:mandantId/profil/risiko-ablehnen',
+    ]);
+    expect(e.akteure).toEqual(['KANZLEI']);
+    expect(e.bodySchema).toBe(RisikoAblehnenBodySchema);
   });
 });

@@ -48,6 +48,7 @@ import {
   pruflast,
   standNichtAktuell,
   statusAm,
+  turnusVerstrichenSeit,
   ueber,
   type Abschnitt,
   type DurchfuehrungImBetrieb,
@@ -80,10 +81,12 @@ import {
   ladeSpaetereEintraege,
   massnahmenZumStand,
   p153EntscheidungZumStand,
+  wirksamBisZumStand,
   wuerdigungZumStand,
   type SpaetereEintraege,
 } from './rueckrechnung';
 import { pruefeEingabe as pruefeVertrag } from './eingabe';
+import { offeneUndAbgelehnte, type KontextVorschlag } from './vorschlaege';
 import { auditGrenze, heuteDatum, leseStand, tagesende } from './zeit';
 import { gueltigerKontrollStand, zustaendigkeitsStand } from './zustaendigkeit';
 
@@ -181,6 +184,8 @@ export interface KontrolleView {
   frequenz: Frequenz;
   gt: GovernanceTyp | null;
   betrieb: BetriebsStand;
+  /** Fälligkeit der ersten nicht geplanten Durchführung nach der letzten Periode (`turnusVerstrichenSeit`). */
+  turnusVerstrichenSeit: Date | null;
   letzte: DurchfuehrungView | null;
   naechste: DurchfuehrungView | null;
   pflichtattributeOk: boolean;
@@ -392,13 +397,7 @@ export interface TcmsKontext {
   profil: Geschaeftsprofil | null;
   profilGueltigAb: Date | null;
   risiken: RisikoView[];
-  vorschlaege: {
-    id: string;
-    code: string;
-    grund: string | null;
-    entscheidung: 'VORGESCHLAGEN' | 'ABGELEHNT';
-    ablehnungsgrund: string | null;
-  }[];
+  vorschlaege: KontextVorschlag[];
   kontrollen: KontrolleView[];
   durchfuehrungen: DurchfuehrungView[];
   /** Vertrauliche Feststellungen für Nicht-Beteiligte maskiert (RT-01). */
@@ -783,6 +782,9 @@ function berechne(
   const appetit = ziele.reduce<Klasse>((a, z) => hoeher(a, z.risikoappetit), 'GERING');
   const profilStand = gueltig(programm.profile, ende);
   const betriebAktiv = programm.wirksamAb != null && programm.wirksamAb.getTime() <= ende.getTime();
+  // Damaliges Ende, falls der Zeitraum nach dem Stichtag fortgesetzt wurde.
+  const wirksamBis = wirksamBisZumStand(programm.wirksamBis, spaeter.get(programm.id) ?? []);
+  const fortgesetztNach = wirksamBis?.getTime() !== programm.wirksamBis?.getTime();
 
   // ---- Durchführungen (Status zum Stichtag) ----
   const kontrollStandJe = new Map<
@@ -795,6 +797,15 @@ function berechne(
     if (s) kontrollStandJe.set(k.id, s);
   }
 
+  // Nachkontrollen je Durchführung mit Feststellung (ohne verworfene) für den Betriebsstand.
+  const nachkontrollenJe = new Map<string, (string | null)[]>();
+  for (const f of programm.feststellungen) {
+    if (!f.durchfuehrungId || f.erfasstAm.getTime() > ende.getTime()) continue;
+    if (feststellungsStatusZumStand(f, spaeter.get(f.id) ?? [], ende) === 'VERWORFEN') continue;
+    const liste = nachkontrollenJe.get(f.durchfuehrungId);
+    if (liste) liste.push(f.nachkontrolleId);
+    else nachkontrollenJe.set(f.durchfuehrungId, [f.nachkontrolleId]);
+  }
   const alleDurchf: (DurchfuehrungView & {
     periodeVonRaw: Date;
     zeit: DurchfuehrungImBetrieb;
@@ -804,7 +815,11 @@ function berechne(
     if (!aktuell) continue;
     const standJe = new Map(k.staende.map((s) => [s.id, s]));
     for (const d of k.durchfuehrungen) {
-      if (d.createdAt.getTime() > ende.getTime() && d.ausserplanmaessig) {
+      // Später angelegt: Zusatzkontrollen und der Plan einer späteren Fortsetzung.
+      if (
+        d.createdAt.getTime() > ende.getTime() &&
+        (d.ausserplanmaessig || (fortgesetztNach && wirksamBis && d.periodeBis > wirksamBis))
+      ) {
         ausgeblendet++;
         continue;
       }
@@ -812,6 +827,8 @@ function berechne(
         id: d.id,
         nachtragZuId: d.nachtragZuId,
         angelegtAm: d.createdAt,
+        ausserplanmaessig: d.ausserplanmaessig,
+        nachkontrollen: nachkontrollenJe.get(d.id) ?? [],
         periodeVon: d.periodeVon,
         status: d.status,
         periodeBis: d.periodeBis,
@@ -886,6 +903,7 @@ function berechne(
 
   // ---- Kontrollen ----
   const periodeTurnus = programm.erklaerungsTurnus;
+  const alleZeiten = alleDurchf.map((d) => d.zeit);
   const kontrollen: KontrolleView[] = [];
   for (const k of programm.kontrollen) {
     const ks = kontrollStandJe.get(k.id);
@@ -915,10 +933,17 @@ function berechne(
     const frequenz = abweichung?.freigegebenVon ? abweichung.frequenz : ableitung.effektiv;
     const eigene = alleDurchf.filter((d) => d.kontrolleId === k.id);
     for (const d of eigene) d.gt = ableitung.gt;
-    // Reihenfolge legt die Domain fest (Periode, Nachtrag vor Original, Anlage, ID).
+    const verstrichenSeit = turnusVerstrichenSeit(
+      eigene.filter((d) => !d.ausserplanmaessig),
+      { turnus: frequenz.turnus, faelligNachTagen: ks.faelligNachTagen },
+      stand,
+    );
+    // Reihenfolge und Einordnung legt die Domain fest (planmäßig, Zusatz- und Nachkontrolle).
     const betrieb = betriebsStand(
       eigene.map((d) => d.zeit),
       stand,
+      alleZeiten,
+      verstrichenSeit != null,
     );
     const sortiert = [...eigene].sort((a, b) => a.faelligAm.getTime() - b.faelligAm.getTime());
     const letzte =
@@ -975,6 +1000,7 @@ function berechne(
       frequenz,
       gt: ableitung.gt,
       betrieb,
+      turnusVerstrichenSeit: verstrichenSeit,
       letzte: letzte ? stripD(letzte) : null,
       naechste: naechste ? stripD(naechste) : null,
       pflichtattributeOk: luecken.length === 0,
@@ -1125,15 +1151,7 @@ function berechne(
   });
   risiken.sort((a, b) => a.code.localeCompare(b.code));
 
-  const vorschlaege = programm.risiken
-    .filter((r) => r.entscheidung !== 'UEBERNOMMEN' && r.createdAt.getTime() <= ende.getTime())
-    .map((r) => ({
-      id: r.id,
-      code: r.code,
-      grund: r.vorschlagsgrund,
-      entscheidung: r.entscheidung as 'VORGESCHLAGEN' | 'ABGELEHNT',
-      ablehnungsgrund: r.ablehnungsgrund,
-    }));
+  const vorschlaege = offeneUndAbgelehnte(profilStand?.antworten, programm.risiken, ende);
 
   // ---- Feststellungen ----
   const alleFeststellungen: FeststellungView[] = programm.feststellungen
@@ -1276,9 +1294,9 @@ function berechne(
   const durchfuehrungen = alleDurchf.map(stripD);
   const ueberfaellig = durchfuehrungen.filter((d) => d.anzeige === 'UEBERFAELLIG').length;
   let zeitraum: TcmsKontext['zeitraum'] = null;
-  if (programm.wirksamAb && programm.wirksamBis) {
+  if (programm.wirksamAb && wirksamBis) {
     const ab = programm.wirksamAb;
-    const bis = programm.wirksamBis;
+    const bis = wirksamBis;
     const imFenster = (d: DurchfuehrungView) =>
       d.faelligAm.getTime() >= ab.getTime() && d.faelligAm.getTime() <= bis.getTime() + NACHLAUF_MS;
     const begonnen = ab.getTime() <= ende.getTime();
@@ -1360,7 +1378,7 @@ function berechne(
         ? programm.angemessenheitStichtag
         : null,
     wirksamAb: programm.wirksamAb,
-    wirksamBis: programm.wirksamBis,
+    wirksamBis,
     durchfuehrungenImZeitraum: zeitraum?.relevante ?? 0,
     heute: stand,
   });
@@ -1368,6 +1386,7 @@ function berechne(
   // ---- Grundelemente ----
   const abs = new Map((aktuelleBeschreibung?.abschnitte ?? []).map((a) => [a.key, a]));
   const kultur = kontrollen.find((k) => k.code === 'K-EC-22');
+  const verstrichen = kontrollen.filter((k) => k.turnusVerstrichenSeit != null).length;
   const grundelemente = bewerteGrundelemente({
     abschnittGefuellt: {
       kultur: abschnittHatText(abs.get('kultur')),
@@ -1397,10 +1416,14 @@ function berechne(
       (f) => f.massnahmen === 0 && f.status !== 'VERWORFEN' && f.status !== 'GESCHLOSSEN',
     ).length,
     p153Offen: lesbareFeststellungen.filter((f) => f.p153Offen).length,
-    zusatz:
-      kultur && kultur.design === 'NICHT_BEURTEILT'
+    zusatz: {
+      ...(kultur && kultur.design === 'NICHT_BEURTEILT'
         ? { kultur: ['Kenntnisnahme Steuerrichtlinie (K-EC-22) ohne Designbeurteilung'] }
-        : {},
+        : {}),
+      ...(verstrichen > 0
+        ? { programm: [`${verstrichen} Kontrolle(n) ohne weitere Planung, Turnus verstrichen`] }
+        : {}),
+    },
   });
 
   // ---- Prüflast (laufender Monat und die zwei folgenden) ----
@@ -1421,7 +1444,7 @@ function berechne(
       erklaerungsTurnus: programm.erklaerungsTurnus,
       angemessenheitStichtag: programm.angemessenheitStichtag,
       wirksamAb: programm.wirksamAb,
-      wirksamBis: programm.wirksamBis,
+      wirksamBis,
       version1Am: programm.version1Am,
       createdAt: programm.createdAt,
     },

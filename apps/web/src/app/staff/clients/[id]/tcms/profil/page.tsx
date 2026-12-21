@@ -153,7 +153,7 @@ export default async function ProfilSeite({
   }
 
   // ---- Stände ----
-  const { staende, risiken } = await ladeProfilDaten(ctx);
+  const { staende, vorschlaege, risiken } = await ladeProfilDaten(ctx);
   const ende = tagesende(ctx.stand);
   const gueltigAm = (s: ProfilStandView) =>
     s.gueltigAb.getTime() <= ende.getTime() &&
@@ -169,28 +169,17 @@ export default async function ProfilSeite({
   const aendern = sp['aendern'] === '1' && darf && juengster != null;
 
   // ---- Abgleich Profilvorschlag ↔ Inventar ----
-  const basisStand = ctx.historisch ? angezeigt : juengster;
-  const vorschlaege = basisStand ? schlageRisikenVor(basisStand.antworten) : [];
   const zeileJe = new Map(risiken.map((r) => [r.code, r]));
-  const neu = vorschlaege.filter((v) => {
-    const r = zeileJe.get(v.code);
-    return (
-      !r ||
-      r.entscheidung === 'VORGESCHLAGEN' ||
-      (ctx.historisch && r.createdAt.getTime() > ende.getTime())
-    );
-  });
-  const abgelehnt = vorschlaege.filter(
-    (v) => zeileJe.get(v.code)?.entscheidung === 'ABGELEHNT' && !neu.includes(v),
-  );
-  const deaktiviert = vorschlaege.filter((v) => {
-    const r = zeileJe.get(v.code);
-    return (
-      r?.entscheidung === 'UEBERNOMMEN' &&
-      r.inaktivAb != null &&
-      r.inaktivAb.getTime() <= ende.getTime()
-    );
-  });
+  const neu = vorschlaege.filter((v) => v.entscheidung === 'OFFEN');
+  const abgelehnt = vorschlaege.filter((v) => v.entscheidung === 'ABGELEHNT');
+  const deaktiviert = vorschlaege.filter((v) => v.entscheidung === 'DEAKTIVIERT');
+  // Im Voraus erfasster Stand: Seine zusätzlichen Vorschläge zählen erst ab seinem Beginn.
+  const geplant = !ctx.historisch && juengster && juengster !== angezeigt ? juengster : null;
+  const zusaetzlich = geplant
+    ? schlageRisikenVor(geplant.antworten).filter(
+        (v) => !zeileJe.has(v.code) && !vorschlaege.some((x) => x.code === v.code),
+      )
+    : [];
   const vorgeschlagen = new Set(vorschlaege.map((v) => v.code));
   const nichtMehr = ctx.risiken.filter((r) => !r.kern && !vorgeschlagen.has(r.code));
   const deckungsgleich = vorschlaege.filter((v) =>
@@ -468,7 +457,7 @@ export default async function ProfilSeite({
         <div className="card-header">
           <span className="card-title">Risikovorschlag aus dem Profil</span>
           <span className="text-xs text-muted">
-            {basisStand ? `Profilstand gültig ab ${fmtDatum(basisStand.gueltigAb)}` : '—'} ·
+            {angezeigt ? `Profilstand gültig ab ${fmtDatum(angezeigt.gueltigAb)}` : '—'} ·
             deterministisch, je Vorschlag mit Grund
           </span>
         </div>
@@ -513,6 +502,27 @@ export default async function ProfilSeite({
             hinweis="Aufnehmen legt das Risiko mit Brutto-Startwerten und die noch fehlenden Katalogkontrollen an."
           >
             {neu.map((v) => (
+              <div key={v.code} className="list-row" style={{ paddingLeft: 24, paddingRight: 24 }}>
+                <VorschlagKopf v={v} />
+                <RisikoAufnehmen
+                  aktion={nimmVorgeschlagenesRisikoAuf}
+                  mandantId={ctx.mandant.id}
+                  code={v.code}
+                  darf={darf}
+                  grund={sperrGrund}
+                />
+              </div>
+            ))}
+          </Abschnitt>
+        ) : null}
+
+        {geplant && zusaetzlich.length ? (
+          <Abschnitt
+            titel={`Ab ${fmtDatum(geplant.gueltigAb)} zusätzlich vorgeschlagen`}
+            anzahl={zusaetzlich.length}
+            hinweis="Aus dem im Voraus erfassten Profilstand; das Risiko lässt sich schon jetzt aufnehmen."
+          >
+            {zusaetzlich.map((v) => (
               <div key={v.code} className="list-row" style={{ paddingLeft: 24, paddingRight: 24 }}>
                 <VorschlagKopf v={v} />
                 <RisikoAufnehmen

@@ -1,7 +1,7 @@
 import 'server-only';
 import type { Geschaeftsprofil } from '@tcms/domain';
 import { isoDatum } from '@tcms/domain';
-import { ladeProfil } from '@tcms/service';
+import { ladeProfil, type ProfilVorschlag } from '@tcms/service';
 import type { TcmsKontext } from './kontext';
 import { liesImDienst } from './risiken-kontrollen-aufruf';
 
@@ -33,15 +33,20 @@ export interface RisikoEntscheidungView {
   createdAt: Date;
 }
 
-/** Profilstände (aufsteigend) und Risikoentscheidungen des Programms zum Stichtag. */
-export async function ladeProfilDaten(
-  ctx: TcmsKontext,
-): Promise<{ staende: ProfilStandView[]; risiken: RisikoEntscheidungView[] }> {
+/**
+ * Profilstände (aufsteigend), Vorschläge des gültigen Stands und
+ * Risikoentscheidungen des Programms zum Stichtag.
+ */
+export async function ladeProfilDaten(ctx: TcmsKontext): Promise<{
+  staende: ProfilStandView[];
+  vorschlaege: ProfilVorschlag[];
+  risiken: RisikoEntscheidungView[];
+}> {
   const mandantId = ctx.mandant.id;
   const p = await liesImDienst(mandantId, (c) =>
     ladeProfil(c, { mandantId, stand: isoDatum(ctx.stand) }),
   );
-  if (!p) return { staende: [], risiken: [] };
+  if (!p) return { staende: [], vorschlaege: [], risiken: [] };
   return {
     staende: p.staende.map((s) => ({
       id: s.id,
@@ -51,6 +56,7 @@ export async function ladeProfilDaten(
       erstelltVon: s.erstelltVon,
       createdAt: new Date(s.createdAt),
     })),
+    vorschlaege: p.vorschlaege,
     risiken: p.risiken.map((r) => ({
       ...r,
       inaktivAb: r.inaktivAb ? new Date(r.inaktivAb) : null,

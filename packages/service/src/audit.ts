@@ -50,8 +50,10 @@ export interface Protokoll {
 
 /**
  * Führt `fn` im Kontext aus und protokolliert die zurückgegebenen Einträge.
- * `zeitpunkt` ist die fachliche Zeit der Uhr (Demo: Demo-Tag); der Zeitstempel
- * des Audit-Eintrags ist unabhängig davon die echte Zeit.
+ * `zeitpunkt` ist die fachliche Zeit der Uhr (Demo: Demo-Tag) vor allen Sperren;
+ * der Zeitstempel des Audit-Eintrags ist unabhängig davon die echte Zeit. Wer
+ * Stände fortschreibt, die eine gleichzeitige Operation gerade geändert haben
+ * kann, nimmt den Zeitpunkt nach seinen Sperren (`ctx.uhr.jetzt()`).
  * Eine Änderung ohne Protokoll wird abgewiesen (die Transaktion rollt zurück).
  */
 export async function mitAudit<T>(
