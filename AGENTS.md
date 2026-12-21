@@ -310,6 +310,11 @@ für KI-Werkzeuge.
 - Bestätigungen eines Antrags auf Verwerfen (Feststellung, Ereignis) nennen die Kennung des gesehenen
   Antrags (`verwerfenAntragId`, je Antrag neu), bei Feststellungen zusätzlich die gesehene Auswirkung;
   Abweichung unter der Zeilensperre → `KONFLIKT`.
+- Ersetzen und Abzeichnen nur auf dem gesehenen Stand (`bisher`, SHA-256 aus dem Lesen, verglichen
+  unter der Zeilensperre, sonst `KONFLIKT`, TS-05): Abschnitt der Beschreibung
+  (`abschnittMerkmale`), Speichern und Einreichen einer Durchführung (`inhalt`), Gegenzeichnen und
+  Bestätigen beim Mandanten (`fassung`: Inhalt und aktive Nachweise). Aufrufer senden das Merkmal der
+  geladenen Seite, nie ein frisch nachgelesenes.
 - Höchstens eine offene Risikoakzeptanz je Risiko, eine beantragte Übersteuerung je (Risiko,
   Sicht) und ein offener Nachtrag je Durchführung: unter Zeilensperre geprüft und zusätzlich als
   eindeutiger Teilindex (Verletzung → `KONFLIKT`).

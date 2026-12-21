@@ -21,11 +21,7 @@ import {
   ladeNachweis,
   listeKontrollaufgaben,
 } from './lesen';
-import {
-  gegenzeichneDurchfuehrung,
-  haengeNachweisAn,
-  weiseDurchfuehrungZurueck,
-} from './operationen';
+import { haengeNachweisAn, weiseDurchfuehrungZurueck } from './operationen';
 import {
   akteure,
   baueFall,
@@ -34,6 +30,7 @@ import {
   reicheEin,
   speichere,
   verweis,
+  zeichneGegen,
   type Fall,
 } from './testfall';
 import { imDienst, kalendertag } from '../../kontext';
@@ -79,7 +76,7 @@ describe.skipIf(!AKTIV)('Durchführung: Lader gegen PostgreSQL', () => {
     );
     await f.dienst(a.bearbeiter, (ctx) => reicheEin(ctx, ziel(abgeschlossen)));
     await f.dienst(a.pruefer, (ctx) =>
-      gegenzeichneDurchfuehrung(ctx, {
+      zeichneGegen(ctx, {
         ...ziel(abgeschlossen),
         feststellung: {
           titel: 'Differenz Clearingkonto',

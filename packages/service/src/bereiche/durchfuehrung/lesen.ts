@@ -57,6 +57,7 @@ import {
   rechteFlags,
 } from './rechte';
 import {
+  fassungMerkmal,
   inhaltMerkmal,
   leseKennzahlen,
   leseSchrittAntworten,
@@ -260,6 +261,7 @@ async function gemeinsam(
     anzeige: statusAm(d, stand),
     ausserplanmaessig: d.ausserplanmaessig,
     inhalt: inhaltMerkmal(d),
+    fassung: fassungMerkmal(d),
     schritte: defs.map((s, i) => ({
       titel: s.titel,
       hinweis: s.hinweis,

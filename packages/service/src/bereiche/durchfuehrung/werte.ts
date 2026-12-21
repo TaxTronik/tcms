@@ -38,6 +38,23 @@ export function inhaltMerkmal(d: GespeicherterInhalt): string {
   return sha256(kanonisch(inhaltKanonisch(d)));
 }
 
+/** Nachweis, soweit er zur geprüften Fassung gehört. */
+type FassungNachweis = { dokumentId: string; dateiname: string; sha256: string };
+
+/**
+ * Merkmal der Fassung, die Gegenzeichnung bzw. Bestätigung prüfen (TS-05): Inhalt und aktive
+ * Nachweise. Getrennt von `inhaltMerkmal`, damit ein Upload das Speichern nicht blockiert;
+ * nach Inhalt sortiert und ohne Zeilen-IDs, weil nur die Unterlagen selbst zählen.
+ */
+export function fassungMerkmal(
+  d: GespeicherterInhalt & { nachweise: readonly FassungNachweis[] },
+): string {
+  const nachweise = d.nachweise
+    .map((n) => kanonisch({ dokumentId: n.dokumentId, dateiname: n.dateiname, sha256: n.sha256 }))
+    .sort();
+  return sha256(kanonisch({ inhalt: inhaltMerkmal(d), nachweise }));
+}
+
 /** Kennzahl-Definitionen aus dem Kontrollstand (JSON) – nur bekannte Felder. */
 export function leseKennzahlen(roh: unknown): Kennzahl[] {
   if (!Array.isArray(roh)) return [];

@@ -111,7 +111,7 @@ export function registriereDurchfuehrung(r: Routen<Tx>): void {
     weiseDurchfuehrungZurueck(dienstKontext(c), { ...c.body, ...ziel(c) }),
   );
   r.endpunkt(ENDPUNKTE.portalAufgabeBestaetigen, async (c) =>
-    bestaetigeDurchfuehrung(dienstKontext(c), ziel(c)),
+    bestaetigeDurchfuehrung(dienstKontext(c), { ...c.body, ...ziel(c) }),
   );
   r.endpunkt(ENDPUNKTE.portalAnlageLesen, async (c) =>
     ladeNachweis(dienstKontext(c), { ...mandant(c), ...nachweis(c) }),

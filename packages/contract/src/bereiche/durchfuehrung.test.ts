@@ -235,6 +235,7 @@ describe('Vertrag durchfuehrung: Nachweis-Verweis (ADR 0001 §6)', () => {
 });
 
 describe('Vertrag durchfuehrung: Gegenzeichnen', () => {
+  const bisher = 'a'.repeat(64);
   const f = {
     titel: 'Abweichung Clearingkonto',
     sachverhalt: 'Differenz von 12,50 EUR ungeklärt',
@@ -244,23 +245,28 @@ describe('Vertrag durchfuehrung: Gegenzeichnen', () => {
     risikoIds: ['cmvep7ipd001pp17d35jc5c01'],
   };
   it('ohne Feststellung und mit vollständiger Feststellung', () => {
-    expect(ok(GegenzeichnenBodySchema, {})).toBe(true);
-    expect(ok(GegenzeichnenBodySchema, { feststellung: f })).toBe(true);
+    expect(ok(GegenzeichnenBodySchema, { bisher })).toBe(true);
+    expect(ok(GegenzeichnenBodySchema, { bisher, feststellung: f })).toBe(true);
   });
   it('weist unvollständige oder doppelte Angaben ab', () => {
-    expect(ok(GegenzeichnenBodySchema, { feststellung: { ...f, risikoIds: [] } })).toBe(false);
+    expect(ok(GegenzeichnenBodySchema, { bisher, feststellung: { ...f, risikoIds: [] } })).toBe(
+      false,
+    );
     expect(
       ok(GegenzeichnenBodySchema, {
+        bisher,
         feststellung: { ...f, risikoIds: [f.risikoIds[0], f.risikoIds[0]] },
       }),
     ).toBe(false);
-    expect(ok(GegenzeichnenBodySchema, { feststellung: { ...f, titel: 'kurz' } })).toBe(false);
-    expect(ok(GegenzeichnenBodySchema, { feststellung: { ...f, auswirkung: 'VIELLEICHT' } })).toBe(
+    expect(ok(GegenzeichnenBodySchema, { bisher, feststellung: { ...f, titel: 'kurz' } })).toBe(
       false,
     );
-    expect(ok(GegenzeichnenBodySchema, { feststellung: { ...f, status: 'GESCHLOSSEN' } })).toBe(
-      false,
-    );
+    expect(
+      ok(GegenzeichnenBodySchema, { bisher, feststellung: { ...f, auswirkung: 'VIELLEICHT' } }),
+    ).toBe(false);
+    expect(
+      ok(GegenzeichnenBodySchema, { bisher, feststellung: { ...f, status: 'GESCHLOSSEN' } }),
+    ).toBe(false);
   });
 });
 

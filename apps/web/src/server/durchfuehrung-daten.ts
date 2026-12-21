@@ -163,6 +163,8 @@ export interface DurchfuehrungDetail {
   anlass: string | null;
   /** Merkmal des gespeicherten Inhalts (gesehener Stand beim Speichern und Einreichen). */
   inhalt: string;
+  /** Merkmal von Inhalt und Nachweisen (geprüfte Fassung beim Gegenzeichnen und Bestätigen). */
+  fassung: string;
   schritte: SchrittZeile[];
   kennzahlen: Kennzahl[];
   werte: Werte;
@@ -268,6 +270,7 @@ function alsDetail(d: DienstDetail | DienstAufgabe): DurchfuehrungDetail {
     ausserplanmaessig: d.ausserplanmaessig,
     anlass: kanzlei?.anlass ?? null,
     inhalt: d.inhalt,
+    fassung: d.fassung,
     schritte: d.schritte,
     kennzahlen: d.kontrolle.kennzahlen,
     werte,
@@ -706,7 +709,8 @@ export async function zurueckweisenAls(h: Handlung, fd: FormData): Promise<Ergeb
 /** Bestätigung durch eine zweite Person beim Mandanten. */
 export async function bestaetigenAls(h: Handlung, fd: FormData): Promise<Ergebnis> {
   return handeln(h, fd, async (ctx, ziel) => {
-    await dienstBestaetige(ctx, ziel);
+    // Geprüfte Fassung aus der geladenen Seite (TS-05).
+    await dienstBestaetige(ctx, { ...ziel, bisher: text(fd, 'bisher') });
     return { ok: 'Vollständigkeit bestätigt. Die Kanzlei prüft nun und schließt die Aufgabe ab.' };
   });
 }

@@ -12,13 +12,20 @@ import {
   type Akteur,
   type DurchfuehrungSpeichernEingabe,
   type DurchfuehrungZiel,
+  type GegenzeichnenEingabe,
 } from '@tcms/contract';
 import { mitTenant, type Tx } from '@tcms/db';
 import { verweisAblage } from '../../ablage';
 import { imDienst, keinPersonenVerzeichnis, type DienstKontext, type Uhr } from '../../kontext';
 import { antragMerkmal } from './lage';
-import { gibEntfallenFrei, reicheDurchfuehrungEin, speichereDurchfuehrung } from './operationen';
-import { inhaltMerkmal } from './werte';
+import {
+  bestaetigeDurchfuehrung,
+  gegenzeichneDurchfuehrung,
+  gibEntfallenFrei,
+  reicheDurchfuehrungEin,
+  speichereDurchfuehrung,
+} from './operationen';
+import { fassungMerkmal, inhaltMerkmal } from './werte';
 
 export const HEUTE = '2026-10-16';
 export const UHR: Uhr = { jetzt: () => new Date(`${HEUTE}T10:00:00.000Z`), heute: () => HEUTE };
@@ -397,5 +404,38 @@ export async function gibFrei(ctx: DienstKontext, z: DurchfuehrungZiel & { antra
   return gibEntfallenFrei(ctx, {
     ...z,
     antrag: z.antrag ?? (await gesehenerAntrag(ctx, z.durchfuehrungId)),
+  });
+}
+
+/** Merkmal `fassung` der Einreichung, wie Detail und Kontrollaufgabe es liefern. */
+export async function gesehenFassung(ctx: DienstKontext, durchfuehrungId: string) {
+  const d = await ctx.tx.durchfuehrung.findFirst({
+    where: { id: durchfuehrungId },
+    include: {
+      nachweise: {
+        where: { entferntAm: null },
+        orderBy: [{ hochgeladenAm: 'asc' }, { id: 'asc' }],
+      },
+    },
+  });
+  return d ? fassungMerkmal(d) : '0'.repeat(64);
+}
+
+/** Gegenzeichnen der zuletzt eingereichten Fassung (ohne Wettlauf). */
+export async function zeichneGegen(
+  ctx: DienstKontext,
+  e: Omit<GegenzeichnenEingabe, 'bisher'> & { bisher?: string },
+) {
+  return gegenzeichneDurchfuehrung(ctx, {
+    ...e,
+    bisher: e.bisher ?? (await gesehenFassung(ctx, e.durchfuehrungId)),
+  });
+}
+
+/** Bestätigen der zuletzt eingereichten Fassung beim Mandanten (ohne Wettlauf). */
+export async function bestaetige(ctx: DienstKontext, z: DurchfuehrungZiel & { bisher?: string }) {
+  return bestaetigeDurchfuehrung(ctx, {
+    ...z,
+    bisher: z.bisher ?? (await gesehenFassung(ctx, z.durchfuehrungId)),
   });
 }

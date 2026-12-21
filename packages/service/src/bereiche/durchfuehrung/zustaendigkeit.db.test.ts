@@ -18,13 +18,17 @@ import type { DienstKontext } from '../../kontext';
 import { zweiteVerbindung } from '../programm-beschreibung/testwelt';
 import { verantwortlicheAendern } from '../risiken-kontrollen/kontrollen';
 import { ladeDurchfuehrung, ladeKontrollaufgabe, listeKontrollaufgaben } from './lesen';
+import { beginneDurchfuehrung, haengeNachweisAn, legeNachtragAn } from './operationen';
 import {
-  beginneDurchfuehrung,
-  gegenzeichneDurchfuehrung,
-  haengeNachweisAn,
-  legeNachtragAn,
-} from './operationen';
-import { akteure, baueFall, fehlerVon, reicheEin, speichere, verweis, type Fall } from './testfall';
+  akteure,
+  baueFall,
+  fehlerVon,
+  reicheEin,
+  speichere,
+  verweis,
+  zeichneGegen,
+  type Fall,
+} from './testfall';
 
 const AKTIV = process.env['DB_TESTS'] === '1';
 const BEGRUENDUNG = 'Begründung mit ausreichend vielen Zeichen für die Prüfung.';
@@ -115,7 +119,7 @@ describe.skipIf(!AKTIV)('Durchführung: Zuständigkeit aus dem aktuellen Kontrol
     const begonnen = await f.durchfuehrung('k1');
     await f.dienst(a.bearbeiter, (ctx) => beginneDurchfuehrung(ctx, ziel(begonnen)));
     const abgeschlossen = await eingereicht('k1', a.bearbeiter);
-    await f.dienst(a.pruefer, (ctx) => gegenzeichneDurchfuehrung(ctx, ziel(abgeschlossen)));
+    await f.dienst(a.pruefer, (ctx) => zeichneGegen(ctx, ziel(abgeschlossen)));
     const kollege = f.kanzlei(f.p.kollege);
 
     await wechsle('k1', {
@@ -167,12 +171,10 @@ describe.skipIf(!AKTIV)('Durchführung: Zuständigkeit aus dem aktuellen Kontrol
       erlaubt: false,
       verweigerung: 'GEGENZEICHNEN',
     });
-    const e = await fehlerVon(
-      f.dienst(a.pruefer, (ctx) => gegenzeichneDurchfuehrung(ctx, ziel(did))),
-    );
+    const e = await fehlerVon(f.dienst(a.pruefer, (ctx) => zeichneGegen(ctx, ziel(did))));
     expect([e.code, e.grund]).toEqual(['NICHT_BERECHTIGT', 'GEGENZEICHNEN']);
     expect((await rechte(a.bearbeiter, did)).gegenzeichnen.erlaubt).toBe(true);
-    const r = await f.dienst(a.bearbeiter, (ctx) => gegenzeichneDurchfuehrung(ctx, ziel(did)));
+    const r = await f.dienst(a.bearbeiter, (ctx) => zeichneGegen(ctx, ziel(did)));
     expect(r.status).toBe('OHNE_BEFUND');
     // Zurück auf die Ausgangszuständigkeit für die übrigen Fälle.
     await wechsle('k1', {
@@ -355,7 +357,7 @@ describe.skipIf(!AKTIV)('Durchführung: Zuständigkeit aus dem aktuellen Kontrol
       (tx) => tx.$queryRaw`SELECT id FROM "Risiko" WHERE id = ${f.risiko} FOR UPDATE`,
       () =>
         f.dienst(a.pruefer, (ctx) =>
-          gegenzeichneDurchfuehrung(ctx, {
+          zeichneGegen(ctx, {
             ...ziel(did),
             feststellung: {
               titel: 'Differenz Clearingkonto',
@@ -377,7 +379,7 @@ describe.skipIf(!AKTIV)('Durchführung: Zuständigkeit aus dem aktuellen Kontrol
       (tx) => tx.$queryRaw`SELECT id FROM "TcmsProgramm" WHERE id = ${f.programm} FOR UPDATE`,
       () =>
         f.dienst(a.pruefer, (ctx) =>
-          gegenzeichneDurchfuehrung(ctx, {
+          zeichneGegen(ctx, {
             ...ziel(did),
             feststellung: {
               titel: 'Differenz Clearingkonto',
@@ -395,7 +397,7 @@ describe.skipIf(!AKTIV)('Durchführung: Zuständigkeit aus dem aktuellen Kontrol
 
   it('Nachtrag sperrt die Kontrolle vor der Durchführung: keine Verklemmung mit Abweichung/Neuplanung (Befund 29 b)', async () => {
     const did = await eingereicht('k1', a.bearbeiter);
-    await f.dienst(a.pruefer, (ctx) => gegenzeichneDurchfuehrung(ctx, ziel(did)));
+    await f.dienst(a.pruefer, (ctx) => zeichneGegen(ctx, ziel(did)));
     const r = await ohneVerklemmung(
       (tx) => tx.$queryRaw`SELECT id FROM "Kontrolle" WHERE id = ${f.k1.id} FOR UPDATE`,
       () =>

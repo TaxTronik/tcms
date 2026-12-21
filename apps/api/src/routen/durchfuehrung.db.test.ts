@@ -119,6 +119,7 @@ describe.skipIf(!AKTIV)('Endpunkte durchfuehrung (HTTP, echte Datenbank)', () =>
   const detail = (did: string) =>
     dienst(C.bt, (ctx) => ladeDurchfuehrung(ctx, { mandantId: mandant, durchfuehrungId: did }));
   const inhaltVon = async (did: string) => (await detail(did)).inhalt;
+  const fassungVon = async (did: string) => (await detail(did)).fassung;
   const antragVon = async (did: string) => (await detail(did)).entfallenAntrag ?? '';
   /** Zuletzt angelegte Durchführung (für Bodys mit gesehenem Stand). */
   let letzte = '';
@@ -346,7 +347,7 @@ describe.skipIf(!AKTIV)('Endpunkte durchfuehrung (HTTP, echte Datenbank)', () =>
       methode: 'POST',
       pfad: async () => `${D(await eingereicht())}/gegenzeichnen`,
       wer: C.pruefer,
-      body: {},
+      body: async () => ({ bisher: await fassungVon(letzte) }),
       status: 200,
       schema: GegenzeichnenErgebnisSchema,
       ungueltig: { feststellung: { titel: 'x' } },
@@ -406,8 +407,9 @@ describe.skipIf(!AKTIV)('Endpunkte durchfuehrung (HTTP, echte Datenbank)', () =>
       methode: 'POST',
       pfad: async () => {
         const did = await eingereicht();
+        const bisher = await fassungVon(did);
         await dienst(C.pruefer, (ctx) =>
-          gegenzeichneDurchfuehrung(ctx, { mandantId: mandant, durchfuehrungId: did }),
+          gegenzeichneDurchfuehrung(ctx, { mandantId: mandant, durchfuehrungId: did, bisher }),
         );
         return `${D(did)}/nachtrag`;
       },
@@ -530,6 +532,7 @@ describe.skipIf(!AKTIV)('Endpunkte durchfuehrung (HTTP, echte Datenbank)', () =>
       methode: 'POST',
       pfad: async () => `${P(await eingereicht('k2'))}/bestaetigen`,
       wer: C.gv,
+      body: async () => ({ bisher: await fassungVon(letzte) }),
       status: 200,
       schema: DurchfuehrungUebergangSchema,
       portal: true,
@@ -601,7 +604,8 @@ describe.skipIf(!AKTIV)('Endpunkte durchfuehrung (HTTP, echte Datenbank)', () =>
 
   it('Vier-Augen → 403 mit Grund; zweiter Übergang → 409', async () => {
     const did = await eingereicht();
-    const r1 = await senden('POST', `${D(did)}/gegenzeichnen`, C.bearbeiter, {});
+    const gesehen = { bisher: await fassungVon(did) };
+    const r1 = await senden('POST', `${D(did)}/gegenzeichnen`, C.bearbeiter, gesehen);
     expect(r1.status).toBe(403);
     expect(await json(r1)).toEqual({
       ok: false,
@@ -611,8 +615,13 @@ describe.skipIf(!AKTIV)('Endpunkte durchfuehrung (HTTP, echte Datenbank)', () =>
         grund: 'VIER_AUGEN',
       },
     });
-    expect((await senden('POST', `${D(did)}/gegenzeichnen`, C.pruefer, {})).status).toBe(200);
-    const r3 = await senden('POST', `${D(did)}/gegenzeichnen`, C.bt, {});
+    // Andere als die geprüfte Fassung → 409, nichts abgezeichnet (TS-05).
+    const andere = { bisher: '0'.repeat(64) };
+    const r2 = await senden('POST', `${D(did)}/gegenzeichnen`, C.pruefer, andere);
+    expect(r2.status).toBe(409);
+    expect((await json(r2))['fehler']).toMatchObject({ code: 'KONFLIKT' });
+    expect((await senden('POST', `${D(did)}/gegenzeichnen`, C.pruefer, gesehen)).status).toBe(200);
+    const r3 = await senden('POST', `${D(did)}/gegenzeichnen`, C.bt, gesehen);
     expect(r3.status).toBe(409);
     expect((await json(r3))['fehler']).toMatchObject({ code: 'KONFLIKT' });
   });

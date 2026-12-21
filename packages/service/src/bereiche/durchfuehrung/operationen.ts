@@ -21,6 +21,7 @@ import {
   DF_MIN_BEGRUENDUNG,
   DienstFehler,
   DurchfuehrungBegruendungEingabeSchema,
+  DurchfuehrungBestaetigenEingabeSchema,
   DurchfuehrungEinreichenEingabeSchema,
   DurchfuehrungSpeichernEingabeSchema,
   DurchfuehrungZielSchema,
@@ -32,6 +33,7 @@ import {
   PORTAL_ANLAGE_MIME,
   PORTAL_MAX_ANLAGE_BYTES,
   type DurchfuehrungBegruendungEingabe,
+  type DurchfuehrungBestaetigenEingabe,
   type DurchfuehrungEinreichenEingabe,
   type DurchfuehrungSpeichernEingabe,
   type DurchfuehrungSpeichernErgebnis,
@@ -58,6 +60,7 @@ import { antragMerkmal, ladeLage, pruefeEingabe, verlange, type Lage } from './l
 import { nachweisAntwort } from './lesen';
 import { BEARBEITBAR, OFFEN } from './rechte';
 import {
+  fassungMerkmal,
   inhaltKanonisch,
   inhaltMerkmal,
   leseKennzahlen,
@@ -76,6 +79,19 @@ const ANTRAG_GEAENDERT = 'Der Antrag hat sich zwischenzeitlich geändert. Bitte 
 function verlangeInhalt(lage: Lage, bisher: string): void {
   if (inhaltMerkmal(lage.d) !== bisher) throw new DienstFehler('KONFLIKT', INHALT_GEAENDERT);
 }
+
+/** Geprüfte Fassung (Inhalt und Nachweise) beim Gegenzeichnen und Bestätigen (TS-05). */
+function verlangeFassung(lage: Lage, bisher: string): string {
+  const fassung = fassungMerkmal(lage.d);
+  if (fassung !== bisher) {
+    throw new DienstFehler(
+      'KONFLIKT',
+      'Die Durchführung wurde seit dem Laden überarbeitet und erneut eingereicht. Bitte neu laden und die aktuelle Fassung prüfen.',
+    );
+  }
+  return fassung;
+}
+
 const NACHTRAG_OFFEN: DurchfuehrungStatus[] = [
   'GEPLANT',
   'IN_DURCHFUEHRUNG',
@@ -540,12 +556,13 @@ export async function weiseDurchfuehrungZurueck(
  */
 export async function bestaetigeDurchfuehrung(
   ctx: DienstKontext,
-  eingabe: DurchfuehrungZiel,
+  eingabe: DurchfuehrungBestaetigenEingabe,
 ): Promise<DurchfuehrungUebergang> {
-  const z = pruefeEingabe(DurchfuehrungZielSchema, eingabe);
+  const e = pruefeEingabe(DurchfuehrungBestaetigenEingabeSchema, eingabe);
   return ausfuehren(ctx, async (tx) => {
-    const lage = await ladeLage(ctx, z, { sperren: true });
+    const lage = await ladeLage(ctx, e, { sperren: true });
     verlange(lage.rechte.mandantBestaetigen);
+    const fassung = verlangeFassung(lage, e.bisher);
     await uebergang(
       tx,
       lage.d.id,
@@ -556,6 +573,8 @@ export async function bestaetigeDurchfuehrung(
     return {
       wert: { durchfuehrungId: lage.d.id, status: 'ZUR_GEGENZEICHNUNG' },
       protokoll: protokoll(lage, 'tcms.durchfuehrung.mandant_bestaetigt', {
+        // Bindet die bestätigte Fassung (Inhalt und Nachweise).
+        fassung,
         durchgefuehrtVon: lage.d.durchgefuehrtVon,
       }),
     };
@@ -582,6 +601,7 @@ export async function gegenzeichneDurchfuehrung(
       eltern: e.feststellung ? { programm: true, risikoIds: e.feststellung.risikoIds } : {},
     });
     verlange(lage.rechte.gegenzeichnen);
+    const fassung = verlangeFassung(lage, e.bisher);
     const d = lage.d;
     const ergebnis = d.ergebnis;
     if (!ergebnis) {
@@ -676,6 +696,7 @@ export async function gegenzeichneDurchfuehrung(
         ergebnis,
         // Bindet den gegengezeichneten Inhalt (wie beim Einreichen).
         inhalt: inhaltMerkmal(d),
+        fassung,
         durchgefuehrtVon: d.durchgefuehrtVon,
         mandantBestaetigtVon: d.mandantBestaetigtVon,
         feststellung: feststellung?.nummer ?? null,

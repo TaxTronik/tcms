@@ -20,7 +20,6 @@ import { ladeDurchfuehrung, ladeKontrollaufgabe } from './lesen';
 import {
   beantrageEntfallen,
   beginneDurchfuehrung,
-  gegenzeichneDurchfuehrung,
   haengeNachweisAn,
   lehneEntfallenAb,
   weiseDurchfuehrungZurueck,
@@ -34,6 +33,7 @@ import {
   reicheEin,
   speichere,
   verweis,
+  zeichneGegen,
   type Fall,
 } from './testfall';
 
@@ -131,7 +131,7 @@ describe.skipIf(!AKTIV)('Durchführung: gesehener Stand und Entfallen-Antrag', (
     const neu = await merkmal(a.bearbeiter, did);
     expect(neu).not.toBe(inhalt);
     await f.dienst(a.bearbeiter, (ctx) => reicheEin(ctx, ziel(did)));
-    await f.dienst(a.pruefer, (ctx) => gegenzeichneDurchfuehrung(ctx, ziel(did)));
+    await f.dienst(a.pruefer, (ctx) => zeichneGegen(ctx, ziel(did)));
     const eingereicht = await audit(did, 'tcms.durchfuehrung.eingereicht');
     expect(eingereicht.map((x) => (x.detail as { inhalt: string }).inhalt)).toEqual([inhalt, neu]);
     const [gz] = await audit(did, 'tcms.durchfuehrung.gegengezeichnet');
@@ -226,7 +226,7 @@ describe.skipIf(!AKTIV)('Durchführung: gesehener Stand und Entfallen-Antrag', (
   it('Rest eines Antrags an einer abgeschlossenen Durchführung zählt nicht als offen (Befund 102 a)', async () => {
     const did = await mitNachweis('k1', a.bearbeiter);
     await f.dienst(a.bearbeiter, (ctx) => reicheEin(ctx, ziel(did)));
-    await f.dienst(a.pruefer, (ctx) => gegenzeichneDurchfuehrung(ctx, ziel(did)));
+    await f.dienst(a.pruefer, (ctx) => zeichneGegen(ctx, ziel(did)));
     // Altbestand: Antrag an einer schon abgeschlossenen Zeile (vor dieser Regel möglich).
     await f.tx((tx) =>
       tx.durchfuehrung.update({
@@ -325,15 +325,13 @@ describe.skipIf(!AKTIV)('Durchführung: gesehener Stand und Entfallen-Antrag', (
         },
       }),
     );
-    const e = await fehlerVon(
-      f.dienst(a.pruefer, (ctx) => gegenzeichneDurchfuehrung(ctx, ziel(did))),
-    );
+    const e = await fehlerVon(f.dienst(a.pruefer, (ctx) => zeichneGegen(ctx, ziel(did))));
     expect([e.code, e.felder]).toEqual([
       'UNGUELTIG',
       { feststellung: ['Pflicht bei Ergebnis „mit Befund"'] },
     ]);
     const r = await f.dienst(a.pruefer, (ctx) =>
-      gegenzeichneDurchfuehrung(ctx, {
+      zeichneGegen(ctx, {
         ...ziel(did),
         feststellung: {
           titel: 'Differenz Clearingkonto',

@@ -244,7 +244,7 @@ export default async function Kontrolldurchfuehrung({
         {befundOhneFeststellung ? (
           <GegenzeichnenMitBefundDialog
             action={gegenzeichneDurchfuehrung}
-            felder={felder}
+            felder={{ ...felder, bisher: d.fassung }}
             disabled={!r.gegenzeichnen.erlaubt}
             title={r.gegenzeichnen.grund ?? 'Feststellung inline erfassen und gegenzeichnen'}
             risiken={d.risiken}
@@ -254,7 +254,7 @@ export default async function Kontrolldurchfuehrung({
         ) : (
           <AktionsKnopf
             action={gegenzeichneDurchfuehrung}
-            felder={felder}
+            felder={{ ...felder, bisher: d.fassung }}
             disabled={!r.gegenzeichnen.erlaubt}
             title={
               r.gegenzeichnen.grund ??

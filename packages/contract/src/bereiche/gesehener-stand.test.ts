@@ -2,7 +2,12 @@
 // abschließen, nennen sein Merkmal. Fehlt es oder ist es kein SHA-256, weist der
 // Vertrag die Eingabe ab; den Vergleich unter der Zeilensperre prüft der Dienst.
 import { describe, expect, it } from 'vitest';
-import { AbschnittSpeichernBodySchema, ENDPUNKTE } from '../index';
+import {
+  AbschnittSpeichernBodySchema,
+  DurchfuehrungBestaetigenBodySchema,
+  ENDPUNKTE,
+  GegenzeichnenBodySchema,
+} from '../index';
 
 const SHA = 'a'.repeat(64);
 
@@ -12,6 +17,18 @@ const faelle = [
     schema: AbschnittSpeichernBodySchema,
     endpunkt: ENDPUNKTE.beschreibungsabschnittSpeichern,
     ohne: { key: 'kultur', bloecke: [{ typ: 'text', text: 'Kultur' }] },
+  },
+  {
+    name: 'Durchführung gegenzeichnen',
+    schema: GegenzeichnenBodySchema,
+    endpunkt: ENDPUNKTE.durchfuehrungGegenzeichnen,
+    ohne: {},
+  },
+  {
+    name: 'Kontrollaufgabe beim Mandanten bestätigen',
+    schema: DurchfuehrungBestaetigenBodySchema,
+    endpunkt: ENDPUNKTE.portalAufgabeBestaetigen,
+    ohne: {},
   },
 ];
 

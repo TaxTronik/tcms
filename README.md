@@ -420,8 +420,9 @@ kommt aus dem aktuell gültigen Kontrollstand – ein Zuständigkeitswechsel wir
 begonnene und eingereichte Durchführungen; Schritte, Kennzahlen und Mindestnachweise bleiben am
 geplanten Stand, abgeschlossene Durchführungen behalten den Stand ihrer Durchführung.
 Speichern und Einreichen nehmen den gesehenen Stand `bisher` (Merkmal `inhalt` aus Detail,
-Kontrollaufgabe oder Speichern), Entfallen freigeben den gesehenen Antrag `antrag`
-(`entfallenAntrag` im Detail); weicht er ab, `409`. Solange ein Entfallen-Antrag offen ist, wird
+Kontrollaufgabe oder Speichern), Gegenzeichnen und Bestätigen beim Mandanten die geprüfte Fassung
+`bisher` (Merkmal `fassung`: Inhalt und aktive Nachweise), Entfallen freigeben den gesehenen Antrag
+`antrag` (`entfallenAntrag` im Detail); weicht er ab, `409`. Solange ein Entfallen-Antrag offen ist, wird
 nicht durchgeführt (Beginnen, Speichern, Nachweise, Einreichen `409`).
 Einzeilige Texte (`einzeilig`: Mandantenname, Rechtsform, Kontaktfunktion, alle Titel und Namen
 einschließlich der Vorlagendaten von Nachrichten und der Namen eingefrorener Beschreibungen,

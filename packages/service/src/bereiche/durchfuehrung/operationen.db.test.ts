@@ -36,6 +36,8 @@ import {
   reicheEin,
   speichere,
   verweis,
+  zeichneGegen,
+  bestaetige,
   type Fall,
 } from './testfall';
 
@@ -121,11 +123,8 @@ describe.skipIf(!AKTIV)('Durchführung: Operationen gegen PostgreSQL', () => {
             begruendung: BEGRUENDUNG,
           }),
       ],
-      [
-        'gegenzeichnen',
-        (c, d, m) => gegenzeichneDurchfuehrung(c, { mandantId: m, durchfuehrungId: d }),
-      ],
-      ['bestätigen', (c, d, m) => bestaetigeDurchfuehrung(c, { mandantId: m, durchfuehrungId: d })],
+      ['gegenzeichnen', (c, d, m) => zeichneGegen(c, { mandantId: m, durchfuehrungId: d })],
+      ['bestätigen', (c, d, m) => bestaetige(c, { mandantId: m, durchfuehrungId: d })],
       [
         'entfallen beantragen',
         (c, d, m) =>
@@ -689,7 +688,7 @@ describe.skipIf(!AKTIV)('Durchführung: Operationen gegen PostgreSQL', () => {
   describe('gegenzeichnen', () => {
     it('ohne Befund durch die zugewiesene Gegenzeichnung; Nachweise gesperrt; Audit', async () => {
       const did = await eingereicht();
-      const r = await f.dienst(a.pruefer, (ctx) => gegenzeichneDurchfuehrung(ctx, ziel(did)));
+      const r = await f.dienst(a.pruefer, (ctx) => zeichneGegen(ctx, ziel(did)));
       expect(r).toEqual({ durchfuehrungId: did, status: 'OHNE_BEFUND', feststellung: null });
       const z = await zeile(did);
       expect(z.gegengezeichnetVon).toBe(f.p.pruefer);
@@ -712,7 +711,7 @@ describe.skipIf(!AKTIV)('Durchführung: Operationen gegen PostgreSQL', () => {
         risikoIds: [f.risiko],
       };
       const r = await f.dienst(a.pruefer, (ctx) =>
-        gegenzeichneDurchfuehrung(ctx, { ...ziel(did), feststellung }),
+        zeichneGegen(ctx, { ...ziel(did), feststellung }),
       );
       expect(r.status).toBe('MIT_BEFUND');
       expect(r.feststellung?.nummer).toBe('F-2026-001');
@@ -729,9 +728,7 @@ describe.skipIf(!AKTIV)('Durchführung: Operationen gegen PostgreSQL', () => {
       expect(ev[0]!.detail).toMatchObject({ auswirkung: 'UNKLAR', auswirkungAngegeben: 'NEIN' });
       // Mit Würdigungsrecht bleibt „NEIN".
       const d2 = await eingereicht('k1', 'MIT_BEFUND');
-      const r2 = await f.dienst(a.bt, (ctx) =>
-        gegenzeichneDurchfuehrung(ctx, { ...ziel(d2), feststellung }),
-      );
+      const r2 = await f.dienst(a.bt, (ctx) => zeichneGegen(ctx, { ...ziel(d2), feststellung }));
       const fs2 = await f.tx((tx) =>
         tx.feststellung.findUniqueOrThrow({ where: { id: r2.feststellung!.id } }),
       );
@@ -747,13 +744,11 @@ describe.skipIf(!AKTIV)('Durchführung: Operationen gegen PostgreSQL', () => {
         schwere: 'MITTEL' as const,
         auswirkung: 'UNKLAR' as const,
       };
-      const e1 = await fehlerVon(
-        f.dienst(a.pruefer, (ctx) => gegenzeichneDurchfuehrung(ctx, ziel(did))),
-      );
+      const e1 = await fehlerVon(f.dienst(a.pruefer, (ctx) => zeichneGegen(ctx, ziel(did))));
       expect(e1.code).toBe('UNGUELTIG');
       const e2 = await fehlerVon(
         f.dienst(a.pruefer, (ctx) =>
-          gegenzeichneDurchfuehrung(ctx, {
+          zeichneGegen(ctx, {
             ...ziel(did),
             feststellung: { ...basis, risikoIds: [f.risikoB] },
           }),
@@ -764,7 +759,7 @@ describe.skipIf(!AKTIV)('Durchführung: Operationen gegen PostgreSQL', () => {
       const ohne = await eingereicht();
       const e3 = await fehlerVon(
         f.dienst(a.pruefer, (ctx) =>
-          gegenzeichneDurchfuehrung(ctx, {
+          zeichneGegen(ctx, {
             ...ziel(ohne),
             feststellung: { ...basis, risikoIds: [f.risiko] },
           }),
@@ -784,21 +779,17 @@ describe.skipIf(!AKTIV)('Durchführung: Operationen gegen PostgreSQL', () => {
         a.bearbeiter,
         f.kanzlei(f.p.bearbeiter, { bt: true, zustaendig: true, admin: true }),
       ]) {
-        const e = await fehlerVon(
-          f.dienst(wer, (ctx) => gegenzeichneDurchfuehrung(ctx, ziel(did))),
-        );
+        const e = await fehlerVon(f.dienst(wer, (ctx) => zeichneGegen(ctx, ziel(did))));
         expect([e.code, e.grund]).toEqual(['NICHT_BERECHTIGT', 'VIER_AUGEN']);
       }
       for (const wer of [a.kollege, a.vertretung]) {
-        const e = await fehlerVon(
-          f.dienst(wer, (ctx) => gegenzeichneDurchfuehrung(ctx, ziel(did))),
-        );
+        const e = await fehlerVon(f.dienst(wer, (ctx) => zeichneGegen(ctx, ziel(did))));
         expect([e.code, e.grund]).toEqual(['NICHT_BERECHTIGT', 'GEGENZEICHNEN']);
         expect(e.message).toMatch(/zugewiesene Gegenzeichnung/);
       }
       expect((await zeile(did)).status).toBe('ZUR_GEGENZEICHNUNG');
       // Die zugewiesene Gegenzeichnung ist nicht beteiligt und darf.
-      await f.dienst(a.pruefer, (ctx) => gegenzeichneDurchfuehrung(ctx, ziel(did)));
+      await f.dienst(a.pruefer, (ctx) => zeichneGegen(ctx, ziel(did)));
     });
 
     it('Vier-Augen: wer gespeichert hat, ist beteiligt – auch als zugewiesene Gegenzeichnung', async () => {
@@ -823,9 +814,7 @@ describe.skipIf(!AKTIV)('Durchführung: Operationen gegen PostgreSQL', () => {
         });
       });
       await f.dienst(a.bearbeiter, (ctx) => reicheEin(ctx, ziel(did)));
-      const e = await fehlerVon(
-        f.dienst(a.pruefer, (ctx) => gegenzeichneDurchfuehrung(ctx, ziel(did))),
-      );
+      const e = await fehlerVon(f.dienst(a.pruefer, (ctx) => zeichneGegen(ctx, ziel(did))));
       expect([e.code, e.grund]).toEqual(['NICHT_BERECHTIGT', 'VIER_AUGEN']);
       expect(e.message).toMatch(/Vier-Augen/);
     });
@@ -842,10 +831,8 @@ describe.skipIf(!AKTIV)('Durchführung: Operationen gegen PostgreSQL', () => {
           risikoIds: [f.risiko],
         };
         const r = await Promise.allSettled([
-          f.dienst(a.pruefer, (ctx) =>
-            gegenzeichneDurchfuehrung(ctx, { ...ziel(did), feststellung }),
-          ),
-          f.dienst(a.bt, (ctx) => gegenzeichneDurchfuehrung(ctx, { ...ziel(did), feststellung })),
+          f.dienst(a.pruefer, (ctx) => zeichneGegen(ctx, { ...ziel(did), feststellung })),
+          f.dienst(a.bt, (ctx) => zeichneGegen(ctx, { ...ziel(did), feststellung })),
         ]);
         expect(
           r.filter((x) => x.status === 'fulfilled'),
@@ -865,7 +852,7 @@ describe.skipIf(!AKTIV)('Durchführung: Operationen gegen PostgreSQL', () => {
       for (let runde = 0; runde < 3; runde++) {
         const did = await eingereicht();
         const r = await Promise.allSettled([
-          f.dienst(a.pruefer, (ctx) => gegenzeichneDurchfuehrung(ctx, ziel(did))),
+          f.dienst(a.pruefer, (ctx) => zeichneGegen(ctx, ziel(did))),
           f.dienst(a.bt, (ctx) =>
             weiseDurchfuehrungZurueck(ctx, { ...ziel(did), begruendung: BEGRUENDUNG }),
           ),
@@ -878,29 +865,118 @@ describe.skipIf(!AKTIV)('Durchführung: Operationen gegen PostgreSQL', () => {
     });
   });
 
+  describe('geprüfte Fassung beim Gegenzeichnen und Bestätigen (TS-05)', () => {
+    /** Einreichung zurückweisen, ändern und erneut einreichen – zwischen Lesen und Abzeichnen. */
+    const ueberarbeite = async (
+      did: string,
+      wer: Akteur,
+      aendern: (ctx: DienstKontext) => Promise<unknown>,
+    ) => {
+      await f.dienst(a.bt, (ctx) =>
+        weiseDurchfuehrungZurueck(ctx, { ...ziel(did), begruendung: BEGRUENDUNG }),
+      );
+      await f.dienst(wer, aendern);
+      await f.dienst(wer, (ctx) => reicheEin(ctx, ziel(did)));
+    };
+    const tauscheNachweis = (did: string) => async (ctx: DienstKontext) => {
+      const alt = await ctx.tx.nachweis.findFirstOrThrow({
+        where: { durchfuehrungId: did, entferntAm: null },
+        orderBy: { id: 'asc' },
+      });
+      await entferneNachweis(ctx, { ...ziel(did), nachweisId: alt.id });
+      await haengeNachweisAn(ctx, { ...ziel(did), verweis: verweis() });
+    };
+    const andereWerte = (did: string) => (ctx: DienstKontext) =>
+      speichere(ctx, {
+        ...ziel(did),
+        ...vollstaendig(),
+        ergebnisKommentar: 'Zweite Fassung mit anderem Inhalt.',
+      });
+
+    it.each([
+      ['anderer Inhalt', andereWerte],
+      ['ausgetauschter Nachweis bei gleichem Inhalt', tauscheNachweis],
+    ])('Gegenzeichnen nach neuer Einreichung (%s) → KONFLIKT', async (_name, aendern) => {
+      const did = await eingereicht();
+      const gesehen = await f.dienst(a.pruefer, (ctx) => ladeDurchfuehrung(ctx, ziel(did)));
+      await ueberarbeite(did, a.bearbeiter, aendern(did));
+      const e = await fehlerVon(
+        f.dienst(a.pruefer, (ctx) =>
+          gegenzeichneDurchfuehrung(ctx, { ...ziel(did), bisher: gesehen.fassung }),
+        ),
+      );
+      expect(e.code).toBe('KONFLIKT');
+      expect(e.message).toMatch(/erneut eingereicht/);
+      expect(await zeile(did)).toMatchObject({
+        status: 'ZUR_GEGENZEICHNUNG',
+        gegengezeichnetVon: null,
+      });
+      // Mit der neu geladenen Fassung gelingt es; das Audit bindet sie.
+      const neu = await f.dienst(a.pruefer, (ctx) => ladeDurchfuehrung(ctx, ziel(did)));
+      await f.dienst(a.pruefer, (ctx) =>
+        gegenzeichneDurchfuehrung(ctx, { ...ziel(did), bisher: neu.fassung }),
+      );
+      const ev = await audit(did, 'tcms.durchfuehrung.gegengezeichnet');
+      expect(ev[0]!.detail).toMatchObject({ inhalt: neu.inhalt, fassung: neu.fassung });
+    });
+
+    it.each([
+      ['anderer Inhalt', andereWerte],
+      ['ausgetauschte Anlage bei gleichem Inhalt', tauscheNachweis],
+    ])('Bestätigen beim Mandanten nach neuer Einreichung (%s) → KONFLIKT', async (_n, aendern) => {
+      const did = await eingereicht('k2');
+      const gesehen = await f.dienst(a.gv, (ctx) => ladeKontrollaufgabe(ctx, ziel(did)));
+      await ueberarbeite(did, a.ma, aendern(did));
+      const e = await fehlerVon(
+        f.dienst(a.gv, (ctx) =>
+          bestaetigeDurchfuehrung(ctx, { ...ziel(did), bisher: gesehen.fassung }),
+        ),
+      );
+      expect(e.code).toBe('KONFLIKT');
+      expect((await zeile(did)).mandantBestaetigtVon).toBeNull();
+      const neu = await f.dienst(a.gv, (ctx) => ladeKontrollaufgabe(ctx, ziel(did)));
+      await f.dienst(a.gv, (ctx) =>
+        bestaetigeDurchfuehrung(ctx, { ...ziel(did), bisher: neu.fassung }),
+      );
+      const ev = await audit(did, 'tcms.durchfuehrung.mandant_bestaetigt');
+      expect(ev[0]!.detail).toMatchObject({ fassung: neu.fassung });
+    });
+
+    it('Upload ändert die Fassung, nicht das Merkmal `inhalt` (Speichern bleibt möglich)', async () => {
+      const did = await f.durchfuehrung('k1');
+      await f.dienst(a.bearbeiter, (ctx) => speichere(ctx, { ...ziel(did), ...vollstaendig() }));
+      const vorher = await f.dienst(a.bearbeiter, (ctx) => ladeDurchfuehrung(ctx, ziel(did)));
+      await f.dienst(a.bearbeiter, (ctx) =>
+        haengeNachweisAn(ctx, { ...ziel(did), verweis: verweis() }),
+      );
+      const nachher = await f.dienst(a.bearbeiter, (ctx) => ladeDurchfuehrung(ctx, ziel(did)));
+      expect(nachher.inhalt).toBe(vorher.inhalt);
+      expect(nachher.fassung).not.toBe(vorher.fassung);
+      expect([vorher.fassung, nachher.fassung].every((x) => /^[0-9a-f]{64}$/.test(x))).toBe(true);
+    });
+  });
+
   describe('Portal: Mandanten-Kontrolle mit Bestätigung durch eine zweite Person', () => {
     it('Mitarbeiter führt durch, GV bestätigt, Kanzlei zeichnet gegen', async () => {
       const did = await eingereicht('k2');
       const ev = await audit(did, 'tcms.durchfuehrung.eingereicht');
       expect(ev[0]!.detail).toMatchObject({ kanal: 'Portal' });
       // Vor der Bestätigung keine Gegenzeichnung durch die Kanzlei.
-      const e0 = await fehlerVon(
-        f.dienst(a.bt, (ctx) => gegenzeichneDurchfuehrung(ctx, ziel(did))),
-      );
+      const e0 = await fehlerVon(f.dienst(a.bt, (ctx) => zeichneGegen(ctx, ziel(did))));
       expect(e0.code).toBe('KONFLIKT');
-      await f.dienst(a.gv, (ctx) => bestaetigeDurchfuehrung(ctx, ziel(did)));
+      await f.dienst(a.gv, (ctx) => bestaetige(ctx, ziel(did)));
       expect((await zeile(did)).mandantBestaetigtVon).toBe(f.p.gv);
-      const r = await f.dienst(a.bt, (ctx) => gegenzeichneDurchfuehrung(ctx, ziel(did)));
+      const r = await f.dienst(a.bt, (ctx) => zeichneGegen(ctx, ziel(did)));
       expect(r.status).toBe('OHNE_BEFUND');
     });
 
     it('Bestätigen: nicht durch Beteiligte, nicht durch die Kanzlei, nicht ohne Sichtbarkeit', async () => {
       const did = await eingereicht('k2');
-      const e1 = await fehlerVon(f.dienst(a.ma, (ctx) => bestaetigeDurchfuehrung(ctx, ziel(did))));
+      const e1 = await fehlerVon(f.dienst(a.ma, (ctx) => bestaetige(ctx, ziel(did))));
       expect([e1.code, e1.grund]).toEqual(['NICHT_BERECHTIGT', 'VIER_AUGEN']);
-      const e2 = await fehlerVon(f.dienst(a.bt, (ctx) => bestaetigeDurchfuehrung(ctx, ziel(did))));
+      const e2 = await fehlerVon(f.dienst(a.bt, (ctx) => bestaetige(ctx, ziel(did))));
       expect([e2.code, e2.grund]).toEqual(['NICHT_BERECHTIGT', 'PARTEI']);
-      const e3 = await fehlerVon(f.dienst(a.ma3, (ctx) => bestaetigeDurchfuehrung(ctx, ziel(did))));
+      const e3 = await fehlerVon(f.dienst(a.ma3, (ctx) => bestaetige(ctx, ziel(did))));
       expect(e3.code).toBe('NICHT_GEFUNDEN');
       expect((await zeile(did)).mandantBestaetigtVon).toBeNull();
     });
@@ -908,7 +984,7 @@ describe.skipIf(!AKTIV)('Durchführung: Operationen gegen PostgreSQL', () => {
     it('Zurückweisung und erneute Einreichung zeigen keine Bestätigung der vorigen Prüfrunde', async () => {
       const did = await eingereicht('k2');
       const detail = () => f.dienst(a.bt, (ctx) => ladeDurchfuehrung(ctx, ziel(did)));
-      await f.dienst(a.gv, (ctx) => bestaetigeDurchfuehrung(ctx, ziel(did)));
+      await f.dienst(a.gv, (ctx) => bestaetige(ctx, ziel(did)));
       expect(await detail()).toMatchObject({
         mandantBestaetigtVon: f.p.gv,
         mandantBestaetigtAm: expect.any(String),
@@ -925,7 +1001,7 @@ describe.skipIf(!AKTIV)('Durchführung: Operationen gegen PostgreSQL', () => {
         mandantBestaetigtVon: null,
         mandantBestaetigtAm: null,
       });
-      await f.dienst(a.tcb, (ctx) => bestaetigeDurchfuehrung(ctx, ziel(did)));
+      await f.dienst(a.tcb, (ctx) => bestaetige(ctx, ziel(did)));
       expect(await detail()).toMatchObject({
         mandantBestaetigtVon: f.p.tcb,
         mandantBestaetigtAm: expect.any(String),
@@ -967,8 +1043,8 @@ describe.skipIf(!AKTIV)('Durchführung: Operationen gegen PostgreSQL', () => {
       for (let runde = 0; runde < 3; runde++) {
         const did = await eingereicht('k2');
         const r = await Promise.allSettled([
-          f.dienst(a.gv, (ctx) => bestaetigeDurchfuehrung(ctx, ziel(did))),
-          f.dienst(a.tcb, (ctx) => bestaetigeDurchfuehrung(ctx, ziel(did))),
+          f.dienst(a.gv, (ctx) => bestaetige(ctx, ziel(did))),
+          f.dienst(a.tcb, (ctx) => bestaetige(ctx, ziel(did))),
         ]);
         expect(r.filter((x) => x.status === 'fulfilled')).toHaveLength(1);
         expect((r.find((x) => x.status === 'rejected') as PromiseRejectedResult).reason.code).toBe(
@@ -1075,7 +1151,7 @@ describe.skipIf(!AKTIV)('Durchführung: Operationen gegen PostgreSQL', () => {
   describe('Nachtrag', () => {
     it('zu abgeschlossener Durchführung: neue verknüpfte Durchführung, Original unverändert', async () => {
       const did = await eingereicht();
-      await f.dienst(a.pruefer, (ctx) => gegenzeichneDurchfuehrung(ctx, ziel(did)));
+      await f.dienst(a.pruefer, (ctx) => zeichneGegen(ctx, ziel(did)));
       const vorher = await zeile(did);
       const r = await f.dienst(a.bearbeiter, (ctx) =>
         legeNachtragAn(ctx, { ...ziel(did), begruendung: BEGRUENDUNG }),
@@ -1108,7 +1184,7 @@ describe.skipIf(!AKTIV)('Durchführung: Operationen gegen PostgreSQL', () => {
         );
         await g.dienst(b.bearbeiter, (ctx) => reicheEin(ctx, zielG(did)));
         await g.dienst(b.pruefer, (ctx) =>
-          gegenzeichneDurchfuehrung(ctx, {
+          zeichneGegen(ctx, {
             ...zielG(did),
             ...(ergebnis === 'MIT_BEFUND'
               ? {
@@ -1151,7 +1227,7 @@ describe.skipIf(!AKTIV)('Durchführung: Operationen gegen PostgreSQL', () => {
       );
       expect(e1.code).toBe('KONFLIKT');
       const did = await eingereicht();
-      await f.dienst(a.pruefer, (ctx) => gegenzeichneDurchfuehrung(ctx, ziel(did)));
+      await f.dienst(a.pruefer, (ctx) => zeichneGegen(ctx, ziel(did)));
       const e2 = await fehlerVon(
         f.dienst(a.kollege, (ctx) =>
           legeNachtragAn(ctx, { ...ziel(did), begruendung: BEGRUENDUNG }),
@@ -1159,8 +1235,8 @@ describe.skipIf(!AKTIV)('Durchführung: Operationen gegen PostgreSQL', () => {
       );
       expect([e2.code, e2.grund]).toEqual(['NICHT_BERECHTIGT', 'BEARBEITEN']);
       const d2 = await eingereicht('k2');
-      await f.dienst(a.gv, (ctx) => bestaetigeDurchfuehrung(ctx, ziel(d2)));
-      await f.dienst(a.bt, (ctx) => gegenzeichneDurchfuehrung(ctx, ziel(d2)));
+      await f.dienst(a.gv, (ctx) => bestaetige(ctx, ziel(d2)));
+      await f.dienst(a.bt, (ctx) => zeichneGegen(ctx, ziel(d2)));
       const e3 = await fehlerVon(
         f.dienst(a.gv, (ctx) => legeNachtragAn(ctx, { ...ziel(d2), begruendung: BEGRUENDUNG })),
       );
@@ -1170,7 +1246,7 @@ describe.skipIf(!AKTIV)('Durchführung: Operationen gegen PostgreSQL', () => {
     it('TS-05: zwei gleichzeitige Nachträge → genau einer', async () => {
       for (let runde = 0; runde < 3; runde++) {
         const did = await eingereicht();
-        await f.dienst(a.pruefer, (ctx) => gegenzeichneDurchfuehrung(ctx, ziel(did)));
+        await f.dienst(a.pruefer, (ctx) => zeichneGegen(ctx, ziel(did)));
         const r = await Promise.allSettled([
           f.dienst(a.bearbeiter, (ctx) =>
             legeNachtragAn(ctx, { ...ziel(did), begruendung: BEGRUENDUNG }),
