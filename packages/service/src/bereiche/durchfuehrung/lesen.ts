@@ -88,7 +88,8 @@ export function nachweisAntwort(n: Nachweiszeile) {
   };
 }
 
-function verlaufText(
+/** Text eines Verlaufseintrags; jede Aktion, die in den Verlauf gelangt, hat einen eigenen Fall. */
+export function verlaufText(
   aktion: string,
   detail: Record<string, unknown>,
   partei: 'KANZLEI' | 'MANDANT',
@@ -125,8 +126,12 @@ function verlaufText(
         : 'Entfallen-Antrag zurückgezogen';
     case 'tcms.durchfuehrung.nachtrag_angelegt':
       return `Nachtrag angelegt: ${s('begruendung')}`;
+    case 'tcms.durchfuehrung.ausserplanmaessig':
+      return s('anlass') ? `außerplanmäßig angelegt (${s('anlass')})` : 'außerplanmäßig angelegt';
     case 'tcms.feststellung.erfasst':
       return `Feststellung ${s('nummer')} erfasst`;
+    case 'tcms.feststellung.nachkontrolle':
+      return `als Nachkontrolle mit Feststellung ${s('nummer')} verknüpft`;
     default: {
       const teil = aktion.split('.').pop() ?? aktion;
       return teil.replace(/_/g, ' ');

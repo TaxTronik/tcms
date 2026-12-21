@@ -16,6 +16,7 @@ import {
   type Akteur,
 } from '@tcms/contract';
 import type { DienstKontext } from '../../kontext';
+import { ladeDurchfuehrung } from '../durchfuehrung/lesen';
 import {
   aktualisiereWuerdigung,
   beantrageFeststellungVerwerfen,
@@ -1074,6 +1075,31 @@ describe.skipIf(!AKTIV)('Feststellungen gegen PostgreSQL', () => {
       (await inTenant(w, (tx) => tx.feststellung.findUniqueOrThrow({ where: { id: f.id } })))
         .status,
     ).toBe('MASSNAHMEN_OFFEN');
+  });
+
+  it('Nachkontrolle: Der Verlauf der Durchführung nennt Anlass und Feststellung in Worten', async () => {
+    const f = await neueFeststellung(w, { status: 'MASSNAHMEN_OFFEN' });
+    const nk = await im(A.hb, (ctx) =>
+      legeNachkontrolleAn(ctx, {
+        mandantId: w.mandant,
+        feststellungId: f.id,
+        kontrolleId: w.kontrolle,
+        faelligAm: '2026-12-01',
+      }),
+    );
+    const d = await im(A.hb, (ctx) =>
+      ladeDurchfuehrung(ctx, { mandantId: w.mandant, durchfuehrungId: nk.durchfuehrungId }),
+    );
+    expect(d.verlauf.map((v) => [v.aktion, v.text]).sort()).toEqual([
+      [
+        'tcms.durchfuehrung.ausserplanmaessig',
+        `außerplanmäßig angelegt (Nachkontrolle ${f.nummer})`,
+      ],
+      [
+        'tcms.feststellung.nachkontrolle',
+        `als Nachkontrolle mit Feststellung ${f.nummer} verknüpft`,
+      ],
+    ]);
   });
 
   it('weiter: nicht nach „geschlossen“, solange das Verwerfen beantragt ist', async () => {
