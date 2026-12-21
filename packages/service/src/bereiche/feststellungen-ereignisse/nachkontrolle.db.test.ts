@@ -30,6 +30,7 @@ import {
   verweis,
   type Fall,
 } from '../durchfuehrung/testfall';
+import { ladeArbeitskorb } from '../lesepfade/arbeitskorb';
 import { ladePortalUebersicht } from '../lesepfade/portal';
 import {
   erfasseFeststellung,
@@ -358,6 +359,27 @@ describe.skipIf(!AKTIV)('Nachkontrolle: maßgeblicher Stand', () => {
     // Die Kanzlei sieht den Bezug weiter.
     const kanzlei = await x.im(A.bearbeiter, (ctx) => ladeDurchfuehrung(ctx, d));
     expect(kanzlei.anlass).toBe(`Nachkontrolle ${nummer}`);
+  });
+
+  it('Arbeitskorb der Kanzlei nennt die Nummer der Feststellung weiter (Befund 41)', async () => {
+    const f = await baueFall();
+    const A = akteure(f);
+    const x = await aufbau(f);
+    const { nummer } = await x.detail();
+    const nk = await x.im(A.bt, (ctx) =>
+      legeNachkontrolleAn(ctx, {
+        mandantId: f.mandant,
+        feststellungId: x.id,
+        kontrolleId: f.k1.id,
+        faelligAm: x.uhr.tag,
+      }),
+    );
+    const korb = await x.im(A.bearbeiter, (ctx) =>
+      ladeArbeitskorb(ctx, { mandantIds: [f.mandant], bt: [], hb: [f.mandant] }),
+    );
+    expect(korb.durchfuehrungen.find((d) => d.id === nk.durchfuehrungId)?.periode).toBe(
+      `außerplanmäßig (Nachkontrolle ${nummer})`,
+    );
   });
 
   it('Portal: Nachtrag zu einem älteren Eintrag nennt die Nummer weder selbst noch im Original (Befund 41)', async () => {

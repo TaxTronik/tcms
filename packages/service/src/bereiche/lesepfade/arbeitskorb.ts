@@ -30,6 +30,7 @@ import {
   type FeststellungView,
   type TcmsKontext,
 } from '../../kern/tcms-kontext';
+import { periodeFuerKanzlei } from '../../kern/nachkontrolle-label';
 import { heuteDatum } from '../../kern/zeit';
 import type { DienstKontext } from '../../kontext';
 import {
@@ -144,6 +145,7 @@ export async function ladeArbeitskorb(
         select: {
           id: true,
           periodeLabel: true,
+          anlass: true,
           entfallenBegruendung: true,
           entfallenVon: true,
           kontrolle: { select: { code: true, programmId: true } },
@@ -192,7 +194,7 @@ export async function ladeArbeitskorb(
         id: d.id,
         code: d.code,
         titel: d.titel,
-        periode: d.periodeLabel,
+        periode: periodeFuerKanzlei(d),
         faelligAm: d.faelligAm,
         tage,
         anzeige: d.anzeige,
@@ -242,7 +244,7 @@ export async function ladeArbeitskorb(
         id: d.id,
         code: d.code,
         titel: d.titel,
-        periode: d.periodeLabel,
+        periode: periodeFuerKanzlei(d),
         faelligAm: d.faelligAm,
         tage: tageZwischen(heute, d.faelligAm),
         anzeige: d.anzeige,
@@ -314,7 +316,7 @@ export async function ladeArbeitskorb(
             art: 'ENTFALLEN',
             key: d.id,
             objektId: d.id,
-            titel: `${d.kontrolle.code} · ${d.periodeLabel}`,
+            titel: `${d.kontrolle.code} · ${periodeFuerKanzlei(d)}`,
             detail: 'Entfallen der Durchführung',
             begruendung: d.entfallenBegruendung,
             beantragtVon: d.entfallenVon ? [d.entfallenVon] : [],
