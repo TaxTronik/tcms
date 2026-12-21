@@ -1016,9 +1016,12 @@ function berechne(
       gemeldetVon: e.gemeldetVon,
       gemeldetAm: e.gemeldetAm,
       ereignisDatum: e.ereignisDatum,
-      ...ereignisZumStand(e, nachStand(e.id), ende),
+      ...ereignisZumStand(e, nachStand(e.id), ende, bisStand(e.id)),
       folgen: e.folgen.flatMap((f) => {
-        const amStand = folgeZumStand(f, nachStand(f.id), ende);
+        const amStand = folgeZumStand(f, nachStand(f.id), ende, {
+          ereignis: nachStand(e.id),
+          frueher: bisStand(f.id),
+        });
         if (!amStand) return [];
         return [
           {

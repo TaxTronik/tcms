@@ -148,7 +148,7 @@ function offeneNeubewertungsFolgen(
       ...(ereignisIds ? { ereignisId: { in: [...ereignisIds] } } : {}),
       ereignis: { programmId, status: { in: ['NEU', 'IN_TRIAGE'] } },
     },
-    select: { id: true, ereignisId: true },
+    select: { id: true, ereignisId: true, objektId: true },
     orderBy: { id: 'asc' },
   });
 }
@@ -234,7 +234,16 @@ async function erledigeEreignisFolgen(
       objektTyp: 'Ereignis',
       objektId: e.id,
       programmId,
-      detail: { nummer: e.nummer, folge: 'RISIKO_NEU_BEWERTEN', ziel: code, durch: 'Neubewertung' },
+      detail: {
+        nummer: e.nummer,
+        folge: 'RISIKO_NEU_BEWERTEN',
+        ziel: code,
+        durch: 'Neubewertung',
+        // Verknüpftes Objekt davor (hier überschrieben), für frühere Stichtage.
+        folgen: erledigt
+          .filter((f) => f.ereignisId === e.id)
+          .map((f) => ({ id: f.id, objektId: f.objektId })),
+      },
     });
     if (e.status === 'IN_TRIAGE' && ereignisErledigt(e.folgen)) {
       const u = await tx.ereignis.updateMany({

@@ -36,7 +36,9 @@ import { FOLGE_LABEL, statusAm, type FolgeArt } from '@tcms/domain';
 import {
   ereignisZumStand,
   folgeZumStand,
+  ladeFruehereEintraege,
   ladeSpaetereEintraege,
+  type FruehererEintrag,
   type SpaeterEintrag,
 } from '../../kern/rueckrechnung';
 import { auditGrenze, heuteDatum, leseStand, tagesende } from '../../kern/zeit';
@@ -85,14 +87,15 @@ type EreignisRoh = {
   triagiertAm: Date | null;
 };
 
-/** Grunddaten zum Stichtag; `spaeter`: Audit-Einträge des Ereignisses nach dem Stichtag. */
+/** Grunddaten zum Stichtag aus den Audit-Einträgen des Ereignisses danach und davor. */
 function grunddaten(
   e: EreignisRoh,
   ende: Date,
   spaeter: readonly SpaeterEintrag[],
+  frueher: readonly FruehererEintrag[],
 ): Omit<EreignisListenEintrag, 'folgen'> {
   // Stand zum Stichtag wie im Tax-CMS-Kontext (kern/rueckrechnung.ts).
-  const amStand = ereignisZumStand(e, spaeter, ende);
+  const amStand = ereignisZumStand(e, spaeter, ende, frueher);
   return {
     id: e.id,
     nummer: e.nummer,
@@ -126,11 +129,11 @@ export async function ladeEreignisse(
   const kopf = { stand: isoTag(stand), historisch };
   const programm = await programmVon(ctx.tx, mandantId);
   if (!programm) return { ...kopf, programmId: null, ereignisse: [], namen: [] };
-  const spaeter = await ladeSpaetereEintraege(ctx.tx, [programm.id], {
-    historisch,
-    auditEnde: auditGrenze(stand, heute),
-  });
+  const auditZeit = { historisch, auditEnde: auditGrenze(stand, heute) };
+  const spaeter = await ladeSpaetereEintraege(ctx.tx, [programm.id], auditZeit);
+  const frueher = await ladeFruehereEintraege(ctx.tx, [programm.id], auditZeit, spaeter);
   const nachStand = (id: string) => spaeter.get(id) ?? [];
+  const bisStand = (id: string) => frueher.get(id) ?? [];
   const roh = await ctx.tx.ereignis.findMany({
     where: { programmId: programm.id },
     include: { folgen: { orderBy: { id: 'asc' } } },
@@ -139,9 +142,12 @@ export async function ladeEreignisse(
   const ereignisse = roh
     .filter((e) => e.gemeldetAm.getTime() <= ende.getTime())
     .map((e) => ({
-      ...grunddaten(e, ende, nachStand(e.id)),
+      ...grunddaten(e, ende, nachStand(e.id), bisStand(e.id)),
       folgen: e.folgen.flatMap((f) => {
-        const amStand = folgeZumStand(f, nachStand(f.id), ende);
+        const amStand = folgeZumStand(f, nachStand(f.id), ende, {
+          ereignis: nachStand(e.id),
+          frueher: bisStand(f.id),
+        });
         return amStand ? [{ id: f.id, art: f.art, ziel: f.ziel, ...amStand }] : [];
       }),
     }));
@@ -323,15 +329,26 @@ export async function ladeEreignis(
   // Audit-Zeitstempel sind echte Zeit (auditGrenze, kern/zeit.ts).
   const auditEnde = auditGrenze(stand, heute);
   const bisEnde = (a: { at: Date }) => a.at.getTime() <= auditEnde.getTime();
-  const nachStand = (id: string): SpaeterEintrag[] =>
+  const eintraege = (id: string, danach: boolean): FruehererEintrag[] =>
     audits
-      .filter((a) => a.objektId === id && !bisEnde(a))
-      .map((a) => ({ aktion: a.aktion, objektId: a.objektId, detail: det(a) }));
+      .filter((a) => a.objektId === id && bisEnde(a) !== danach)
+      .map((a) => ({
+        aktion: a.aktion,
+        objektId: a.objektId,
+        detail: det(a),
+        actorId: a.actorId,
+        at: a.at,
+      }));
+  const nachStand = (id: string) => eintraege(id, true);
+  const bisStand = (id: string) => eintraege(id, false);
   const folgen: FolgeDetail[] = e.folgen
     .flatMap((f) => {
       // Stand zum Stichtag wie Liste und Kontext (kern/rueckrechnung.ts); später
       // hinzugefügte Folgen gehören nicht zum Stand.
-      const amStand = folgeZumStand(f, nachStand(f.id), ende);
+      const amStand = folgeZumStand(f, nachStand(f.id), ende, {
+        ereignis: nachStand(e.id),
+        frueher: bisStand(f.id),
+      });
       return amStand ? [{ f, ...amStand }] : [];
     })
     .map(({ f, status, objektId }): FolgeDetail => {
@@ -410,11 +427,13 @@ export async function ladeEreignis(
       text: verlaufText(a.aktion, det(a)) ?? '',
     }))
     .reverse();
-  const basis = grunddaten(e, ende, nachStand(e.id));
-  // Verwerfen-Antrag zum Stichtag (kern/rueckrechnung.ts): ein später abgelehnter
-  // Antrag steht nur noch im Audit, mit Person und Zeitpunkt seines Eintrags.
-  const amStand = ereignisZumStand(e, nachStand(e.id), ende);
-  const antragHeute = amStand.verwerfenBegruendung === e.verwerfenBegruendung;
+  const basis = grunddaten(e, ende, nachStand(e.id), bisStand(e.id));
+  // Verwerfen-Antrag zum Stichtag (kern/rueckrechnung.ts): ein später abgelehnter oder
+  // durch den Abschluss geleerter Antrag steht nur noch im Audit, mit Person und Zeitpunkt seines Eintrags.
+  const amStand = ereignisZumStand(e, nachStand(e.id), ende, bisStand(e.id));
+  const antragHeute =
+    amStand.verwerfenBegruendung === e.verwerfenBegruendung &&
+    !nachStand(e.id).some((a) => a.aktion === 'tcms.ereignis.verwerfen_beantragt');
   const antragBisStand = audits
     .filter(
       (a) =>
