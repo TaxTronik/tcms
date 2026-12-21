@@ -51,6 +51,10 @@ import { naechsterFeststellungsschritt, p153Abschliessend, p153Erforderlich } fr
 import type { Protokoll } from '../../audit';
 import { naechsteWiedervorlageNr } from '../../kern/nummern';
 import { heuteDatum } from '../../kern/zeit';
+import {
+  istZuweisungZulaessig,
+  ladeZustaendigkeitsPools,
+} from '../../kern/zustaendigkeit-pruefung';
 import type { DienstKontext } from '../../kontext';
 import {
   beteiligteVon,
@@ -484,14 +488,10 @@ export async function legeMassnahmeAn(
   const verantwortlich = e.verantwortlich.id.toLowerCase();
   return aendere(ctx, async (tx, zeitpunkt) => {
     const f = await ladeZumAendern(ctx, mandantId, e.feststellungId);
-    if (e.verantwortlich.art === 'MANDANT') {
-      const rollen = await tx.mandantKontaktRolle.count({
-        where: { mandantId, kontaktId: verantwortlich, aktiv: true },
-      });
-      if (rollen === 0) {
-        const text = 'Die verantwortliche Person ist für diesen Mandanten nicht zulässig.';
-        throw new DienstFehler('UNGUELTIG', text, { verantwortlich: [text] });
-      }
+    const pools = await ladeZustaendigkeitsPools(tx, mandantId, null);
+    if (!istZuweisungZulaessig(e.verantwortlich, pools)) {
+      const text = 'Die verantwortliche Person ist für diesen Mandanten nicht zulässig.';
+      throw new DienstFehler('UNGUELTIG', text, { verantwortlich: [text] });
     }
     const wv = await naechsteWiedervorlageNr(tx);
     const m = await tx.massnahme.create({

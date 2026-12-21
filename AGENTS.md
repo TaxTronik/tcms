@@ -45,7 +45,8 @@ für KI-Werkzeuge.
   geplante Durchführungen), der Zustellstatus der Nachrichten zu Freigaben
   (`kern/zustellung.ts`), die Zuständigkeitsregel für neue Kontrollstände
   (`kern/zustaendigkeit-pruefung.ts`: Personen je Partei, Kanzleipersonen fail
-  closed, Gegenzeichnung beim Mandanten nur bei Kontrollen des Mandanten) und
+  closed, Gegenzeichnung beim Mandanten nur bei Kontrollen des Mandanten;
+  `istZuweisungZulaessig` für Maßnahmen und Folgen) und
   die Zuständigkeit einer Durchführung
   (`kern/zustaendigkeit.ts`: offene aus dem aktuell gültigen Kontrollstand,
   abgeschlossene aus ihrem eigenen; Inhalt immer aus dem geplanten Stand –

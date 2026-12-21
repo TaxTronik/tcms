@@ -883,6 +883,16 @@ describe.skipIf(!AKTIV)('Feststellungen gegen PostgreSQL', () => {
     expect((await fehlerVon(lege({ id: w.p.hb, art: 'KANZLEI' }, '2026-10-15'))).code).toBe(
       'UNGUELTIG',
     );
+    // Ein Kontakt des Mandanten (aktiv oder ausgeschieden) ist nie Kanzleiperson (Befund 39).
+    for (const id of [w.p.ohneRolle, w.p.ma, w.p.ma.toUpperCase()]) {
+      expect(await fehlerVon(lege({ id, art: 'KANZLEI' }))).toMatchObject({
+        code: 'UNGUELTIG',
+        felder: { verantwortlich: [expect.any(String)] },
+      });
+    }
+    await expect(lege({ id: w.p.leser, art: 'KANZLEI' })).resolves.toMatchObject({
+      id: expect.any(String),
+    });
     expect(await auditZahl(w, a.id, 'tcms.massnahme.angelegt')).toBe(1);
   });
 

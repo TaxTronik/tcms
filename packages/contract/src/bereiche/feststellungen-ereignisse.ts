@@ -103,6 +103,8 @@ export const AnzeigeStatusSchema = z.enum([
  * Person, der eine Aufgabe zugewiesen wird (Maßnahme, Folge). `art` sagt, ob
  * die ID ein Mitarbeiter (KANZLEI) oder ein Mandantenkontakt (MANDANT) der
  * kanzleikonsole ist; Mandantenkontakte prüft der Dienst gegen ihre aktive Rolle.
+ * Ein Kontakt des Mandanten (aktive oder frühere Rolle) mit der Art KANZLEI
+ * ergibt UNGUELTIG; andere unbekannte IDs prüft die kanzleikonsole.
  */
 export const PersonZuweisungSchema = z
   .object({ id: z.uuid(), art: z.enum(['KANZLEI', 'MANDANT']) })

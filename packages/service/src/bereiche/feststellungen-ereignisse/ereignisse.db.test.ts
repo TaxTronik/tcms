@@ -354,6 +354,9 @@ describe.skipIf(!AKTIV)('Ereignisse gegen PostgreSQL', () => {
       [{ folgeId: fs.id }], // ohne Feststellungsangaben
       [{ folgeId: h.id, zustaendig: { id: w.p.ohneRolle, art: 'MANDANT' as const } }],
       [{ folgeId: h.id, zustaendig: { id: w.p.gvFremd, art: 'MANDANT' as const } }],
+      // Kontakte des Mandanten (ausgeschieden, aktiv) sind keine Kanzleipersonen (Befund 39).
+      [{ folgeId: h.id, zustaendig: { id: w.p.ohneRolle, art: 'KANZLEI' as const } }],
+      [{ folgeId: h.id, zustaendig: { id: w.p.ma, art: 'KANZLEI' as const } }],
       [{ folgeId: inaktiv.id }],
       [{ folgeId: h.id }, { folgeId: h.id }], // doppelt
     ]) {

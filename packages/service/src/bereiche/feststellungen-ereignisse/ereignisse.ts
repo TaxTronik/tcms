@@ -42,7 +42,6 @@ import {
   type FolgenAngelegt,
   type FolgenAnlegen,
   type FolgeVerwerfen,
-  type PersonZuweisung,
   type VerweigerungGrund,
 } from '@tcms/contract';
 import type { Tx } from '@tcms/db';
@@ -57,6 +56,10 @@ import {
 import type { Protokoll } from '../../audit';
 import { naechsteEreignisnummer } from '../../kern/nummern';
 import { heuteDatum } from '../../kern/zeit';
+import {
+  istZuweisungZulaessig,
+  ladeZustaendigkeitsPools,
+} from '../../kern/zustaendigkeit-pruefung';
 import type { DienstKontext } from '../../kontext';
 import { gleicheId, kannBearbeiten, zweitePerson } from '../../rechte';
 import { sperreKontrollen, sperreRisiken } from '../risiken-kontrollen/gemeinsam';
@@ -228,19 +231,6 @@ async function triageStart(
     programmId: e.programmId,
     detail: { nummer: e.nummer },
   };
-}
-
-/** Zuständige Person: Kanzleiperson oder Mandantenkontakt mit aktiver Rolle bei diesem Mandanten. */
-async function zuweisungZulaessig(
-  tx: Tx,
-  mandantId: string,
-  p: PersonZuweisung | null | undefined,
-): Promise<boolean> {
-  if (!p || p.art === 'KANZLEI') return true;
-  const n = await tx.mandantKontaktRolle.count({
-    where: { mandantId, kontaktId: p.id.toLowerCase(), aktiv: true },
-  });
-  return n > 0;
 }
 
 /** Folge, die die Neubewertungs-Markierung eines Risikos tragen kann. */
@@ -433,6 +423,7 @@ export async function legeFolgenAn(
       e.programmId,
       kontrollIds.map((k) => k.id),
     );
+    const pools = await ladeZustaendigkeitsPools(tx, mandantId, null);
     const plaene: Plan[] = [];
     const fehler: string[] = [];
     const felder: Record<string, string[]> = {};
@@ -448,7 +439,7 @@ export async function legeFolgenAn(
         throw new DienstFehler('KONFLIKT', 'Eine gewählte Folge ist nicht mehr offen.');
       }
       const label = `${FOLGE_LABEL[folge.art]}${folge.ziel ? ` ${folge.ziel}` : ''}`;
-      if (!(await zuweisungZulaessig(tx, mandantId, wahl.zustaendig))) {
+      if (wahl.zustaendig && !istZuweisungZulaessig(wahl.zustaendig, pools)) {
         melde(i, `${label}: Zuständigkeit ist nicht zulässig.`);
         continue;
       }

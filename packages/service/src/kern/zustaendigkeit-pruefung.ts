@@ -1,7 +1,8 @@
 // =============================================================================
 // Zuständigkeit einer Kontrolle prüfen (gemeinsamer Kern der Bereiche
 // programm-beschreibung – Einrichtungsassistent, Version 1 – und
-// risiken-kontrollen – Risikoaufnahme, Verantwortliche ändern). Eine Regel für
+// risiken-kontrollen – Risikoaufnahme, Verantwortliche ändern) sowie die
+// Zuweisung von Maßnahmen und Folgen (feststellungen-ereignisse). Eine Regel für
 // alle Wege, damit kein Weg einen Kontrollstand anlegt, den ein anderer abweist
 // (Befunde 9/10: Kanzleikontrolle mit Gegenzeichnung beim Mandanten wäre nie
 // abschließbar).
@@ -64,6 +65,18 @@ export function istKanzleiPerson(id: string, p: ZustaendigkeitsPools): boolean {
 /** Mandantenperson: Kontakt mit aktiver Rolle bei diesem Mandanten. */
 export function istMandantPerson(id: string, p: ZustaendigkeitsPools): boolean {
   return p.mandantAktiv.has(klein(id));
+}
+
+/**
+ * Darf eine Aufgabe (Maßnahme, Ereignisfolge) dieser Person zugewiesen werden?
+ * Die angegebene Art muss passen: Mandantenkontakt mit aktiver Rolle oder
+ * Kanzleiperson – ein Kontakt des Mandanten ist auch als „KANZLEI“ keine.
+ */
+export function istZuweisungZulaessig(
+  z: { id: string; art: 'KANZLEI' | 'MANDANT' },
+  p: ZustaendigkeitsPools,
+): boolean {
+  return z.art === 'KANZLEI' ? istKanzleiPerson(z.id, p) : istMandantPerson(z.id, p);
 }
 
 /**
