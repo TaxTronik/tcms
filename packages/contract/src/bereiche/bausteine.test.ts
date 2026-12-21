@@ -105,6 +105,7 @@ function satz(): BausteinSatzDaten {
           oss: true,
           lokaleUstNr: false,
           registrierung: 'PRUEFEN',
+          nichtAktuell: false,
         },
       ],
     },

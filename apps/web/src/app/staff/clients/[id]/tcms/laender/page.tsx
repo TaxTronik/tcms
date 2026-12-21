@@ -129,7 +129,7 @@ export default async function LaenderMonitor({
         schwelle={ctx.schwelle}
         lfd={ctx.fernverkaeufeLfd}
         vorjahr={ctx.fernverkaeufeVorjahr}
-        jahr={(ctx.laenderStand ?? ctx.stand).getUTCFullYear()}
+        jahr={ctx.stand.getUTCFullYear()}
         stand={ctx.laenderStand}
         quelle={ctx.laenderQuelle}
         erfasst={
@@ -221,7 +221,8 @@ export default async function LaenderMonitor({
                               </>
                             ) : null}
                           </div>
-                        ) : ctx.laenderStand && l.stand.getTime() !== ctx.laenderStand.getTime() ? (
+                        ) : l.nichtAktuell ||
+                          (ctx.laenderStand && l.stand.getTime() !== ctx.laenderStand.getTime()) ? (
                           <div className="text-11 text-muted" style={{ whiteSpace: 'nowrap' }}>
                             Stand {fmtDatum(l.stand)}
                           </div>
@@ -229,6 +230,14 @@ export default async function LaenderMonitor({
                       </td>
                       <td>
                         <div className="row-between">
+                          {l.nichtAktuell ? (
+                            <span
+                              className="badge-yellow"
+                              title={`Für ${ctx.stand.getUTCFullYear()} ist noch kein Stand erfasst; der Betrag gilt dem Jahr ${l.stand.getUTCFullYear()}`}
+                            >
+                              nicht aktuell
+                            </span>
+                          ) : null}
                           <span className="mono" style={{ marginLeft: 'auto' }}>
                             {fmtEurGanz(l.fernverkaeufeLfdEur)}
                           </span>

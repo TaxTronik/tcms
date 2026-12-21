@@ -1004,7 +1004,16 @@ export const LaenderSchema = z
     /** Länder aufnehmen und Stände erfassen: wie die Schreiboperationen (`kannBearbeiten`). */
     rechte: BearbeitenRechteSchema,
     /** Stände je Land bis zum Stichtag, neueste zuerst. */
-    historie: z.array(z.object({ land: z.string(), staende: z.array(LandStandSchema) }).strict()),
+    historie: z.array(
+      z
+        .object({
+          land: z.string(),
+          /** Kein Stand im Kalenderjahr des Stichtags (der jüngste gilt einem früheren Jahr). */
+          nichtAktuell: z.boolean(),
+          staende: z.array(LandStandSchema),
+        })
+        .strict(),
+    ),
     /**
      * Feststellungen mit Länderbezug; vertrauliche nur für die Kanzleileitung
      * (Admins/Partner, tcms-s12), für alle anderen nie (RT-01).

@@ -26,7 +26,8 @@ export function SchwellenKarte({
   erfasst: { am: Date; von: string } | null;
 }) {
   const skala = Math.max(lfd, vorjahr, EU_LIEFERSCHWELLE_EUR);
-  const monat = stand ? stand.getUTCMonth() + 1 : 12;
+  // Nur ein Stand aus dem gezeigten Jahr sagt, bis zu welchem Monat es erfasst ist.
+  const monat = stand && stand.getUTCFullYear() === jahr ? stand.getUTCMonth() + 1 : null;
   const MON = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
   const lfdUeber = schwelle.anteilLfd > 1;
   const lfdBadge = lfdUeber
@@ -64,7 +65,8 @@ export function SchwellenKarte({
         <div className="bars" style={{ gap: 14 }}>
           <div className="bar-row">
             <span className="bar-label">
-              {jahr} ({monat === 12 ? 'Jan–Dez' : `Jan–${MON[monat - 1]}`})
+              {jahr} (
+              {monat === null ? 'noch kein Stand' : monat === 1 ? 'Jan' : `Jan–${MON[monat - 1]}`})
             </span>
             <span className="bar-track">
               <span

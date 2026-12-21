@@ -728,6 +728,8 @@ const LAND_FELDER = {
   lokaleUstNr: z.boolean(),
   registrierung: z.enum(['VOLLSTAENDIG', 'FEHLT', 'PRUEFEN']),
 };
+/** Kein Stand im Kalenderjahr des Stichtags: `fernverkaeufeLfdEur` gilt einem früheren Jahr. */
+const LAND_NEU = { nichtAktuell: z.boolean() };
 const FESTSTELLUNG_FELDER = {
   nummer: z.string(),
   titel: z.string(),
@@ -766,7 +768,10 @@ export const BausteinSatzSchema = z
       })
       .strict(),
     LAENDER: z
-      .object({ ...LAENDER_FELDER, laender: z.array(z.object(LAND_FELDER).strict()) })
+      .object({
+        ...LAENDER_FELDER,
+        laender: z.array(z.object({ ...LAND_FELDER, ...LAND_NEU }).strict()),
+      })
       .strict(),
     FESTSTELLUNGEN: z
       .object({ feststellungen: z.array(z.object(FESTSTELLUNG_FELDER).strict()) })
@@ -777,7 +782,7 @@ export type BausteinSatzDaten = z.infer<typeof BausteinSatzSchema>;
 
 /**
  * Bausteine eines eingefrorenen Inhalts (tolerant): dieselben Felder, die
- * später ergänzten (`…_NEU`: Personen-IDs, `gegenzeichnungMandant`) optional.
+ * später ergänzten (`…_NEU`: Personen-IDs, `gegenzeichnungMandant`, `nichtAktuell`) optional.
  * Fehlt `gegenzeichnungMandant`, steht die Endung „ (Mandant)" noch im Namen
  * (`gegenzeichnung`); die Oberfläche zeigt den Namen dann unverändert.
  */
@@ -801,7 +806,10 @@ export const BausteinSatzSnapshotSchema = z.object({
       z.object({ ...VERANTWORTUNG_FELDER, ...z.object(VERANTWORTUNG_NEU).partial().shape }),
     ),
   }),
-  LAENDER: z.object({ ...LAENDER_FELDER, laender: z.array(z.object(LAND_FELDER)) }),
+  LAENDER: z.object({
+    ...LAENDER_FELDER,
+    laender: z.array(z.object({ ...LAND_FELDER, ...z.object(LAND_NEU).partial().shape })),
+  }),
   FESTSTELLUNGEN: z.object({ feststellungen: z.array(z.object(FESTSTELLUNG_FELDER)) }),
 });
 export type BausteinSatzSnapshotDaten = z.infer<typeof BausteinSatzSnapshotSchema>;

@@ -92,6 +92,8 @@ export interface LaenderDaten {
     oss: boolean;
     lokaleUstNr: boolean;
     registrierung: 'VOLLSTAENDIG' | 'FEHLT' | 'PRUEFEN';
+    /** Kein Stand im Kalenderjahr des Stichtags (fehlt in älteren Snapshots). */
+    nichtAktuell?: boolean;
   }[];
 }
 

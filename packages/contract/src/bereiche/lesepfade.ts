@@ -416,6 +416,12 @@ const landSicht = z
     quelle: z.enum(['MANUELL', 'CSV']),
     erfasstVon: personId.nullable(),
     registrierung: z.enum(['VOLLSTAENDIG', 'FEHLT', 'PRUEFEN']),
+    /**
+     * Kein Stand im Kalenderjahr des Stichtags: „laufendes Jahr“ und „Vorjahr“ des Landes meinen
+     * das Jahr von `stand`. Die Summen (`fernverkaeufeLfd`, `fernverkaeufeVorjahr`, `schwelle`)
+     * beziehen sich immer auf das Kalenderjahr des Stichtags.
+     */
+    nichtAktuell: z.boolean(),
   })
   .strict();
 

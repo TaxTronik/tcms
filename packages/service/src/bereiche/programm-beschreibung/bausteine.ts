@@ -169,6 +169,7 @@ export function baueBausteine(k: TcmsKontext, o: BausteinOptionen): BausteinSatz
         oss: l.oss,
         lokaleUstNr: l.lokaleUstNr,
         registrierung: l.registrierung,
+        nichtAktuell: l.nichtAktuell,
       })),
     },
     FESTSTELLUNGEN: {

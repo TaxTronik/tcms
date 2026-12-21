@@ -37,16 +37,17 @@ import {
   bewerteGrundelemente,
   bewertePhasen,
   bewerteSchwelle,
+  fernverkaeufeImJahr,
   GRUPPE_LABEL,
   hoeher,
-  istEuAusland,
+  kalenderjahr,
   katalogRisiko,
   leiteFrequenzAb,
   monatSchluessel,
   p153Offen,
   pruflast,
+  standNichtAktuell,
   statusAm,
-  summeEur,
   ueber,
   type Abschnitt,
   type DurchfuehrungImBetrieb,
@@ -308,6 +309,11 @@ export interface LandView {
   quelle: 'MANUELL' | 'CSV';
   erfasstVon: string | null;
   registrierung: 'VOLLSTAENDIG' | 'FEHLT' | 'PRUEFEN';
+  /**
+   * Kein Stand im Kalenderjahr des Stichtags: „laufendes Jahr“ und „Vorjahr“
+   * meinen das Jahr von `stand`; die Summen rechnen sie um (`fernverkaeufeImJahr`).
+   */
+  nichtAktuell: boolean;
 }
 
 export interface BeschreibungView {
@@ -1200,6 +1206,7 @@ function berechne(
     )
       laenderJe.set(l.land, l);
   }
+  const jahr = kalenderjahr(stand);
   const laender: LandView[] = [...laenderJe.values()]
     .map((l) => ({
       id: l.id,
@@ -1219,12 +1226,18 @@ function berechne(
         : !l.steuersaetzeGeprueftAm
           ? 'PRUEFEN'
           : 'VOLLSTAENDIG') as LandView['registrierung'],
+      nichtAktuell: standNichtAktuell(l.stand, jahr),
     }))
     .sort((a, b) => b.fernverkaeufeLfdEur - a.fernverkaeufeLfdEur);
-  const euLaender = laender.filter((l) => istEuAusland(l.land));
-  // Auf den Cent genau summiert: Gleitkommasummen lägen an der Schwelle knapp daneben.
-  const fernverkaeufeLfd = summeEur(euLaender.map((l) => l.fernverkaeufeLfdEur));
-  const fernverkaeufeVorjahr = summeEur(euLaender.map((l) => l.fernverkaeufeVorjahrEur));
+  const { lfd: fernverkaeufeLfd, vorjahr: fernverkaeufeVorjahr } = fernverkaeufeImJahr(
+    jahr,
+    laender.map((l) => ({
+      land: l.land,
+      lfd: l.fernverkaeufeLfdEur,
+      vorjahr: l.fernverkaeufeVorjahrEur,
+      stand: l.stand,
+    })),
+  );
   const laenderStand = laender.reduce<Date | null>(
     (m, l) => (!m || l.stand > m ? l.stand : m),
     null,

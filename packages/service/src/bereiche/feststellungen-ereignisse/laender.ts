@@ -26,11 +26,13 @@ import {
   bewerteSchwelle,
   EU_LAENDER,
   EU_LIEFERSCHWELLE_EUR,
+  fernverkaeufeImJahr,
   fmtEurGanz,
   fmtMonatJahr,
   istEuAusland,
+  kalenderjahr,
   LAND_NAME,
-  summeEur,
+  standNichtAktuell,
 } from '@tcms/domain';
 import type { Protokoll } from '../../audit';
 import { ladeKontext, type EreignisView, type TcmsKontext } from '../../kern/tcms-kontext';
@@ -270,7 +272,11 @@ export async function ladeLaender(ctx: DienstKontext, eingabe: LaenderLesen): Pr
   return {
     ...kopf,
     programmId: programm.id,
-    historie: [...historie].map(([land, liste]) => ({ land, staende: liste })),
+    historie: [...historie].map(([land, liste]) => ({
+      land,
+      nichtAktuell: standNichtAktuell(alsTag(liste[0]!.stand), kalenderjahr(stand)),
+      staende: liste,
+    })),
     feststellungen: [...fJe].map(([land, eintraege]) => ({ land, eintraege })),
     // Jüngster Stand je Land (Historie: neueste zuerst).
     bezuege: laenderBezuege(
@@ -347,15 +353,23 @@ function juengsteJeLand(staende: StandZeile[]): Map<string, StandZeile> {
   return m;
 }
 
-function summen(
-  m: Map<string, { land: string; fernverkaeufeLfdEur: unknown; fernverkaeufeVorjahrEur: unknown }>,
-) {
-  // Auf den Cent genau, unabhängig von der Reihenfolge der Länder.
-  const eu = [...m.values()].filter((s) => istEuAusland(s.land));
-  return {
-    lfd: summeEur(eu.map((s) => Number(s.fernverkaeufeLfdEur))),
-    vj: summeEur(eu.map((s) => Number(s.fernverkaeufeVorjahrEur))),
-  };
+type Umsatz = Pick<
+  StandZeile,
+  'land' | 'stand' | 'fernverkaeufeLfdEur' | 'fernverkaeufeVorjahrEur'
+>;
+
+/** Summen je Kalenderjahr (`fernverkaeufeImJahr`, dieselbe Regel wie im Kontext). */
+function summen(jahr: number, m: Map<string, Umsatz>) {
+  const s = fernverkaeufeImJahr(
+    jahr,
+    [...m.values()].map((x) => ({
+      land: x.land,
+      lfd: Number(x.fernverkaeufeLfdEur),
+      vorjahr: Number(x.fernverkaeufeVorjahrEur),
+      stand: x.stand,
+    })),
+  );
+  return { lfd: s.lfd, vj: s.vorjahr };
 }
 
 /**
@@ -382,10 +396,7 @@ async function schreibeStaende(
     orderBy: [{ stand: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
   });
   const vorher = juengsteJeLand(alle);
-  const nachher = new Map<
-    string,
-    { land: string; fernverkaeufeLfdEur: unknown; fernverkaeufeVorjahrEur: unknown }
-  >(vorher);
+  const nachher = new Map<string, Umsatz>(vorher);
   const protokoll: Protokoll[] = [];
   const staende: LandStaendeErgebnis['staende'] = [];
   const ausgeloest: { typ: string; titel: string; beschreibung: string; datum: Date }[] = [];
@@ -433,10 +444,15 @@ async function schreibeStaende(
             ? new Date(alt.createdAt.getTime() + 1)
             : erfasstAm,
       },
-      select: { id: true },
+      select: { id: true, fernverkaeufeLfdEur: true, fernverkaeufeVorjahrEur: true },
     });
     staende.push({ id: neu.id, land: e.land });
-    nachher.set(e.land, { land: e.land, fernverkaeufeLfdEur: lfd, fernverkaeufeVorjahrEur: vj });
+    nachher.set(e.land, {
+      land: e.land,
+      stand: datenstand,
+      fernverkaeufeLfdEur: neu.fernverkaeufeLfdEur,
+      fernverkaeufeVorjahrEur: neu.fernverkaeufeVorjahrEur,
+    });
     const vergleich = alt
       ? {
           fernverkaeufeLfdEur: [Number(alt.fernverkaeufeLfdEur), lfd],
@@ -479,8 +495,11 @@ async function schreibeStaende(
   }
 
   // Schwellenwechsel der EU-Fernverkäufe (K-EC-01): Warnstufe oder Überschreitung neu erreicht.
-  const a = summen(vorher);
-  const b = summen(nachher);
+  // Beide Seiten beziehen sich auf das heutige Kalenderjahr; der Jahreswechsel
+  // allein ist damit kein Wechsel, den diese Erfassung ausgelöst hätte.
+  const jahr = kalenderjahr(heuteDatum(ctx.uhr));
+  const a = summen(jahr, vorher);
+  const b = summen(jahr, nachher);
   const sa = bewerteSchwelle(a.lfd, a.vj).status;
   const sb = bewerteSchwelle(b.lfd, b.vj).status;
   if (sa !== sb && (sb === 'UEBERSCHRITTEN' || (sb === 'WARNUNG' && sa === 'UNTERSCHRITTEN'))) {

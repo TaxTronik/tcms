@@ -299,7 +299,13 @@ function Inhalt<A extends BausteinArt>({ art, d }: { art: A; d: NonNullable<Baus
                   <span className="text-xs text-muted">{x.name}</span>
                 </td>
                 <td className="td-num mono text-xs" style={TD}>
-                  {fmtEurGanz(x.fernverkaeufeLfdEur)}
+                  {x.nichtAktuell ? (
+                    <span title="Kein Stand im Kalenderjahr des Stichtags; der Betrag gilt einem früheren Jahr">
+                      {fmtEurGanz(x.fernverkaeufeLfdEur)} (nicht aktuell)
+                    </span>
+                  ) : (
+                    fmtEurGanz(x.fernverkaeufeLfdEur)
+                  )}
                 </td>
                 <td className="text-xs" style={TD}>
                   {x.lagerSeit ? fmtMonatJahr(x.lagerSeit) : '–'}

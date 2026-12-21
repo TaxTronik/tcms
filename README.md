@@ -563,6 +563,12 @@ würde (dieselbe Vorbedingung `hindernisEreignis` wie die Operation), `null` bei
 Zustand entgegensteht (`409`); im historischen Stand nie erlaubt. `GET portal/ereignisse` liefert `melden`
 (Melderecht wie `POST portal/ereignisse`: GV oder TCB) und `programmVorhanden`.
 
+Umsätze im Länder-Monitor gelten für das Kalenderjahr ihres Datenstands. Summen und Lieferschwelle
+beziehen sich auf das Kalenderjahr des Stichtags (`fernverkaeufeImJahr` in `@tcms/domain`, für Kontext,
+Beschreibung und das Ereignis T-04): Ein Stand aus dem Vorjahr zählt mit seinem laufenden Wert als Vorjahr,
+ein älterer gar nicht. Länder ohne Stand im Jahr des Stichtags tragen `nichtAktuell: true` (Kontext
+`laender[]`, `GET laender` `historie[]`, Baustein `LAENDER`).
+
 `GET laender` liefert je Land im Monitor `bezuege` (jüngster Stand bis zum Stichtag, deterministisch
 aus seinen Merkmalen): aktive Risiken mit Länderbezug (Code und Grund: Fernverkäufe, Steuersätze, OSS,
 Lager, ZM), Codes der aktiven Kontrollen an diesen Risiken und IDs der Ereignisse bis zum Stichtag, die

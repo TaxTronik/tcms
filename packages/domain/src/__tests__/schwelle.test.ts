@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { bewerteSchwelle, inCent, summeEur } from '../index';
+import {
+  bewerteSchwelle,
+  fernverkaeufeImJahr,
+  inCent,
+  standNichtAktuell,
+  summeEur,
+  type LandUmsatz,
+} from '../index';
 
 const status = (lfd: number, vj = 0) => bewerteSchwelle(lfd, vj).status;
 
@@ -39,5 +46,68 @@ describe('EU-Lieferschwelle (Vergleich in Cent)', () => {
     expect(e.anteilLfd).toBe(0.8);
     expect(e.label).toBe('Warnung · 80 %');
     expect(inCent(4_885.13)).toBe(488_513);
+  });
+});
+
+describe('EU-Fernverkäufe im Kalenderjahr des Stichtags', () => {
+  const l = (land: string, stand: string, lfd: number, vorjahr = 0): LandUmsatz => ({
+    land,
+    lfd,
+    vorjahr,
+    stand: new Date(`${stand}T00:00:00Z`),
+  });
+  const zum = (jahr: number, ...staende: LandUmsatz[]) => {
+    const s = fernverkaeufeImJahr(jahr, staende);
+    return { ...s, status: bewerteSchwelle(s.lfd, s.vorjahr).status };
+  };
+
+  it('Jahreswechsel: am 31.12. laufendes Jahr, ab dem 1.1. Vorjahr', () => {
+    const staende = [l('FR', '2026-12-31', 7_000, 100), l('AT', '2026-12-31', 4_000, 200)];
+    expect(zum(2026, ...staende)).toEqual({
+      lfd: 11_000,
+      vorjahr: 300,
+      status: 'UEBERSCHRITTEN',
+    });
+    expect(zum(2027, ...staende)).toEqual({ lfd: 0, vorjahr: 11_000, status: 'UEBERSCHRITTEN' });
+    // Ein Stand vom 1.1. gehört ganz zum neuen Jahr.
+    expect(zum(2027, l('FR', '2027-01-01', 0, 7_000), l('AT', '2026-12-31', 4_000))).toEqual({
+      lfd: 0,
+      vorjahr: 11_000,
+      status: 'UEBERSCHRITTEN',
+    });
+  });
+
+  it('teilweise fortgeschrieben: eine Überschreitung im Vorjahr geht nicht verloren', () => {
+    expect(zum(2027, l('FR', '2027-01-31', 500, 7_000), l('AT', '2026-12-31', 4_000))).toEqual({
+      lfd: 500,
+      vorjahr: 11_000,
+      status: 'UEBERSCHRITTEN',
+    });
+  });
+
+  it('teilweise fortgeschrieben: Vorjahresumsätze lösen keinen Fehlalarm im laufenden Jahr aus', () => {
+    expect(zum(2027, l('FR', '2027-05-31', 4_000, 2_000), l('AT', '2026-12-31', 6_500))).toEqual({
+      lfd: 4_000,
+      vorjahr: 8_500,
+      status: 'UNTERSCHRITTEN',
+    });
+  });
+
+  it('Stände vor dem Vorjahr zählen für kein Jahr; Deutschland und Drittländer nie', () => {
+    expect(
+      zum(
+        2027,
+        l('FR', '2025-12-31', 50_000, 60_000),
+        l('DE', '2027-03-31', 90_000, 90_000),
+        l('CH', '2027-03-31', 90_000, 90_000),
+        l('AT', '2027-03-31', 100.1, 200.2),
+      ),
+    ).toEqual({ lfd: 100.1, vorjahr: 200.2, status: 'UNTERSCHRITTEN' });
+    expect(zum(2027)).toEqual({ lfd: 0, vorjahr: 0, status: 'UNTERSCHRITTEN' });
+  });
+
+  it('nicht aktuell: Datenstand vor dem Kalenderjahr', () => {
+    expect(standNichtAktuell(new Date('2026-12-31T00:00:00Z'), 2027)).toBe(true);
+    expect(standNichtAktuell(new Date('2027-01-01T00:00:00Z'), 2027)).toBe(false);
   });
 });
