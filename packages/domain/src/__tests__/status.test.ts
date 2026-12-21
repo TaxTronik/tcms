@@ -139,7 +139,13 @@ describe('Abgeleiteter Status nach Zurückweisung', () => {
       status: 'OHNE_BEFUND' as const,
       abgeschlossenAm: utc(2026, 9, 9),
     };
-    const sep = { ...zurueck, id: 's', nachtragZuId: null, angelegtAm: utc(2026, 7, 1) };
+    const sep = {
+      ...zurueck,
+      id: 's',
+      nachtragZuId: null,
+      ...planmaessig,
+      angelegtAm: utc(2026, 7, 1),
+    };
     expect(betriebsStand([aug, sep], utc(2026, 10, 11))).toBe('OK');
     expect(betriebsStand([aug, sep], utc(2026, 10, 12))).toBe('UEBERFAELLIG');
   });
@@ -151,6 +157,7 @@ describe('Betriebsstand einer Kontrolle', () => {
       id: 'a',
       angelegtAm: utc(2026, 7, 1),
       nachtragZuId: null,
+      ...planmaessig,
       periodeVon: utc(2026, 8, 1),
       periodeBis: utc(2026, 8, 31),
       faelligAm: utc(2026, 9, 10),
