@@ -85,7 +85,7 @@ import {
   type FruehereEintraege,
   type SpaetereEintraege,
 } from './rueckrechnung';
-import { zielFreigabeZumStand } from './rueckrechnung-programm';
+import { beschreibungZumStand, zielFreigabeZumStand } from './rueckrechnung-programm';
 import {
   risikoFreigabeZumStand,
   uebersteuerungZumStand,
@@ -1248,25 +1248,29 @@ function berechne(
   // ---- Beschreibungen ----
   const beschreibungen: BeschreibungView[] = programm.beschreibungen
     .filter((b) => b.createdAt.getTime() <= ende.getTime())
-    .map((b) => ({
-      id: b.id,
-      nummer: b.nummer,
-      status: b.status,
-      abschnitte: (b.abschnitte as unknown as Abschnitt[]) ?? [],
-      createdAt: b.createdAt,
-      erstelltVon: b.erstelltVon,
-      reviewAngefordertVon: b.reviewAngefordertVon,
-      reviewAngefordertAm: b.reviewAngefordertAm,
-      reviewVon: b.reviewVon,
-      reviewAm: b.reviewAm,
-      freigabeAngefordertAm: b.freigabeAngefordertAm,
-      freigegebenVon: b.freigegebenVon,
-      freigegebenAm: b.freigegebenAm,
-      snapshotSha256: b.snapshotSha256,
-    }));
-  const freigegebene = beschreibungen.filter(
-    (b) => b.freigegebenAm && b.freigegebenAm.getTime() <= ende.getTime(),
-  );
+    .map((b, _i, alle) => {
+      const z = historisch
+        ? beschreibungZumStand(b, alle, nachStand(b.id), bisStand(b.id), ende)
+        : b;
+      return {
+        id: b.id,
+        nummer: b.nummer,
+        status: z.status,
+        abschnitte: (b.abschnitte as unknown as Abschnitt[]) ?? [],
+        createdAt: b.createdAt,
+        erstelltVon: b.erstelltVon,
+        reviewAngefordertVon: z.reviewAngefordertVon,
+        reviewAngefordertAm: z.reviewAngefordertAm,
+        reviewVon: z.reviewVon,
+        reviewAm: z.reviewAm,
+        freigabeAngefordertAm: z.freigabeAngefordertAm,
+        freigegebenVon: z.freigegebenVon,
+        freigegebenAm: z.freigegebenAm,
+        // Eingefroren wird erst mit der Anforderung der Freigabe.
+        snapshotSha256: historisch && !z.freigabeAngefordertAm ? null : b.snapshotSha256,
+      };
+    });
+  const freigegebene = beschreibungen.filter((b) => b.freigegebenAm);
   const letzteFreigabe = freigegebene[freigegebene.length - 1] ?? null;
   const aktuelleBeschreibung = beschreibungen[beschreibungen.length - 1] ?? null;
 

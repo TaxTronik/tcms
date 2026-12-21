@@ -69,6 +69,10 @@ const AKTIONEN = [
   'tcms.risiko.zurueckgewiesen',
   'tcms.risiko.aufgenommen',
   'tcms.ziele.freigabe_angefordert',
+  'tcms.beschreibung.review_angefordert',
+  'tcms.beschreibung.review_zurueckgewiesen',
+  'tcms.beschreibung.freigabe_zurueckgezogen',
+  'tcms.beschreibung.abgeloest',
 ];
 
 /**
@@ -110,6 +114,12 @@ const BELEGE: readonly {
     fehlt: (d) => !Array.isArray(d['folgen']) && d['folgenVerworfen'] !== 0,
     frueher: ['tcms.ereignis.folge_angelegt', 'tcms.ereignis.folge_verworfen'],
     objektTyp: 'EreignisFolge',
+  },
+  // Altbestand ohne `review` (rueckrechnung-programm.ts).
+  {
+    spaeter: new Set(['tcms.beschreibung.review_zurueckgewiesen']),
+    fehlt: (d) => !('review' in d),
+    frueher: ['tcms.beschreibung.review_angefordert', 'tcms.beschreibung.review_abgeschlossen'],
   },
 ];
 
