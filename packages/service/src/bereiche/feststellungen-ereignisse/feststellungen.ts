@@ -352,10 +352,14 @@ export async function entscheideP153(
 // Würdigungsangaben und betroffene Erklärungen
 // ---------------------------------------------------------------------------
 
+/** Text für den Vergleich mit einem Formularfeld: Zeilenenden einheitlich, leer = keiner. */
+const vergleichstext = (t: string | null) => (t ?? '').replace(/\r\n?/g, '\n').trim();
+
 /**
  * Schwere, Auswirkung, Ursache bis zum Ende der Würdigung. Herabstufen auf
  * „keine Auswirkung" beendet den §-153-Pfad und ist eine Würdigungs-
- * entscheidung: nur mit `kannWuerdigen` (TS-04, AGENTS.md Regel 5).
+ * entscheidung: nur mit `kannWuerdigen` (TS-04, AGENTS.md Regel 5). Geändert
+ * wird nur der Stand, den der Aufrufer gesehen hat (`bisher`), sonst KONFLIKT.
  */
 export async function aktualisiereWuerdigung(
   ctx: DienstKontext,
@@ -371,6 +375,13 @@ export async function aktualisiereWuerdigung(
         'KONFLIKT',
         'Schwere und Auswirkung sind nur bis zum Ende der Würdigung änderbar.',
       );
+    }
+    if (
+      f.schwere !== e.bisher.schwere ||
+      f.auswirkung !== e.bisher.auswirkung ||
+      vergleichstext(f.ursache) !== vergleichstext(e.bisher.ursache)
+    ) {
+      throw new DienstFehler('KONFLIKT', GEAENDERT);
     }
     if (f.p153Entscheidung && e.auswirkung !== f.auswirkung) {
       throw new DienstFehler(

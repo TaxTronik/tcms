@@ -162,6 +162,7 @@ describe.skipIf(!AKTIV)('Durchführung: Lader gegen PostgreSQL', () => {
           schwere: 'GERING',
           auswirkung: 'NEIN',
           ursache: 'Beleg eingegangen',
+          bisher: { schwere: 'HOCH', auswirkung: 'UNKLAR', ursache: null },
         }),
       );
       const lesen = (stand?: string) =>

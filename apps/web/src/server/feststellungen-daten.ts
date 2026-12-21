@@ -78,6 +78,15 @@ export function optional(fd: FormData, name: string): string | undefined {
   return v ? v : undefined;
 }
 
+/** Verstecktes Feld mit JSON (gesehener Stand); unlesbar → nicht angegeben, der Service weist ab. */
+export function json(fd: FormData, name: string): unknown {
+  try {
+    return JSON.parse(feld(fd, name));
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Führt eine Fachoperation im Dienstkontext des Akteurs aus (eine Transaktion
  * im Tenant des Akteurs) und übersetzt Dienstfehler in eine Meldung für das

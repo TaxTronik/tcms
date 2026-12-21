@@ -502,7 +502,7 @@ Mandantenpfade bleiben an `cli` gebunden; Schreibrechte ändern sich dadurch nic
 | Methode | Pfad                                                                                         | Recht                                                                                           |
 | ------- | -------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
 | GET     | `feststellungen`, `feststellungen/{id}`                                                      | Kanzlei mit Bezug (`kannLesen`)                                                                 |
-| POST    | `feststellungen` (201), `…/{id}/weiter` (`von`), `…/{id}/wuerdigung`                         | `kannBearbeiten`; „NEIN" nur `kannWuerdigen`                                                    |
+| POST    | `feststellungen` (201), `…/{id}/weiter` (`von`), `…/{id}/wuerdigung` (`bisher`)              | `kannBearbeiten`; „NEIN" nur `kannWuerdigen`                                                    |
 | POST    | `…/{id}/erklaerungen`, `…/{id}/massnahmen`, `…/{id}/nachkontrolle`                           | `kannBearbeiten` (201)                                                                          |
 | POST    | `…/{id}/p153` (`entscheidung`, `bisher`), `…/{id}/vertraulich`                               | `kannWuerdigen`                                                                                 |
 | POST    | `…/{id}/verwerfen/beantragen` · `bestaetigen` · `ablehnen`                                   | `kannBearbeiten`, Bestätigung zweite Person; bei Auswirkung ≠ „NEIN" zusätzlich `kannWuerdigen` |
@@ -530,6 +530,9 @@ Wiederholungen zählen nicht). `benachrichtigen.name` ist ohne Wirkung (adressie
 Ereignisnummern (`<Jahr>-T-<nnnn>`) laufen wie Feststellungsnummern je Programm (Mandant), nicht je
 Kanzlei: Kontakte sehen sie im Portal, eine kanzleiweite Folge verriete das Meldeaufkommen anderer
 Mandanten. Wiedervorlage-Nummern bleiben kanzleiweit.
+
+`…/{id}/wuerdigung` nennt in `bisher` die gesehenen Angaben (`schwere`, `auswirkung`, `ursache` oder
+`null`); hat sie inzwischen jemand geändert, antwortet der Dienst `409` und ändert nichts.
 
 `…/verwerfen/bestaetigen` nimmt den gesehenen Antrag mit: bei Ereignissen `{ antragId }`
 (`verwerfenAntrag.antragId` im Detail), bei Feststellungen `{ antragId, auswirkung }`

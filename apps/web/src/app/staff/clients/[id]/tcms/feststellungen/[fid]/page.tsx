@@ -303,7 +303,16 @@ export default async function FeststellungDetailSeite({
                   titel="Würdigung: Schwere, Auswirkung, Ursache"
                   hinweis="Bei steuerlicher Auswirkung „ja“ oder „unklar“ startet der §-153-Pfad. Nach dokumentierter Würdigung ist die Auswirkung nicht mehr änderbar."
                   action={aktualisiereWuerdigung}
-                  felder={{ mandantId: id, id: f.id }}
+                  felder={{
+                    mandantId: id,
+                    id: f.id,
+                    // Gesehener Stand; als JSON, damit Zeilenenden erhalten bleiben.
+                    bisher: JSON.stringify({
+                      schwere: f.schwere,
+                      auswirkung: f.auswirkung,
+                      ursache: f.ursache,
+                    }),
+                  }}
                   disabled={!kannAendern}
                   disabledGrund={sperre ?? undefined}
                 >

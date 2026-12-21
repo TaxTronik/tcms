@@ -166,6 +166,18 @@ export const WuerdigungBodySchema = z
     schwere: SchwereSchema,
     auswirkung: AuswirkungSchema,
     ursache: freitext(0, 2000).nullable().optional(),
+    /**
+     * Angaben, die der Aufrufer im Detail gesehen hat (`ursache` null = keine).
+     * Hat sie inzwischen jemand geändert, antwortet der Dienst `409`: Ein
+     * veraltetes Formular setzt keine spätere Einstufung zurück (TS-05).
+     */
+    bisher: z
+      .object({
+        schwere: SchwereSchema,
+        auswirkung: AuswirkungSchema,
+        ursache: freitext(0, 2000).nullable(),
+      })
+      .strict(),
   })
   .strict();
 export const WuerdigungSchema = WuerdigungBodySchema.extend(feststellung).strict();
