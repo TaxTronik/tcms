@@ -46,8 +46,11 @@ export type FruehereEintraege = ReadonlyMap<string, readonly FruehererEintrag[]>
 
 export const KEINE_FRUEHEREN: FruehereEintraege = new Map();
 
-/** Aktionen, die einen Zustand ändern, den die Zeile nicht mit Zeitpunkt trägt. */
-const AKTIONEN = [
+/**
+ * Aktionen, die einen Zustand ändern, den die Zeile nicht mit Zeitpunkt trägt. Eine neue Aktion
+ * gehört hierher oder mit Grund in `rueckrechnung-aktionen.test.ts`.
+ */
+export const AKTIONEN = [
   'tcms.feststellung.status',
   'tcms.feststellung.wuerdigung',
   'tcms.feststellung.p153_entschieden',
@@ -64,6 +67,7 @@ const AKTIONEN = [
   'tcms.ereignis.folge_erledigt',
   'tcms.ereignis.erledigt',
   'tcms.risiko.neu_bewertet',
+  'tcms.risiko.bewertung_bestaetigt',
   'tcms.risiko.zur_freigabe',
   'tcms.risiko.freigegeben',
   'tcms.risiko.zurueckgewiesen',

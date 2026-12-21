@@ -392,6 +392,15 @@ Routentabelle weisen mehrdeutige Muster ab).
   Kalendertag in Europe/Berlin (`@tcms/domain`, `kalender.ts`): Ein Zeitpunkt
   um 00:30 Uhr gehört zum neuen Tag, das Ende eines Stichtags ist 24:00 Uhr
   Berliner Zeit.
+- Ein historischer Stand ändert sich durch spätere Vorgänge nicht: Der Dienst
+  rechnet ihn aus Zeitpunkten, versionierten Ständen und den späteren
+  Audit-Einträgen zurück. Was der Altbestand nicht belegt, ist `null`, nie der
+  spätere Wert. Geplante Durchführungen, die eine spätere Neuplanung entfernt
+  hat, tragen `entfernt: true` (ihre `id` ist keine Durchführungs-ID); nennt
+  das Audit die Perioden nicht lesbar, steht an der Kontrolle
+  `planUnvollstaendig: true`. Bewusst heutige Werte: Kennzeichen `neuBewerten`,
+  Kontaktrollen, Stammdaten, entfernte Nachweise (ausgeblendet) und der Text
+  noch nicht eingefrorener Beschreibungen.
 - Personen-IDs der kanzleikonsole für Vorbelegung und Anzeige (nie für
   Rechte): Schreibende Endpunkte nehmen sie im Body, lesende als Query –
   `GET …/einrichtung?berufstraegerId=&bearbeitungId=&vertretungId=`

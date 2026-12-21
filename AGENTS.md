@@ -35,9 +35,18 @@ für KI-Werkzeuge.
   Feststellungen), Nummernkreise (`kern/nummern.ts`: Ereignis- und
   Feststellungsnummern je Programm, Wiedervorlagen je Tenant; Advisory-Lock je
   Nummernkreis erst nach den Elternzeilen), reine Stichtag-Helfer, die
-  Rückrechnung historischer Stände (`kern/rueckrechnung.ts`: Maßnahmen,
-  Feststellungsstatus, Ereignisse und Folgen zum Stichtag für Kontext, Listen
-  und Details), der Antrag einer Frequenzabweichung (`kern/abweichung.ts`,
+  Rückrechnung historischer Stände aus den späteren Audit-Einträgen
+  (`kern/rueckrechnung.ts`: Maßnahmen, Feststellungen, Ereignisse und Folgen;
+  `rueckrechnung-risiken.ts`: Freigabe, Übersteuerungen, Vorschläge;
+  `rueckrechnung-programm.ts`: Ziele, CMS-Beschreibung; `rueckrechnung-plan.ts`:
+  Durchführungsplan vor einer Neuplanung; `empfaenger.ts`: Empfänger einer
+  Freigabe – je eine Regel für Kontext, Listen und Details). Überschreibt eine
+  Aktion einen Zustand ohne eigenen Zeitpunkt, nennt ihr Audit den Stand davor
+  (nur IDs, Status, Zeitpunkte), und sie steht in `AKTIONEN`; Altbestand ohne
+  diese Angabe gilt als unbekannt, nie als der spätere Wert.
+  `rueckrechnung-aktionen.test.ts` verlangt für jede Aktion eine Einordnung,
+  `rueckblick-*.db.test.ts` prüfen den unveränderten Stand. Dazu
+  der Antrag einer Frequenzabweichung (`kern/abweichung.ts`,
   Stände nach Version), das Lesen
   des Geschäftsprofils (`kern/profil.ts`, Profilregeln in `@tcms/domain`) und
   die Kontrollvorlagen für neue Kontrollen aus dem Katalog
