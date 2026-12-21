@@ -12,11 +12,15 @@ import {
   legeProgrammAn,
   type Programm,
 } from '../bereiche/risiken-kontrollen/__tests__/fixture';
+import { vorgeschlagenesRisikoAufnehmen } from '../bereiche/risiken-kontrollen/profil';
 import {
   risikenFreigeben,
   risikenZurFreigabe,
   risikoNeuBewerten,
   risikoZurueckweisen,
+  uebersteuerungAufheben,
+  uebersteuerungBeantragen,
+  uebersteuerungEntscheiden,
 } from '../bereiche/risiken-kontrollen/risiken';
 import { am, dienst, rueckblick, SPAETER, unterschiede, VORHER } from './rueckblick-testhilfe';
 
@@ -156,5 +160,112 @@ describe.skipIf(process.env['DB_TESTS'] !== '1')('Rückblick: Risiken', () => {
       freigegebenVon: bt,
       freigegebenAm: new Date(VORHER).toISOString(),
     });
+  });
+
+  it('eine beantragte Übersteuerung bleibt nach Freigabe bzw. Ablehnung und Aufhebung beantragt', async () => {
+    const wahl = [...p.risiken.values()].slice(4, 6);
+    const antraege = await am(VORHER, async () => {
+      const ids: string[] = [];
+      for (const risikoId of wahl) {
+        const u = await dienst(r.hb, (ctx) =>
+          uebersteuerungBeantragen(ctx, {
+            mandantId: p.mandantId,
+            risikoId,
+            sicht: 'DESIGN',
+            klasse: 'KRITISCH',
+            begruendung: BEGRUENDUNG,
+          }),
+        );
+        ids.push(u.uebersteuerungId);
+      }
+      return ids;
+    });
+    const vorher = await r.lies();
+    const zeile = (l: Awaited<ReturnType<typeof r.lies>>, i: number) =>
+      l.kontext.risiken.find((x) => x.id === wahl[i])!.uebersteuerungen[0];
+    expect(zeile(vorher, 0)).toMatchObject({ status: 'BEANTRAGT', entschiedenVon: null });
+
+    const entscheide = (uebersteuerungId: string, entscheidung: 'FREIGEBEN' | 'ABLEHNEN') =>
+      dienst(r.bt, (ctx) =>
+        uebersteuerungEntscheiden(ctx, {
+          mandantId: p.mandantId,
+          uebersteuerungId,
+          entscheidung,
+          begruendung: BEGRUENDUNG,
+        }),
+      );
+    await am(SPAETER, async () => {
+      await entscheide(antraege[0]!, 'FREIGEBEN');
+      await entscheide(antraege[1]!, 'ABLEHNEN');
+    });
+    expect(unterschiede(vorher, await r.lies())).toEqual([]);
+    const entschieden = await r.lies('2026-10-20');
+    expect(zeile(entschieden, 0)).toMatchObject({
+      status: 'FREIGEGEBEN',
+      entschiedenVon: p.personen.bt,
+    });
+    expect(zeile(entschieden, 1)).toMatchObject({ status: 'ABGELEHNT' });
+
+    await am('2026-10-21T08:00:00Z', () =>
+      dienst(r.hb, (ctx) =>
+        uebersteuerungAufheben(ctx, {
+          mandantId: p.mandantId,
+          uebersteuerungId: antraege[0]!,
+          begruendung: BEGRUENDUNG,
+        }),
+      ),
+    );
+    expect(unterschiede(vorher, await r.lies())).toEqual([]);
+    expect(unterschiede(entschieden, await r.lies('2026-10-20'))).toEqual([]);
+  });
+
+  it('ein abgelehnter Vorschlag bleibt nach späterer Aufnahme abgelehnt', async () => {
+    const code = p.offenerVorschlag;
+    const grund = 'Grund zum Zeitpunkt der Ablehnung';
+    const id = await am(VORHER, () =>
+      r.db(async (tx) => {
+        const x = await tx.risiko.create({
+          data: {
+            programmId: p.programmId,
+            code,
+            entscheidung: 'ABGELEHNT',
+            vorschlagsgrund: grund,
+            ablehnungsgrund: BEGRUENDUNG,
+            aktivAb: new Date(),
+            createdAt: new Date(),
+          },
+        });
+        await schreibeAudit(tx, {
+          actorId: p.personen.hb,
+          actorName: 'Person',
+          aktion: 'tcms.risiko.abgelehnt',
+          objektTyp: 'Risiko',
+          objektId: x.id,
+          programmId: p.programmId,
+          detail: { code, vorschlagsgrund: grund, begruendung: BEGRUENDUNG },
+        });
+        return x.id;
+      }),
+    );
+    const vorher = await r.lies();
+    expect(vorher.kontext.vorschlaege).toEqual([
+      { id, code, grund, entscheidung: 'ABGELEHNT', ablehnungsgrund: BEGRUENDUNG },
+    ]);
+    await am(SPAETER, () =>
+      dienst(r.hb, (ctx) =>
+        vorgeschlagenesRisikoAufnehmen(ctx, {
+          mandantId: p.mandantId,
+          code,
+          verantwortliche: {
+            berufstraeger: { id: p.personen.bt, name: 'StB Test' },
+            hauptbearbeitung: { id: p.personen.hb, name: 'Bearbeitung' },
+            vertretung: { id: p.personen.vertretung, name: 'Vertretung' },
+          },
+        }),
+      ),
+    );
+    const danach = await r.lies();
+    expect(danach.kontext.vorschlaege).toEqual(vorher.kontext.vorschlaege);
+    expect(danach.profil).toEqual(vorher.profil);
   });
 });

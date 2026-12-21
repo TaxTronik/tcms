@@ -85,7 +85,12 @@ import {
   type FruehereEintraege,
   type SpaetereEintraege,
 } from './rueckrechnung';
-import { risikoFreigabeZumStand } from './rueckrechnung-risiken';
+import { zielFreigabeZumStand } from './rueckrechnung-programm';
+import {
+  risikoFreigabeZumStand,
+  uebersteuerungZumStand,
+  vorschlagZumStand,
+} from './rueckrechnung-risiken';
 import { pruefeEingabe as pruefeVertrag } from './eingabe';
 import { auditGrenze, heuteDatum, leseStand, tagesende } from './zeit';
 import { gueltigerKontrollStand, zustaendigkeitsStand } from './zustaendigkeit';
@@ -784,7 +789,10 @@ function berechne(
   const bisStand = (id: string) => frueher.get(id) ?? [];
   let ausgeblendet = 0;
   const tb = programm.teilbereiche[0] ?? null;
-  const ziele = (tb?.ziele ?? []).filter((z) => z.createdAt.getTime() <= ende.getTime());
+  // Freigabe zum Stichtag: Anzeige, Phase und Grundelement rechnen mit derselben.
+  const ziele = (tb?.ziele ?? [])
+    .filter((z) => z.createdAt.getTime() <= ende.getTime())
+    .map((z) => ({ ...z, ...zielFreigabeZumStand(z, nachStand(z.teilbereichId), ende) }));
   const appetit = ziele.reduce<Klasse>((a, z) => hoeher(a, z.risikoappetit), 'GERING');
   const profilStand = gueltig(programm.profile, ende);
   const betriebAktiv = programm.wirksamAb != null && programm.wirksamAb.getTime() <= ende.getTime();
@@ -1042,7 +1050,10 @@ function berechne(
     const ks = r.kontrollen
       .map((x) => kontrolleJe.get(x.kontrolleId))
       .filter((x): x is KontrolleView => !!x);
-    const uebers = r.uebersteuerungen.filter((u) => u.beantragtAm.getTime() <= ende.getTime());
+    // Anträge und Entscheidungen zum Stichtag (Liste: jüngster Antrag zuerst).
+    const uebers = r.uebersteuerungen
+      .filter((u) => u.beantragtAm.getTime() <= ende.getTime())
+      .map((u) => ({ ...u, ...uebersteuerungZumStand(u, ende) }));
     const fuerNetto = ks.map((k) => ({
       code: k.code,
       art: k.art,
@@ -1053,26 +1064,19 @@ function berechne(
     // Berechnete Nettoklassen ohne Übersteuerung (Regel 2).
     const basis = bewerte(s.s, s.w, s.r as 1 | 2 | 3, fuerNetto);
     const berechnetJe = { DESIGN: basis.nettoDesign.klasse, BETRIEB: basis.nettoBetrieb.klasse };
-    // Zum Stichtag freigegeben und noch nicht aufgehoben (Liste: jüngster Antrag zuerst).
-    const spaeterAufgehoben = (u: (typeof uebers)[number]) =>
-      u.status === 'AUFGEHOBEN' && u.aufgehobenAm != null && u.aufgehobenAm > ende;
-    const freigegebenZumStand = (u: (typeof uebers)[number]) =>
-      (u.status === 'FREIGEGEBEN' || spaeterAufgehoben(u)) &&
-      u.entschiedenAm != null &&
-      u.entschiedenAm.getTime() <= ende.getTime();
     // Eine Übersteuerung ist gegen genau einen berechneten Wert freigegeben
     // (`berechnet`). Ändert er sich (Neubewertung, Designbeurteilung, Betrieb
     // der Kontrollen), ist sie überholt: Es gilt der berechnete Wert, bis eine
     // neue Übersteuerung freigegeben ist (Befund 4). Eine ältere Freigabe lebt
     // dadurch nicht wieder auf.
     const geltend = (sicht: 'DESIGN' | 'BETRIEB') =>
-      uebers.find((u) => u.sicht === sicht && freigegebenZumStand(u)) ?? null;
+      uebers.find((u) => u.sicht === sicht && u.status === 'FREIGEGEBEN') ?? null;
     const wirksamU = (sicht: 'DESIGN' | 'BETRIEB') => {
       const u = geltend(sicht);
       return u && u.berechnet === berechnetJe[sicht] ? u.klasse : null;
     };
     const ueberholt = (u: (typeof uebers)[number]) =>
-      freigegebenZumStand(u) && u.berechnet !== berechnetJe[u.sicht];
+      u.status === 'FREIGEGEBEN' && u.berechnet !== berechnetJe[u.sicht];
     const bewertung = bewerte(s.s, s.w, s.r as 1 | 2 | 3, fuerNetto, {
       design: wirksamU('DESIGN'),
       betrieb: wirksamU('BETRIEB'),
@@ -1114,10 +1118,9 @@ function berechne(
         beantragtAm: u.beantragtAm,
         entschiedenVon: u.entschiedenVon,
         entschiedenAm: u.entschiedenAm,
-        // Zum Stichtag: eine spätere Aufhebung ist noch nicht geschehen.
-        ...(spaeterAufgehoben(u)
-          ? { status: 'FREIGEGEBEN' as const, aufgehobenVon: null, aufgehobenAm: null }
-          : { status: u.status, aufgehobenVon: u.aufgehobenVon, aufgehobenAm: u.aufgehobenAm }),
+        status: u.status,
+        aufgehobenVon: u.aufgehobenVon,
+        aufgehobenAm: u.aufgehobenAm,
         ueberholt: ueberholt(u),
       })),
       offeneEreignisse: offeneEreignisseJe.get(r.code) ?? 0,
@@ -1127,7 +1130,9 @@ function berechne(
   risiken.sort((a, b) => a.code.localeCompare(b.code));
 
   const vorschlaege = programm.risiken
-    .filter((r) => r.entscheidung !== 'UEBERNOMMEN' && r.createdAt.getTime() <= ende.getTime())
+    .filter((r) => r.createdAt.getTime() <= ende.getTime())
+    .map((r) => ({ ...r, ...vorschlagZumStand(r, nachStand(r.id), bisStand(r.id)) }))
+    .filter((r) => r.entscheidung !== 'UEBERNOMMEN')
     .map((r) => ({
       id: r.id,
       code: r.code,
@@ -1337,10 +1342,7 @@ function berechne(
     teilbereichAbgegrenzt: !!tb && tb.abgrenzung.trim().length > 0,
     profilErfasst: !!profilStand,
     zieleGesamt: ziele.length,
-    zieleFreigegeben: ziele.filter(
-      (z) =>
-        z.freigabe === 'FREIGEGEBEN' && (z.freigegebenAm?.getTime() ?? Infinity) <= ende.getTime(),
-    ).length,
+    zieleFreigegeben: ziele.filter((z) => z.freigabe === 'FREIGEGEBEN').length,
     vorschlaegeOffen: vorschlaege.filter((v) => v.entscheidung === 'VORGESCHLAGEN').length,
     risikenAktiv: risiken.length,
     risikenOhneBewertung: 0,

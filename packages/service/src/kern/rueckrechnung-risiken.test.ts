@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { FruehererEintrag, SpaeterEintrag } from './rueckrechnung';
 import {
   freigabeVorher,
+  uebersteuerungZumStand,
+  vorschlagZumStand,
   risikoFreigabeZumStand,
   type RisikoFreigabe,
 } from './rueckrechnung-risiken';
@@ -99,6 +101,46 @@ describe('Freigabe eines Risikos zum Stichtag (rein)', () => {
     expect(risikoFreigabeZumStand(heute, [e('tcms.risiko.zur_freigabe')], [])).toMatchObject({
       freigabe: 'BEWERTET',
       freigabeEingereichtVon: null,
+    });
+  });
+});
+
+describe('Übersteuerungen und Vorschläge zum Stichtag (rein)', () => {
+  const ende = new Date('2026-10-15T21:59:59.999Z');
+  const u = {
+    status: 'AUFGEHOBEN' as const,
+    entschiedenVon: 'bt',
+    entschiedenAm: ALT,
+    aufgehobenVon: 'hb',
+    aufgehobenAm: NEU,
+  };
+
+  it('später aufgehoben gilt als freigegeben, später entschieden als beantragt', () => {
+    const offen = { aufgehobenVon: null, aufgehobenAm: null };
+    expect(uebersteuerungZumStand(u, NEU)).toEqual(u);
+    expect(uebersteuerungZumStand(u, ende)).toEqual({ ...u, status: 'FREIGEGEBEN', ...offen });
+    expect(uebersteuerungZumStand({ ...u, entschiedenAm: NEU }, ende)).toEqual({
+      status: 'BEANTRAGT',
+      entschiedenVon: null,
+      entschiedenAm: null,
+      ...offen,
+    });
+  });
+
+  it('ein später aufgenommener Vorschlag nennt Entscheidung und Grund von damals', () => {
+    const heute = { entscheidung: 'UEBERNOMMEN' as const, vorschlagsgrund: 'heute' };
+    const aufnahme = (vorher: string | null) => [e('tcms.risiko.aufgenommen', { vorher })];
+    expect(vorschlagZumStand(heute, [], [])).toEqual(heute);
+    expect(vorschlagZumStand(heute, aufnahme(null), [])).toEqual(heute);
+    expect(
+      vorschlagZumStand(heute, aufnahme('ABGELEHNT'), [
+        f('tcms.risiko.abgelehnt', 'hb', { vorschlagsgrund: 'damals' }),
+      ]),
+    ).toEqual({ entscheidung: 'ABGELEHNT', vorschlagsgrund: 'damals' });
+    // Ohne Beleg unbekannt, nie der spätere Grund.
+    expect(vorschlagZumStand(heute, aufnahme('VORGESCHLAGEN'), [])).toEqual({
+      entscheidung: 'VORGESCHLAGEN',
+      vorschlagsgrund: null,
     });
   });
 });

@@ -63,6 +63,8 @@ const AKTIONEN = [
   'tcms.risiko.zur_freigabe',
   'tcms.risiko.freigegeben',
   'tcms.risiko.zurueckgewiesen',
+  'tcms.risiko.aufgenommen',
+  'tcms.ziele.freigabe_angefordert',
 ];
 
 /**
@@ -83,6 +85,12 @@ const BELEGE: readonly {
     ]),
     fehlt: (d) => !('freigabeVorher' in d),
     frueher: ['tcms.risiko.zur_freigabe', 'tcms.risiko.freigegeben'],
+  },
+  // Die Aufnahme überschreibt den Grund des abgelehnten Vorschlags.
+  {
+    spaeter: new Set(['tcms.risiko.aufgenommen']),
+    fehlt: (d) => d['vorher'] === 'ABGELEHNT',
+    frueher: ['tcms.risiko.abgelehnt'],
   },
 ];
 

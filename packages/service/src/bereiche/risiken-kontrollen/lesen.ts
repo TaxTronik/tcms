@@ -45,6 +45,8 @@ import {
   type Geschaeftsprofil,
 } from '@tcms/domain';
 import type { DienstKontext } from '../../kontext';
+import { ladeFruehereEintraege, ladeSpaetereEintraege } from '../../kern/rueckrechnung';
+import { vorschlagZumStand } from '../../kern/rueckrechnung-risiken';
 import {
   ladeKontext,
   type DurchfuehrungView,
@@ -735,7 +737,18 @@ export async function ladeProfil(ctx: DienstKontext, eingabe: ProfilLesen): Prom
         (!s.gueltigBis || s.gueltigBis.getTime() > ende.getTime()),
     )
     .sort((a, b) => b.gueltigAb.getTime() - a.gueltigAb.getTime())[0];
-  const risikoJe = new Map(programm.risiken.map((r) => [r.code, r]));
+  // Entscheidung über Vorschläge zum Stichtag (wie im Tax-CMS-Kontext).
+  const auditZeit = { historisch, auditEnde: auditGrenze(stand, heute) };
+  const spaeter = await ladeSpaetereEintraege(ctx.tx, [programm.id], auditZeit, {
+    typ: 'Risiko',
+    ids: programm.risiken.map((r) => r.id),
+  });
+  const frueher = await ladeFruehereEintraege(ctx.tx, [programm.id], auditZeit, spaeter);
+  const risiken = programm.risiken.map((r) => ({
+    ...r,
+    ...vorschlagZumStand(r, spaeter.get(r.id) ?? [], frueher.get(r.id) ?? []),
+  }));
+  const risikoJe = new Map(risiken.map((r) => [r.code, r]));
   const vorschlaege = gueltig
     ? schlageRisikenVor(gueltig.antworten as unknown as Geschaeftsprofil).map((v) => {
         const r = risikoJe.get(v.code);
@@ -761,7 +774,7 @@ export async function ladeProfil(ctx: DienstKontext, eingabe: ProfilLesen): Prom
     ...basis,
     staende,
     vorschlaege,
-    risiken: programm.risiken.map((r) => ({
+    risiken: risiken.map((r) => ({
       ...r,
       inaktivAb: iso(r.inaktivAb),
       createdAt: r.createdAt.toISOString(),

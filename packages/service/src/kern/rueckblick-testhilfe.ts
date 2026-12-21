@@ -16,6 +16,7 @@ import {
   ladeFeststellungen,
 } from '../bereiche/feststellungen-ereignisse/feststellungen-lesen';
 import { leseKontext } from '../bereiche/lesepfade/kontext';
+import { TEST_CODES } from '../bereiche/programm-beschreibung/testwelt';
 import { akteureVon, NAMEN, type Programm } from '../bereiche/risiken-kontrollen/__tests__/fixture';
 import {
   ladeKontrolle,
@@ -32,7 +33,7 @@ export const STAND = '2026-10-17';
 export const SPAETER = '2026-10-20T09:00:00Z';
 export const DANACH = '2026-10-21T09:00:00Z';
 
-const PORTS = { uhr: echteUhr, personen: NAMEN, ablage: verweisAblage };
+const PORTS = { uhr: echteUhr, personen: NAMEN, ablage: verweisAblage, codes: TEST_CODES };
 
 /** Führt `fn` zu einem festen Zeitpunkt aus (fachliche und Audit-Zeit). */
 export async function am<T>(iso: string, fn: () => Promise<T>): Promise<T> {
