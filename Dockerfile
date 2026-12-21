@@ -21,7 +21,7 @@
 # =============================================================================
 
 ARG NODE_IMAGE=node:24.24.0-alpine3.24@sha256:0a86784c21bbebb1d901d01fcfb06659da580c0d7e81a712d93e4fa2fb3a89f0
-ARG POSTGRES_IMAGE=postgres:18-alpine@sha256:ff64c9e3bdf8e2120107d3559de8db314e8305f7e38c5105903c6295876738ff
+ARG POSTGRES_IMAGE=postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
 
 # ----- Build (nie ausgeliefert) ------------------------------------------------
 # Basis per Digest in der ARG oben gepinnt (hadolint erkennt das nicht).
