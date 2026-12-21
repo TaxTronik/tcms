@@ -322,8 +322,22 @@ async function veralteteCodes(
 }
 
 /**
- * Offene Nachrichten des Tenants (älteste zuerst) zur Zustellung durch die
- * kanzleikonsole. Ausgeliefert wird nur, was geprüft ist: Zuerst werden die
+ * Position des Cursors `nach` in der Reihenfolge des Abrufs. Auch eine inzwischen
+ * abgeschlossene Nachricht gilt; unbekannte und fremde IDs → `NICHT_GEFUNDEN`.
+ */
+async function cursorVon(tx: Tx, id: string) {
+  const n = await tx.nachricht.findUnique({
+    where: { id },
+    select: { id: true, zweck: true, createdAt: true },
+  });
+  if (!n) throw new DienstFehler('NICHT_GEFUNDEN');
+  return n;
+}
+
+/**
+ * Offene Nachrichten des Tenants zur Zustellung durch die kanzleikonsole:
+ * Bestätigungscodes zuerst (nur sie verfallen), dann die übrigen, jeweils
+ * älteste zuerst; `nach` setzt hinter einer Nachricht fort. Ausgeliefert wird nur, was geprüft ist: Zuerst werden die
  * ältesten `MAX_CODE_PRUEFUNG_JE_ABRUF` offenen Code-Nachrichten gegen ihre
  * Freigabe geprüft. Gilt der Code nicht mehr (Freigabe erledigt, Code
  * abgelaufen, ersetzt, gesperrt, neu adressiert oder Freigabe eines anderen
@@ -347,6 +361,7 @@ export async function ladeOffeneNachrichten(
   const limit = e.limit ?? STANDARD_NACHRICHTEN_LIMIT;
   // Codefristen laufen auf echter Zeit, nie auf einer fachlichen Uhr (AGENTS.md).
   const jetzt = new Date();
+  const nach = e.nach ? await cursorVon(ctx.tx, e.nach) : null;
   // Offen: weder zugestellt noch unzustellbar gemeldet noch verworfen.
   const offen = { zugestelltAm: null, unzustellbarAm: null, verworfenAm: null };
   const reihenfolge = [{ createdAt: 'asc' as const }, { id: 'asc' as const }];
@@ -417,11 +432,32 @@ export async function ladeOffeneNachrichten(
     }),
   );
   // 2. Kandidaten erst danach lesen: Verworfene belegen keinen Platz im Limit.
-  const kandidaten = await ctx.tx.nachricht.findMany({
-    where: offen,
-    orderBy: reihenfolge,
-    take: limit,
-  });
+  //    Codes zuerst, dann die übrigen; hinter dem Cursor (`nach`), falls genannt.
+  const hinter = nach
+    ? {
+        OR: [
+          { createdAt: { gt: nach.createdAt } },
+          { createdAt: nach.createdAt, id: { gt: nach.id } },
+        ],
+      }
+    : {};
+  const codesOffen = !nach || nach.zweck === 'FREIGABE_CODE';
+  const codes = codesOffen
+    ? await ctx.tx.nachricht.findMany({
+        where: { ...offen, ...hinter, zweck: 'FREIGABE_CODE' },
+        orderBy: reihenfolge,
+        take: limit,
+      })
+    : [];
+  const uebrige =
+    codes.length < limit
+      ? await ctx.tx.nachricht.findMany({
+          where: { ...offen, ...(codesOffen ? {} : hinter), zweck: { not: 'FREIGABE_CODE' } },
+          orderBy: reihenfolge,
+          take: limit - codes.length,
+        })
+      : [];
+  const kandidaten = [...codes, ...uebrige];
   // 3. Code-Kandidaten außerhalb der Prüfung aus 1. (nur bei sehr vielen offenen Codes) prüfen:
   //    Ausgeliefert wird nur Geprüftes.
   await pruefeUndVerwirf(

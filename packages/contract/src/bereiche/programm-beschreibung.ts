@@ -75,6 +75,12 @@ export const NachrichtZweckSchema = z.enum(NACHRICHT_ZWECKE);
 export type NachrichtZweck = z.infer<typeof NachrichtZweckSchema>;
 export const MAX_NACHRICHTEN_JE_ABRUF = 100;
 
+/**
+ * Abruf offener Nachrichten: Bestätigungscodes zuerst, dann die übrigen, jeweils älteste
+ * zuerst. `nach` (optional) ist die ID der letzten Nachricht des vorigen Abrufs und setzt
+ * dahinter fort; damit verdecken Nachrichten ohne Rückmeldung keine neueren. Jeder Lauf
+ * beginnt ohne `nach`; eine leere Liste ist sein Ende.
+ */
 export const NachrichtenOffenQuerySchema = z
   .object({
     limit: z
@@ -83,10 +89,14 @@ export const NachrichtenOffenQuerySchema = z
       .transform(Number)
       .pipe(z.number().int().min(1).max(MAX_NACHRICHTEN_JE_ABRUF))
       .optional(),
+    nach: objektId.optional(),
   })
   .strict();
 export const NachrichtenOffenEingabeSchema = z
-  .object({ limit: z.number().int().min(1).max(MAX_NACHRICHTEN_JE_ABRUF).optional() })
+  .object({
+    limit: z.number().int().min(1).max(MAX_NACHRICHTEN_JE_ABRUF).optional(),
+    nach: objektId.optional(),
+  })
   .strict();
 export type NachrichtenOffenEingabe = z.infer<typeof NachrichtenOffenEingabeSchema>;
 

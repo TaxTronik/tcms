@@ -579,7 +579,7 @@ Rechte prüft `packages/service`, Eingaben und Antworten in
 
 | Methode | Pfad                                                   | Recht (sonst `404` bzw. `403` mit Grund)                                                                 |
 | ------- | ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
-| GET     | `/v1/nachrichten/offen?limit=`                         | nur Systemakteur (tenantweit); verfallene Codes nicht ausgeliefert, geleert                              |
+| GET     | `/v1/nachrichten/offen?limit=&nach=`                   | nur Systemakteur (tenantweit); Codes zuerst; verfallene Codes nicht ausgeliefert, geleert                |
 | POST    | `/v1/nachrichten/:nachrichtId/zugestellt`              | nur Systemakteur; idempotent, leert Text und Code; fremde ID `404`; nie ausgeliefert und verworfen `409` |
 | POST    | `/v1/nachrichten/:nachrichtId/unzustellbar`            | nur Systemakteur; `{ grund }`, idempotent je Grund, leert Text und Code                                  |
 | GET     | `…/einrichtung?berufstraegerId=&bearbeitungId=&…`      | `kannLesen`                                                                                              |
@@ -623,6 +623,8 @@ ersetzt, gesperrt oder neu adressiert) geleert. Ein falscher Code ergibt `200` m
 Kann die kanzleikonsole eine Nachricht nicht zustellen, meldet ihr Systemakteur sie als unzustellbar
 (`grund`: `EMPFAENGER_UNGUELTIG`, `KEIN_PORTALZUGANG`, `ABGELAUFEN`, `SONSTIGES`); die Nachricht ist
 damit abgeschlossen wie bei der Zustellung (Audit `tcms.nachricht.unzustellbar` ohne Inhalte).
+Jede dauerhaft gescheiterte Nachricht ist so zu melden, sonst liefert sie jeder Abruf erneut; an
+offenen Nachrichten liest `nach` (ID der letzten Nachricht des vorigen Abrufs) vorbei.
 Freigabenhistorie, CMS-Beschreibung (`freigaben`) und Risikoakzeptanzen tragen je Freigabe
 `zustellung`: Status der jüngsten Nachricht an den aktuellen Empfänger (`OFFEN`, `ZUGESTELLT`,
 `UNZUSTELLBAR` mit `grund`, `VERWORFEN`), mit Zweck und Zeitpunkten, ohne Inhalte; `null` ohne Nachricht

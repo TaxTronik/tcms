@@ -5,6 +5,8 @@ import { describe, expect, it } from 'vitest';
 import {
   NACHRICHT_EMPFAENGER,
   NACHRICHT_ZWECKE,
+  NachrichtenOffenEingabeSchema,
+  NachrichtenOffenQuerySchema,
   NachrichtenOffenSchema,
   NachrichtPfadSchema,
   NachrichtUnzustellbarBodySchema,
@@ -65,6 +67,21 @@ const GUELTIG = {
     },
   },
 } as const;
+
+describe('Abruf offener Nachrichten', () => {
+  it('`limit` und Cursor `nach` sind optional; `nach` ist eine Objekt-ID', () => {
+    const nach = KOPF.id;
+    expect(NachrichtenOffenQuerySchema.parse({})).toEqual({});
+    expect(NachrichtenOffenQuerySchema.parse({ limit: '100', nach })).toEqual({ limit: 100, nach });
+    expect(NachrichtenOffenEingabeSchema.parse({ limit: 100, nach })).toEqual({ limit: 100, nach });
+    for (const schema of [NachrichtenOffenQuerySchema, NachrichtenOffenEingabeSchema]) {
+      for (const falsch of ['', 'a.b', '../x', 'a b', 'a'.repeat(65), 1, null]) {
+        expect(schema.safeParse({ nach: falsch }).success, String(falsch)).toBe(false);
+      }
+      expect(schema.safeParse({ vor: nach }).success).toBe(false);
+    }
+  });
+});
 
 describe('OffeneNachrichtSchema', () => {
   it('nimmt je Zweck die gültige Nachricht an; Empfängerart folgt aus dem Zweck', () => {

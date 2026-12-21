@@ -286,6 +286,9 @@ für KI-Werkzeuge.
   ebenso eine Nachricht, deren gespeicherte Vorlagendaten den Vertrag verletzen (Grund
   `DATEN_UNGUELTIG`, etwa Titel aus der Zeit vor RT4-T-03).
   Abholen, Zustellung und Unzustellbarkeit melden darf ausschließlich der Systemakteur (Stufe 4).
+  Der Abruf liefert Codes zuerst, dann die übrigen Nachrichten, jeweils älteste zuerst; `nach` (ID der
+  letzten gelesenen Nachricht) setzt dahinter fort. Jede dauerhaft gescheiterte Nachricht ist als
+  unzustellbar zu melden, sonst bleibt sie offen (ADR 0001 §7).
 - Die Kanzlei sieht an Freigaben (Historie, Beschreibung, Risikoakzeptanz) den Zustellstatus
   `zustellung` der jüngsten Nachricht an den aktuellen Empfänger (`kern/zustellung.ts`): nur
   Nachrichten des Mandanten der Anfrage und dieser Freigabe, nur Zweck, Status, Zeitpunkte und Grund
