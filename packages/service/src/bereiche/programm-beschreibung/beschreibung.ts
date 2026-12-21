@@ -48,6 +48,7 @@ import {
 import type { Prisma, Tx } from '@tcms/db';
 import { naechsteVersion, type Abschnitt, type BausteinArt } from '@tcms/domain';
 import { mitAudit, type Protokoll } from '../../audit';
+import { empfaengerZumStichtag } from '../../kern/empfaenger';
 import { ladeFruehereEintraege, ladeSpaetereEintraege } from '../../kern/rueckrechnung';
 import { beschreibungZumStand, reviewVorher } from '../../kern/rueckrechnung-programm';
 import { ladeKontext } from '../../kern/tcms-kontext';
@@ -69,7 +70,6 @@ import { brauchtCodeSchluessel, codeAblaufAb, codeHash, codeStatus, erzeugeCode 
 import {
   aktiveKontakte,
   eingerichtetesProgramm,
-  empfaengerZumStichtag,
   fachlichUngueltig,
   iso,
   isoTagVon,

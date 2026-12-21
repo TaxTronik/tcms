@@ -12,10 +12,12 @@ import {
   legeProgrammAn,
   type Programm,
 } from '../bereiche/risiken-kontrollen/__tests__/fixture';
+import { adressiereFreigabeNeu } from '../bereiche/programm-beschreibung/freigaben';
 import { vorgeschlagenesRisikoAufnehmen } from '../bereiche/risiken-kontrollen/profil';
 import {
   risikenFreigeben,
   risikenZurFreigabe,
+  risikoakzeptanzAnfordern,
   risikoNeuBewerten,
   risikoZurueckweisen,
   uebersteuerungAufheben,
@@ -267,5 +269,43 @@ describe.skipIf(process.env['DB_TESTS'] !== '1')('Rückblick: Risiken', () => {
     const danach = await r.lies();
     expect(danach.kontext.vorschlaege).toEqual(vorher.kontext.vorschlaege);
     expect(danach.profil).toEqual(vorher.profil);
+  });
+
+  it('Risikoakzeptanz: nach späterer Neuadressierung nennt der Stichtag den damaligen Empfänger', async () => {
+    const { mandantId } = p;
+    // Nur Risiken über dem Risikoappetit lassen sich akzeptieren.
+    const { risiken } = (await r.lies()).kontext;
+    const risikoId = risiken.find((x) => x.ueberAppetit)!.id;
+    const neueGv = randomUUID();
+    const { freigabeId } = await am(VORHER, async () => {
+      await r.db((tx) =>
+        tx.mandantKontaktRolle.create({
+          data: { mandantId, kontaktId: neueGv, rolle: 'GESETZLICHER_VERTRETER' },
+        }),
+      );
+      return dienst(r.hb, (ctx) =>
+        risikoakzeptanzAnfordern(ctx, {
+          mandantId,
+          risikoId,
+          empfaengerId: p.personen.gv,
+          begruendung: BEGRUENDUNG,
+        }),
+      );
+    });
+    const vorher = await r.lies();
+    const detail = await r.liesRisiko(risikoId);
+    expect(detail.risiko.akzeptanzen[0]).toMatchObject({
+      id: freigabeId,
+      empfaengerId: p.personen.gv,
+    });
+    await am(SPAETER, () =>
+      dienst(r.hb, (ctx) =>
+        adressiereFreigabeNeu(ctx, { mandantId, freigabeId, empfaengerId: neueGv }),
+      ),
+    );
+    expect(unterschiede(vorher, await r.lies())).toEqual([]);
+    expect(unterschiede(detail, await r.liesRisiko(risikoId))).toEqual([]);
+    const danach = await r.liesRisiko(risikoId, '2026-10-20');
+    expect(danach.risiko.akzeptanzen[0]!.empfaengerId).toBe(neueGv);
   });
 });

@@ -12,18 +12,12 @@ import {
   type FreigabenHistorie,
   type FreigabenHistorieEingabe,
 } from '@tcms/contract';
+import { empfaengerZumStichtag } from '../../kern/empfaenger';
 import { auditGrenze, heuteDatum, leseStand, tagesende } from '../../kern/zeit';
 import { zustellungenDerFreigaben } from '../../kern/zustellung';
 import type { DienstKontext } from '../../kontext';
 import { codeStatus } from './code';
-import {
-  empfaengerZumStichtag,
-  iso,
-  isoTagVon,
-  kanzleiZugriff,
-  programmIdDesMandanten,
-  pruefeEingabe,
-} from './gemeinsam';
+import { iso, isoTagVon, kanzleiZugriff, programmIdDesMandanten, pruefeEingabe } from './gemeinsam';
 
 /** Freigaben und Kenntnisnahmen des Programms zum Stichtag (Kommunikation, S13). */
 export async function ladeFreigabenHistorie(

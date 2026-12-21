@@ -45,6 +45,7 @@ import {
   type Geschaeftsprofil,
 } from '@tcms/domain';
 import type { DienstKontext } from '../../kontext';
+import { empfaengerZumStichtag } from '../../kern/empfaenger';
 import { ladeFruehereEintraege, ladeSpaetereEintraege } from '../../kern/rueckrechnung';
 import { vorschlagZumStand } from '../../kern/rueckrechnung-risiken';
 import {
@@ -199,6 +200,13 @@ async function akzeptanzen(
   });
   // Zustellstatus der Anforderung: nur im aktuellen Stand.
   const zustellungen = await zustellungenDerFreigaben(ctx.tx, k.mandant.id, liste, k);
+  // Empfänger zum Stichtag (eine spätere Neuadressierung zählt dort noch nicht).
+  const empfaenger = await empfaengerZumStichtag(
+    ctx.tx,
+    liste,
+    auditGrenze(k.stand, k.heute),
+    k.historisch,
+  );
   const standAb = new Map(k.risiken.map((r) => [r.id, r.gueltigAb.getTime()]));
   for (const f of liste) {
     // Zum Stichtag noch nicht entschiedene Akzeptanzen gelten als offen.
@@ -217,7 +225,7 @@ async function akzeptanzen(
         inhalt: f.inhalt,
         angefordertVon: f.angefordertVon,
         angefordertAm: f.angefordertAm.toISOString(),
-        empfaengerId: f.empfaengerId,
+        empfaengerId: empfaenger.get(f.id) ?? f.empfaengerId,
         anmerkung: status === 'OFFEN' ? null : f.anmerkung,
         erledigtAm: status === 'OFFEN' ? null : iso(f.erledigtAm),
         ueberholt,
