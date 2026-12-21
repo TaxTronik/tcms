@@ -32,6 +32,7 @@ import {
   istEuAusland,
   kalenderjahr,
   LAND_NAME,
+  landCode,
   standNichtAktuell,
 } from '@tcms/domain';
 import type { Protokoll } from '../../audit';
@@ -253,7 +254,8 @@ export async function ladeLaender(ctx: DienstKontext, eingabe: LaenderLesen): Pr
     const laender = new Set(
       f.erklaerungen
         .filter((e) => !spaetereErklaerungen.has(e.id))
-        .map((e) => e.land)
+        // Altbestand nennt das Land teils ausgeschrieben.
+        .map((e) => landCode(e.land))
         .filter((l) => l && l !== 'DE'),
     );
     for (const code of laender) {

@@ -433,14 +433,13 @@ export async function fuegeErklaerungHinzu(
   const mandantId = e.mandantId.toLowerCase();
   pruefeKanzleiZugriff(ctx, mandantId);
   const betrag = e.auswirkungEur == null ? null : Math.round(e.auswirkungEur * 100) / 100;
-  const land = e.land.toUpperCase();
   return aendere(ctx, async (tx) => {
     const f = await ladeZumAendern(ctx, mandantId, e.feststellungId);
     const neu = await tx.betroffeneErklaerung.create({
       data: {
         feststellungId: f.id,
         steuerart: e.steuerart,
-        land,
+        land: e.land,
         zeitraum: e.zeitraum,
         auswirkungEur: betrag,
       },
@@ -457,7 +456,7 @@ export async function fuegeErklaerungHinzu(
           nummer: f.nummer,
           erklaerungId: neu.id,
           steuerart: e.steuerart,
-          land,
+          land: e.land,
           zeitraum: e.zeitraum,
           auswirkungEur: betrag,
         },

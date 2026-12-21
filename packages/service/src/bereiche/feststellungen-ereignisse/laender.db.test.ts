@@ -382,6 +382,27 @@ describe.skipIf(!AKTIV)('Länder-Monitor gegen PostgreSQL', () => {
     expect(alt.historisch).toBe(true);
   });
 
+  it('Altbestand mit ausgeschriebenem Land zählt zum Ländercode, „Deutschland“ nie als Ausland (Befund 40)', async () => {
+    const f = await neueFeststellung(w);
+    // Frühere Erklärungen: Freitext, vom Dienst groß geschrieben gespeichert.
+    await inTenant(w, (tx) =>
+      tx.betroffeneErklaerung.createMany({
+        data: ['ÖSTERREICH', 'AT', 'DEUTSCHLAND', 'DE', 'Dänemark', 'EU-AUSLAND'].map((x) => ({
+          feststellungId: f.id,
+          steuerart: 'USt',
+          land: x,
+          zeitraum: 'Q3 2026',
+        })),
+      }),
+    );
+    const l = await im(A.hb, (ctx) => ladeLaender(ctx, { mandantId: w.mandant }));
+    const laender = l.feststellungen.filter((x) => x.eintraege.some((e) => e.id === f.id));
+    expect(laender.map((x) => x.land).sort()).toEqual(['AT', 'DK', 'EU-AUSLAND']);
+    expect(
+      laender.find((x) => x.land === 'AT')!.eintraege.filter((e) => e.id === f.id),
+    ).toHaveLength(1);
+  });
+
   it('Länderbezüge: aktive Risiken mit Grund, Kontrollen daran, Ereignisse, die das Land nennen', async () => {
     const aktivAb = new Date('2026-01-01T00:00:00Z');
     const ereignis = (titel: string, beschreibung: string, gemeldetAm: string) =>

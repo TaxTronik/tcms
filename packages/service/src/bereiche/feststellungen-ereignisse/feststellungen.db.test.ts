@@ -823,6 +823,9 @@ describe.skipIf(!AKTIV)('Feststellungen gegen PostgreSQL', () => {
       { steuerart: 'USt\u0000' },
       { zeitraum: 'Q3\ud800' },
       { land: 'x'.repeat(41) },
+      // Nur Ländercodes (Auswahl): Ausgeschriebenes landete nicht beim Land (Befund 40).
+      { land: 'Österreich' },
+      { land: 'D' },
       // Einzeilig (tcms-s10): Zeilenumbruch, TAB, Richtungs- und unsichtbare Zeichen.
       { steuerart: 'USt\nOSS' },
       { land: 'D\tE' },

@@ -299,10 +299,9 @@ describe('Eingaben: einzeilig, außer den ausdrücklich mehrzeiligen Freitexten 
     expect([...MEHRZEILIG].filter((p) => !mehrzeilig.has(p))).toEqual([]);
   });
 
-  it('Steuerart, Land und Zeitraum einer Erklärung sowie die Quellangabe sind einzeilig', () => {
+  it('Steuerart und Zeitraum einer Erklärung sowie die Quellangabe sind einzeilig', () => {
     const pfade = [
       'erklaerungHinzufuegen body.steuerart',
-      'erklaerungHinzufuegen body.land',
       'erklaerungHinzufuegen body.zeitraum',
       'feststellungErfassen body.quelleText',
     ];

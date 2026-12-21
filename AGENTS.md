@@ -428,7 +428,7 @@ vorhandenen Tokens aufsetzen.
   Länge in UTF-16-Einheiten); keine eigenen Zeichenklassen
   in Vertrag, Dienst oder Demo. Jeder Titel und jeder Name einer Eingabe (auch
   Vorlagendaten der Nachrichten, Namen eingefrorener Beschreibungen,
-  Teilbereich und Bezeichnungen des Geschäftsprofils, Steuerart, Land und Zeitraum
+  Teilbereich und Bezeichnungen des Geschäftsprofils, Steuerart und Zeitraum
   betroffener Erklärungen, Quellangabe einer Feststellung) nutzt `einzeilig(min, max)`
   (RT4-T-03, tcms-s10); `__tests__/eingabetexte.test.ts` prüft das für jedes Feld des
   Endpunktregisters: Jedes freie Textfeld ist einzeilig, außer den ausdrücklich

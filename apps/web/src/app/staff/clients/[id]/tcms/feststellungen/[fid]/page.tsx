@@ -13,6 +13,7 @@ import {
   fmtEur,
   isoDatum,
   KLASSE_LABEL,
+  LAND_NAME,
   naechsterFeststellungsschritt,
   p153Erforderlich,
   P153_LABEL,
@@ -53,6 +54,8 @@ import { personKurzname, personName } from '@/server/kontext';
 import { ladeStaffSeite, NUR_AKTUELL } from '@/server/seite';
 
 export const metadata = { title: 'Feststellung' };
+
+const LAENDER_AUSWAHL = Object.entries(LAND_NAME).sort(([, a], [, b]) => a.localeCompare(b, 'de'));
 
 type SP = Record<string, string | string[] | undefined>;
 
@@ -491,14 +494,23 @@ export default async function FeststellungDetailSeite({
                         <label className="label-sm" htmlFor="e-land">
                           Land
                         </label>
-                        <input
+                        <select
                           id="e-land"
                           name="land"
                           className="input"
+                          style={{ width: '100%' }}
                           required
-                          maxLength={40}
-                          placeholder="DE"
-                        />
+                          defaultValue=""
+                        >
+                          <option value="" disabled>
+                            Land wählen …
+                          </option>
+                          {LAENDER_AUSWAHL.map(([code, name]) => (
+                            <option key={code} value={code}>
+                              {name} ({code})
+                            </option>
+                          ))}
+                        </select>
                       </div>
                       <div className="gc-4">
                         <label className="label-sm" htmlFor="e-zeitraum">

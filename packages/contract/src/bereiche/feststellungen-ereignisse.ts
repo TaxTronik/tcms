@@ -40,6 +40,9 @@ export const ObjektIdSchema = z.string().regex(/^[a-z0-9]{16,40}$/, 'Ungültige 
 /** Kalendertag `YYYY-MM-DD` (nur gültige Tage). */
 export const TagSchema = z.iso.date();
 
+/** Ländercode (ISO 3166-1 alpha-2). */
+export const LandCodeSchema = z.string().regex(/^[A-Z]{2}$/);
+
 // Freitexte (`freitext`) und einzeilige Texte (`einzeilig`) kommen aus
 // lesepfade.ts: eine Text-Basisregel für den ganzen Vertrag (RT4-T-08).
 
@@ -187,13 +190,18 @@ export const WuerdigungSchema = WuerdigungBodySchema.extend(feststellung).strict
 // ---- Betroffene Erklärung ----
 /** Spalte DECIMAL(14,2): Beträge betragsmäßig unter 10^12. */
 export const MAX_BETRAG_EUR = 999_999_999_999.99;
-// Steuerart, Land und Zeitraum sind Bezeichnungen (Tabellenspalten, Audit):
-// einzeilig wie Titel (tcms-s10). Gespeicherte Erklärungen liest der Vertrag
-// weiter ohne Zeichenregel (Altbestand, `FeststellungDetailSchema`).
+// Steuerart und Zeitraum sind Bezeichnungen (Tabellenspalten, Audit): einzeilig
+// wie Titel (tcms-s10). Gespeicherte Erklärungen liest der Vertrag weiter ohne
+// Zeichenregel und mit ausgeschriebenem Land (Altbestand, `FeststellungDetailSchema`).
 export const ErklaerungBodySchema = z
   .object({
     steuerart: einzeilig(2, 120),
-    land: einzeilig(2, 40),
+    /** Ländercode (auch klein geschrieben): ordnet die Feststellung im Länder-Monitor zu. */
+    land: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .regex(/^[A-Z]{2}$/, 'Bitte das Land als Ländercode angeben (z. B. FR).'),
     zeitraum: einzeilig(2, 40),
     /** Geschätzte Auswirkung in EUR; null = noch zu klären. */
     auswirkungEur: z.number().min(-MAX_BETRAG_EUR).max(MAX_BETRAG_EUR).nullable().optional(),
@@ -948,7 +956,6 @@ export const PortalMeldungenSchema = z
 
 /** Spalte DECIMAL(14,2), fachliche Obergrenze wie bisher (100 Mrd. EUR). */
 export const MAX_LAND_EUR = 100_000_000_000;
-export const LandCodeSchema = z.string().regex(/^[A-Z]{2}$/);
 
 export const LandEingabeSchema = z
   .object({

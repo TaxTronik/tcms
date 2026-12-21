@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   lagerOhneRegistrierung,
+  landCode,
   leeresProfil,
   schlageRisikenVor,
   type Geschaeftsprofil,
@@ -56,5 +57,17 @@ describe('Risikovorschlag aus dem Geschäftsprofil', () => {
 
   it('erkennt Lager ohne lokale Registrierung', () => {
     expect(lagerOhneRegistrierung(talwind()).map((l) => l.land)).toEqual(['CZ']);
+  });
+});
+
+describe('Ländercode zu einer gespeicherten Landesangabe', () => {
+  it('bildet Landesnamen des Katalogs und Codes auf den Code ab, Unbekanntes bleibt', () => {
+    expect(['ÖSTERREICH', 'österreich', ' Österreich ', 'at', 'AT'].map(landCode)).toEqual(
+      Array(5).fill('AT'),
+    );
+    expect(landCode('DEUTSCHLAND')).toBe('DE');
+    expect(landCode('VEREINIGTES KÖNIGREICH')).toBe('GB');
+    expect(landCode('USA')).toBe('US');
+    expect(landCode('EU-Ausland')).toBe('EU-Ausland');
   });
 });

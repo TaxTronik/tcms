@@ -425,7 +425,7 @@ Kontrollaufgabe oder Speichern), Entfallen freigeben den gesehenen Antrag `antra
 nicht durchgeführt (Beginnen, Speichern, Nachweise, Einreichen `409`).
 Einzeilige Texte (`einzeilig`: Mandantenname, Rechtsform, Kontaktfunktion, alle Titel und Namen
 einschließlich der Vorlagendaten von Nachrichten und der Namen eingefrorener Beschreibungen,
-Teilbereich und Bezeichnungen des Geschäftsprofils – RT4-T-03; Steuerart, Land und Zeitraum
+Teilbereich und Bezeichnungen des Geschäftsprofils – RT4-T-03; Steuerart und Zeitraum
 betroffener Erklärungen und die Quellangabe einer Feststellung – tcms-s10; jedes freie Textfeld außer
 den mehrzeiligen Freitexten, `MEHRZEILIG` in `eingabetexte.test.ts`) und Dateinamen
 (Nachweis, Ereignis-Anlage) folgen einer Zeichenregel (`UNZULAESSIGE_ZEICHEN`,
@@ -585,7 +585,8 @@ Lager, ZM), Codes der aktiven Kontrollen an diesen Risiken und IDs der Ereigniss
 den Namen des Landes in Titel oder Beschreibung nennen (der Code allein nicht: „IT“, „HR“, „NL“ sind
 gängige Abkürzungen). Feststellungen gehen in die Bezüge nicht ein; `feststellungen` ordnet sie über das
 Land betroffener Erklärungen zu und enthält vertrauliche nur für die Kanzleileitung, für alle anderen
-nie (RT-01, tcms-s12). `POST laender/staende` nennt je Land `gesehenerStandId` (jüngster Stand der
+nie (RT-01, tcms-s12). Neue Erklärungen nennen das Land als Ländercode; ausgeschriebene Länder älterer
+Einträge ordnet `landCode` (`@tcms/domain`) über die Landesnamen des Katalogs zu. `POST laender/staende` nennt je Land `gesehenerStandId` (jüngster Stand der
 Historie); ist inzwischen ein anderer Stand der jüngste, antwortet der Dienst `409`.
 
 **Endpunkte Programm, Beschreibung, Freigaben, Postausgang** (`…` = `/v1/mandanten/:mandantId`;
