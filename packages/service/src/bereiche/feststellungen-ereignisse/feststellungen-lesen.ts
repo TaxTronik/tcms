@@ -26,7 +26,6 @@ import {
   P153_LABEL,
   p153Abschliessend,
   p153Offen,
-  statusAm,
   type FeststellungStatus,
   type Paragraph153Entscheidung,
 } from '@tcms/domain';
@@ -54,6 +53,7 @@ import {
   pruefeMandant,
   text,
 } from './gemeinsam';
+import { ladeNachkontrolleLage } from './nachkontrolle';
 
 interface MassnahmeRoh {
   id: string;
@@ -337,6 +337,11 @@ function begrenzeStatus(
   return r > max ? RANG[max]! : s;
 }
 
+const NACHKONTROLLE_INCLUDE = {
+  kontrolle: { select: { code: true } },
+  kontrolleStand: { select: { titel: true } },
+} as const;
+
 /**
  * Detail einer Feststellung zum Stichtag (Maßnahmen, Nachkontrolle, Verlauf
  * aus dem Audit-Log). Für Nicht-Beteiligte einer vertraulichen Feststellung
@@ -364,12 +369,7 @@ export async function ladeFeststellung(
       erklaerungen: { orderBy: { id: 'asc' } },
       massnahmen: { orderBy: [{ wiedervorlageNr: 'asc' }, { id: 'asc' }] },
       durchfuehrung: { include: { kontrolle: { select: { code: true } } } },
-      nachkontrolle: {
-        include: {
-          kontrolle: { select: { code: true } },
-          kontrolleStand: { select: { titel: true } },
-        },
-      },
+      nachkontrolle: { include: NACHKONTROLLE_INCLUDE },
     },
   });
   if (!f || f.erfasstAm.getTime() > ende.getTime()) throw new DienstFehler('NICHT_GEFUNDEN');
@@ -434,24 +434,25 @@ export async function ladeFeststellung(
     : audits.filter((a) => a.aktion === 'tcms.feststellung.p153_entschieden' && bisStand(a)).at(-1);
   const p153 = p153ZumStand(f, ende, p153Frueher);
 
-  const nk = f.nachkontrolle;
-  const nkSichtbar = !!nk && !(nk.ausserplanmaessig && nk.createdAt.getTime() > ende.getTime());
-  const nkAnzeige =
-    nk && nkSichtbar
-      ? statusAm(
-          {
-            status: nk.status,
-            periodeBis: nk.periodeBis,
-            faelligAm: nk.faelligAm,
-            begonnenAm: nk.begonnenAm,
-            eingereichtAm: nk.eingereichtAm,
-            zurueckgewiesenAm: nk.zurueckgewiesenAm,
-            abgeschlossenAm: nk.abgeschlossenAm,
-            entfallenAm: nk.entfallenAm,
+  // Eine nach dem Stichtag angelegte Nachkontrolle galt noch nicht; davor kann
+  // eine andere verknüpft gewesen sein (Audit nennt alle angelegten).
+  const nk =
+    f.nachkontrolle?.ausserplanmaessig && f.nachkontrolle.createdAt.getTime() > ende.getTime()
+      ? await tx.durchfuehrung.findFirst({
+          where: {
+            id: {
+              in: audits
+                .filter((a) => a.aktion === 'tcms.feststellung.nachkontrolle')
+                .map((a) => text(detail(a)['durchfuehrungId'])),
+            },
+            kontrolle: { programmId: f.programmId },
+            createdAt: { lte: ende },
           },
-          stand,
-        )
-      : null;
+          include: NACHKONTROLLE_INCLUDE,
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        })
+      : f.nachkontrolle;
+  const nkLage = nk && (await ladeNachkontrolleLage(tx, nk, f.massnahmen, { stand, ende }));
 
   const letzterAntrag = audits
     .filter((a) => a.aktion === 'tcms.feststellung.verwerfen_beantragt')
@@ -472,7 +473,8 @@ export async function ladeFeststellung(
           p153Offen: wuerdigung.auswirkung !== 'NEIN' && !p153Abschliessend(p153?.entscheidung),
           massnahmen: massnahmen.length,
           offen: massnahmen.filter((m) => m.status === 'OFFEN').length,
-          nachkontrolleOhneBefund: nkAnzeige === 'OHNE_BEFUND',
+          // Geschlossen bleibt geschlossen, auch wenn sich die Nachkontrolle danach ändert.
+          nachkontrolleOhneBefund: f.geschlossenAm !== null || nkLage?.ohneBefund === true,
         })
       : status;
 
@@ -528,7 +530,7 @@ export async function ladeFeststellung(
         })
       : null,
     nachkontrolle:
-      nk && nkSichtbar && nkAnzeige
+      nk && nkLage
         ? {
             id: nk.id,
             kontrolleId: nk.kontrolleId,
@@ -536,8 +538,12 @@ export async function ladeFeststellung(
             titel: nk.kontrolleStand.titel,
             periodeLabel: nk.periodeLabel,
             faelligAm: isoTag(nk.faelligAm),
-            anzeige: nkAnzeige,
+            anzeige: nkLage.status,
             ausserplanmaessig: nk.ausserplanmaessig,
+            nachtrag: nkLage.nachtrag,
+            ueberholt: nkLage.ueberholt,
+            ohneBefund: nkLage.ohneBefund,
+            ersetzbar: nkLage.ersetzbar,
           }
         : null,
     verwerfen,

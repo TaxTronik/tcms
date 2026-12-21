@@ -111,7 +111,8 @@ export default async function FeststellungDetailSeite({
     p153Entschieden: p153Fertig,
     massnahmen: f.massnahmen.length,
     massnahmenOffen,
-    nachkontrolleOhneBefund: f.nachkontrolle?.anzeige === 'OHNE_BEFUND',
+    nachkontrolleOhneBefund: f.nachkontrolle?.ohneBefund ?? false,
+    nachkontrolleUeberholt: f.nachkontrolle?.ueberholt ?? false,
   });
 
   // Stepper
@@ -160,10 +161,8 @@ export default async function FeststellungDetailSeite({
   const erklaerungSumme = f.erklaerungen.reduce((s, e) => s + (e.auswirkungEur ?? 0), 0);
 
   const nkMoeglich = f.status === 'MASSNAHMEN_OFFEN' || f.status === 'NACHKONTROLLE';
-  const nkErsetzbar =
-    !f.nachkontrolle ||
-    f.nachkontrolle.anzeige === 'MIT_BEFUND' ||
-    f.nachkontrolle.anzeige === 'ENTFALLEN';
+  // Regel aus dem Dienst (maßgeblicher Stand samt Nachträgen, letzte Maßnahme).
+  const nkErsetzbar = !f.nachkontrolle || f.nachkontrolle.ersetzbar;
 
   // §-153-Block
   const p153Sperre = ctx.historisch
@@ -791,6 +790,22 @@ export default async function FeststellungDetailSeite({
                       {f.nachkontrolle.periodeLabel} · fällig {fmtDatum(f.nachkontrolle.faelligAm)}
                       {f.nachkontrolle.ausserplanmaessig ? ' · außerplanmäßig' : ''}
                     </div>
+                    {f.nachkontrolle.nachtrag ? (
+                      <div className="text-xs text-muted mt-1">
+                        maßgeblich:{' '}
+                        <Link
+                          href={mitStand(`${basis}/durchfuehrungen/${f.nachkontrolle.nachtrag.id}`)}
+                        >
+                          {f.nachkontrolle.nachtrag.periodeLabel}
+                        </Link>
+                      </div>
+                    ) : null}
+                    {f.nachkontrolle.ueberholt ? (
+                      <div className="text-xs text-secondary mt-1">
+                        Nach dieser Nachkontrolle wurde eine Maßnahme angelegt oder erledigt – zum
+                        Schließen ist eine erneute Nachkontrolle nötig.
+                      </div>
+                    ) : null}
                   </div>
                   <span className="text-xs text-muted">
                     Nachkontrolle der Maßnahmen: geschlossen wird nach „abgeschlossen – ohne Befund“

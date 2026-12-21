@@ -79,6 +79,7 @@ import {
   VERTRAULICH,
   aendere,
 } from './gemeinsam';
+import { ladeNachkontrolleLage } from './nachkontrolle';
 
 const ABGESCHLOSSEN =
   'Die Feststellung ist geschlossen oder verworfen und kann nicht mehr geändert werden.';
@@ -148,37 +149,6 @@ function ergebnis(f: { id: string; nummer: string }, status: FeststellungErgebni
   return { id: f.id, nummer: f.nummer, status };
 }
 
-const ABSCHLUSS = new Set(['OHNE_BEFUND', 'MIT_BEFUND', 'ENTFALLEN']);
-
-/**
- * Ist die Nachkontrolle „ohne Befund und gegengezeichnet“? Korrekturen
- * abgeschlossener Durchführungen entstehen als Nachtrag (Regel 3, eigene Zeile
- * mit `nachtragZuId`); maßgeblich ist daher der jüngste Nachtrag zur
- * Nachkontrolle (auch Nachträge zu Nachträgen), ohne Nachtrag die Nachkontrolle
- * selbst. Ein noch offener Nachtrag sperrt das Schließen.
- */
-async function nachkontrolleOhneBefund(
-  ctx: DienstKontext,
-  nk: { id: string; status: string; gegengezeichnetVon: string | null; createdAt: Date } | null,
-): Promise<boolean> {
-  if (!nk) return false;
-  let massgeblich = nk;
-  let ebene = [nk.id];
-  for (let tiefe = 0; ebene.length > 0 && tiefe < 50; tiefe++) {
-    const nachtraege = await ctx.tx.durchfuehrung.findMany({
-      where: { nachtragZuId: { in: ebene } },
-      select: { id: true, status: true, gegengezeichnetVon: true, createdAt: true },
-      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-    });
-    for (const n of nachtraege) {
-      if (!ABSCHLUSS.has(n.status)) return false;
-      if (n.createdAt.getTime() >= massgeblich.createdAt.getTime()) massgeblich = n;
-    }
-    ebene = nachtraege.map((n) => n.id);
-  }
-  return massgeblich.status === 'OHNE_BEFUND' && !!massgeblich.gegengezeichnetVon;
-}
-
 /** Offener Antrag auf Verwerfen (beantragt, nicht bestätigt). */
 function verwerfenOffen(f: {
   verwerfenBeantragtVon: string | null;
@@ -227,14 +197,18 @@ export async function schalteFeststellungWeiter(
     if (f.status === 'GESCHLOSSEN' || f.status === 'VERWORFEN') {
       throw schrittGesperrt(ABGESCHLOSSEN);
     }
+    const nk =
+      f.status === 'NACHKONTROLLE' && f.nachkontrolle
+        ? await ladeNachkontrolleLage(tx, f.nachkontrolle, f.massnahmen)
+        : null;
     const schritt = naechsterFeststellungsschritt({
       status: f.status,
       auswirkung: f.auswirkung,
       p153Entschieden: p153Abschliessend(f.p153Entscheidung),
       massnahmen: f.massnahmen.length,
       massnahmenOffen: f.massnahmen.filter((m) => m.status === 'OFFEN').length,
-      nachkontrolleOhneBefund:
-        f.status === 'NACHKONTROLLE' && (await nachkontrolleOhneBefund(ctx, f.nachkontrolle)),
+      nachkontrolleOhneBefund: nk?.ohneBefund ?? false,
+      nachkontrolleUeberholt: nk?.ueberholt ?? false,
     });
     if (!schritt.ziel) {
       throw schrittGesperrt('Für diesen Status gibt es keinen weiteren Schritt.');
@@ -620,9 +594,14 @@ export async function legeNachkontrolleAn(
         'Eine Nachkontrolle ist ab dem Status „Maßnahmen offen" möglich.',
       );
     }
-    const nk = f.nachkontrolle;
-    if (nk && nk.status !== 'MIT_BEFUND' && nk.status !== 'ENTFALLEN') {
-      throw new DienstFehler('KONFLIKT', 'Es ist bereits eine Nachkontrolle verknüpft.');
+    const nk = f.nachkontrolle && (await ladeNachkontrolleLage(tx, f.nachkontrolle, f.massnahmen));
+    if (nk && !nk.ersetzbar) {
+      throw new DienstFehler(
+        'KONFLIKT',
+        nk.nachtrag && !nk.ohneBefund
+          ? 'Zur verknüpften Nachkontrolle ist ein Nachtrag offen – zuerst abschließen.'
+          : 'Es ist bereits eine Nachkontrolle verknüpft.',
+      );
     }
     const d = await legeAusserplanmaessigeDurchfuehrungAn(tx, {
       programmId: f.programmId,

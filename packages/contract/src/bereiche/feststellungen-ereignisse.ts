@@ -393,8 +393,17 @@ export const FeststellungDetailSchema = z.discriminatedUnion('maskiert', [
           titel: z.string(),
           periodeLabel: z.string(),
           faelligAm: TagSchema,
+          /** Maßgeblicher Stand: der des jüngsten (oder offenen) Nachtrags, sonst der eigene. */
           anzeige: AnzeigeStatusSchema,
           ausserplanmaessig: z.boolean(),
+          /** Maßgeblicher Nachtrag zu dieser Nachkontrolle. */
+          nachtrag: z.object({ id: z.string(), periodeLabel: z.string() }).strict().nullable(),
+          /** Nach ihrer Ausführung wurde eine Maßnahme angelegt oder erledigt. */
+          ueberholt: z.boolean(),
+          /** Ohne Befund, gegengezeichnet und nicht überholt: erlaubt das Schließen. */
+          ohneBefund: z.boolean(),
+          /** Eine neue Nachkontrolle darf an ihre Stelle treten (offene Feststellung vorausgesetzt). */
+          ersetzbar: z.boolean(),
         })
         .strict()
         .nullable(),

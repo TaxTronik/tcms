@@ -542,8 +542,12 @@ die zweite Person nicht). Eine Risikofolge zählt nur mit Neubewertung seit dem 
 auf den neuen Risikostand); ohne sie hebt „erledigt“ nur die Markierung auf
 (`tcms.risiko.markierung_aufgehoben`) und zählt wie eine verworfene. Eine Markierung aus einer
 Profiländerung ohne eigene Folge (`Risiko.neuBewertenProfilStandId`) hebt nur die Neubewertung auf. Eine Feststellung mit offenen Maßnahmen wird nicht verworfen, eine mit offenem
-Antrag nicht geschlossen; das Schließen folgt dem jüngsten Nachtrag der Nachkontrolle. Fristen und
-Fälligkeiten liegen höchstens fünf Jahre nach heute, das Datum eines Ereignisses höchstens zwei Jahre
+Antrag nicht geschlossen. Der maßgebliche Stand der Nachkontrolle steht einmal in `nachkontrolleLage`
+(`@tcms/domain`) und gilt für Schließen, neue Nachkontrolle und Detail: Es zählt ihr jüngster Nachtrag, ein
+offener Nachtrag lässt das Ergebnis offen; wurde nach ihrer Ausführung eine Maßnahme angelegt oder erledigt,
+ist sie überholt und erlaubt das Schließen nicht mehr. Eine neue Nachkontrolle ist möglich bei Stand „mit
+Befund“ oder „entfallen“ oder wenn sie überholt ist; das Detail nennt dazu `nachkontrolle.nachtrag`,
+`ueberholt`, `ohneBefund` und `ersetzbar`. Fristen und Fälligkeiten liegen höchstens fünf Jahre nach heute, das Datum eines Ereignisses höchstens zwei Jahre
 vor oder nach heute.
 
 `GET ereignis-anlagen?dokumentId=` (tcms-s11) ist das Gegenstück zu `nachweise?dokumentId=` für Anlagen
@@ -557,7 +561,7 @@ mehrdeutig zu `ereignisse/{id}` wäre.
 
 `POST …/{id}/weiter` antwortet `409` nur, wenn der Status inzwischen ein anderer als `von` ist
 (gleichzeitige Änderung); ist der Schritt auf dem gesehenen Stand fachlich gesperrt (abgeschlossen, kein
-weiterer Schritt, §-153-Würdigung offen, Maßnahme fehlt oder offen, Nachkontrolle fehlt), `400 UNGUELTIG`
+weiterer Schritt, §-153-Würdigung offen, Maßnahme fehlt oder offen, Nachkontrolle fehlt oder überholt), `400 UNGUELTIG`
 mit dem Grund in `felder.von`.
 
 `GET ereignisse/{id}` trägt `rechte` für `abschliessen` und `verwerfen.beantragen`/`verwerfen.bestaetigen`,
