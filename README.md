@@ -14,7 +14,7 @@ Freigabe per E-Mail-Code und ein Mandantenportal.
 
 ## Voraussetzungen
 
-- Node.js 24 (`.nvmrc`; mindestens 22.12)
+- Node.js 24 (`.nvmrc`; mindestens 24.11)
 - pnpm 12.14.0 – `corepack enable` oder `npm install -g pnpm@12.14.0`
 - Docker Desktop (für PostgreSQL 18, dasselbe Image per Digest wie CI und Betrieb)
 
