@@ -772,6 +772,66 @@ describe.skipIf(!AKTIV)('Durchführung: Operationen gegen PostgreSQL', () => {
       );
     });
 
+    it('Kontrolle ohne übernommenes Risiko: Befund ohne Risiko, sonst ist eines Pflicht', async () => {
+      const feststellung = {
+        titel: 'Kenntnisnahme fehlt',
+        sachverhalt: 'Zwei Personen haben die Steuerrichtlinie nicht bestätigt.',
+        klasse: 'DURCHFUEHRUNGSMANGEL' as const,
+        schwere: 'MITTEL' as const,
+        auswirkung: 'UNKLAR' as const,
+        risikoIds: [],
+      };
+      // Mit verknüpftem Risiko (K1) bleibt die Auswahl Pflicht.
+      const k1 = await eingereicht('k1', 'MIT_BEFUND');
+      const e = await fehlerVon(
+        f.dienst(a.pruefer, (ctx) => zeichneGegen(ctx, { ...ziel(k1), feststellung })),
+      );
+      expect(e.code).toBe('UNGUELTIG');
+      expect(e.felder).toEqual({
+        'feststellung.risikoIds': ['mindestens ein betroffenes Risiko wählen'],
+      });
+      expect((await zeile(k1)).status).toBe('ZUR_GEGENZEICHNUNG');
+      // Eigener Fall: K1 ohne verknüpftes Risiko (wie K-EC-22), K2 nur mit einem
+      // nicht übernommenen. Beide Befunde lassen sich abschließen.
+      const g = await baueFall();
+      const b = akteure(g);
+      await g.tx((tx) => tx.risikoKontrolle.deleteMany({ where: { kontrolleId: g.k1.id } }));
+      await g.tx((tx) =>
+        tx.risiko.update({ where: { id: g.risiko }, data: { entscheidung: 'ABGELEHNT' } }),
+      );
+      for (const [k, wer] of [
+        ['k1', b.bearbeiter],
+        ['k2', b.ma],
+      ] as const) {
+        const z = { mandantId: g.mandant, durchfuehrungId: await g.durchfuehrung(k) };
+        await g.dienst(wer, (ctx) => speichere(ctx, { ...z, ...vollstaendig('MIT_BEFUND') }));
+        await g.dienst(wer, (ctx) => haengeNachweisAn(ctx, { ...z, verweis: verweis() }));
+        await g.dienst(wer, (ctx) => reicheEin(ctx, z));
+        if (k === 'k2') await g.dienst(b.gv, (ctx) => bestaetige(ctx, z));
+        // Die Oberfläche sieht dieselbe leere Auswahl; ein unverknüpftes Risiko bleibt unzulässig.
+        const detail = await g.dienst(b.bt, (ctx) => ladeDurchfuehrung(ctx, z));
+        expect(detail.risiken).toEqual([]);
+        const fremd = await fehlerVon(
+          g.dienst(b.bt, (ctx) =>
+            zeichneGegen(ctx, {
+              ...z,
+              feststellung: { ...feststellung, risikoIds: [g.risiko] },
+            }),
+          ),
+        );
+        expect(fremd.code).toBe('UNGUELTIG');
+        const r = await g.dienst(b.bt, (ctx) => zeichneGegen(ctx, { ...z, feststellung }));
+        expect(r.status).toBe('MIT_BEFUND');
+        const fs = await g.tx((tx) =>
+          tx.feststellung.findUniqueOrThrow({
+            where: { id: r.feststellung!.id },
+            include: { risiken: true },
+          }),
+        );
+        expect(fs).toMatchObject({ durchfuehrungId: z.durchfuehrungId, risiken: [] });
+      }
+    });
+
     it('Vier-Augen und Rolle: durchführende Person, Beteiligte, Kollegen ohne Recht → NICHT_BERECHTIGT', async () => {
       const did = await eingereicht();
       // Die durchführende Person zeichnet nie selbst gegen – auch nicht als zuständige BT/Admin.

@@ -497,6 +497,12 @@ export function GegenzeichnenMitBefundDialog({
               <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
                 <legend className="label">Betroffene Risiken</legend>
                 <div className="col-s">
+                  {risiken.length === 0 ? (
+                    <span className="text-sm text-secondary">
+                      Mit dieser Kontrolle ist kein übernommenes Risiko verknüpft; die Feststellung
+                      entsteht ohne Risikobezug.
+                    </span>
+                  ) : null}
                   {risiken.map((r) => (
                     <label key={r.id} className="row-s text-sm">
                       <input

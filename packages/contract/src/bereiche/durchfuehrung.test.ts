@@ -248,10 +248,14 @@ describe('Vertrag durchfuehrung: Gegenzeichnen', () => {
     expect(ok(GegenzeichnenBodySchema, { bisher })).toBe(true);
     expect(ok(GegenzeichnenBodySchema, { bisher, feststellung: f })).toBe(true);
   });
-  it('weist unvollständige oder doppelte Angaben ab', () => {
+  it('ohne Risiko zulässig: ob die Kontrolle eines verlangt, prüft der Dienst', () => {
     expect(ok(GegenzeichnenBodySchema, { bisher, feststellung: { ...f, risikoIds: [] } })).toBe(
-      false,
+      true,
     );
+    const { risikoIds: _ohne, ...ohneFeld } = f;
+    expect(ok(GegenzeichnenBodySchema, { bisher, feststellung: ohneFeld })).toBe(false);
+  });
+  it('weist unvollständige oder doppelte Angaben ab', () => {
     expect(
       ok(GegenzeichnenBodySchema, {
         bisher,

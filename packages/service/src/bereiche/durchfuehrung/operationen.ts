@@ -650,6 +650,12 @@ export async function gegenzeichneDurchfuehrung(
           orderBy: [{ kontrolleId: 'asc' }, { risikoId: 'asc' }],
         });
         const erlaubt = new Map(links.map((l) => [l.risiko.id, l.risiko.code]));
+        // Leer nur bei einer Kontrolle ohne übernommenes Risiko (z. B. K-EC-22).
+        if (f.risikoIds.length === 0 && erlaubt.size > 0) {
+          throw new DienstFehler('UNGUELTIG', 'Feststellung unvollständig.', {
+            'feststellung.risikoIds': ['mindestens ein betroffenes Risiko wählen'],
+          });
+        }
         if (f.risikoIds.some((id) => !erlaubt.has(id))) {
           throw new DienstFehler('UNGUELTIG', 'Feststellung unvollständig.', {
             'feststellung.risikoIds': ['Risiko ist mit dieser Kontrolle nicht verknüpft'],

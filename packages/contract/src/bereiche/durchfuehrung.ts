@@ -303,9 +303,12 @@ export const GegenzeichnungFeststellungSchema = z
     klasse: FeststellungKlasseSchema,
     schwere: KlasseSchema,
     auswirkung: AuswirkungSchema,
+    /**
+     * Betroffene Risiken der Kontrolle. Leer nur, wenn mit der Kontrolle kein übernommenes
+     * Risiko verknüpft ist (z. B. K-EC-22); das prüft der Dienst (sonst `400`).
+     */
     risikoIds: z
       .array(RisikoIdSchema)
-      .min(1, 'mindestens ein betroffenes Risiko wählen')
       .max(50)
       .refine((r) => new Set(r).size === r.length, 'Risiko doppelt'),
   })
