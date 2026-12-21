@@ -128,6 +128,28 @@ describe.skipIf(process.env['DB_TESTS'] !== '1')('Rückblick: Ereignisse', () =>
     expect(aenderungen(vorher, await r.lies())).toEqual([]);
   });
 
+  it('später angelegt: am Stichtag vorgeschlagen, ohne Zuständigkeit und Frist', async () => {
+    const e = await am(VORHER, () => erfasse('Folge wird später zugewiesen'));
+    const folgeId = e.neubewertung.id;
+    const vorher = await r.lies();
+    const sicht = (x: typeof vorher) =>
+      x.kontext.ereignisse.find((y) => y.id === e.id)!.folgen.find((f) => f.id === folgeId);
+    const zustaendig = p.personen.hb;
+    await am(SPAETER, () =>
+      dienst(r.hb, (ctx) =>
+        legeFolgenAn(ctx, {
+          mandantId: p.mandantId,
+          ereignisId: e.id,
+          folgen: [
+            { folgeId, zustaendig: { id: zustaendig, art: 'KANZLEI' }, frist: '2026-11-30' },
+          ],
+        }),
+      ),
+    );
+    expect(sicht(await r.lies('2026-10-20'))).toMatchObject({ status: 'ANGELEGT', zustaendig });
+    expect(aenderungen(vorher, await r.lies())).toEqual([]);
+  });
+
   it('abgeschlossen mit offenem Verwerfen-Antrag: der Antrag bleibt am Stichtag sichtbar', async () => {
     const e = await am(VORHER, async () => {
       // Einzige Folge: ein Hinweis (ohne Wirkung, das Verwerfen bleibt möglich).

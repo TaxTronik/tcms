@@ -196,6 +196,7 @@ const risikoSicht = z
     freigegebenVon: personId.nullable(),
     freigegebenAm: zeitpunkt.nullable(),
     ownerId: personId.nullable(),
+    /** Kennzeichen von heute (auch im historischen Stand; nicht versioniert). */
     neuBewerten: z.boolean(),
     vorschlagsgrund: text(2000).nullable(),
     standId: objektId,
@@ -517,6 +518,7 @@ export const KontextAntwortSchema = z
       })
       .strict(),
     rechte: kontextRechte,
+    /** Rollen von heute (auch im historischen Stand; nicht versioniert, ohne Stichtag). */
     kontaktRollen: z.array(
       z
         .object({ kontaktId: personId, rolle: mandantRolle, funktion: text(200).nullable() })

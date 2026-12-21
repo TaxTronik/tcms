@@ -29,7 +29,7 @@ import {
   type KontextEingabe,
   type PflichtattributLuecke,
 } from '@tcms/contract';
-import type { Prisma } from '@tcms/db';
+import type { Prisma, Tx } from '@tcms/db';
 import {
   abschnittHatText,
   addTage,
@@ -84,6 +84,7 @@ import {
   massnahmenZumStand,
   p153EntscheidungZumStand,
   wuerdigungZumStand,
+  zuweisungZumStand,
   type FruehereEintraege,
   type SpaetereEintraege,
 } from './rueckrechnung';
@@ -689,8 +690,31 @@ export async function ladeKontext(
     programm,
     spaeter,
     frueher,
+    programm && historisch
+      ? await spaetereNachweise(tx, programm.id, tagesende(stand))
+      : KEINE_NACHWEISE,
   );
   return vollende(ctx, k, true);
+}
+
+const KEINE_NACHWEISE: ReadonlyMap<string, number> = new Map();
+
+/** Erst nach dem Stichtag angehängte Nachweise je Durchführung (eine Abfrage je Programm). */
+async function spaetereNachweise(
+  tx: Tx,
+  programmId: string,
+  ende: Date,
+): Promise<ReadonlyMap<string, number>> {
+  const zeilen = await tx.nachweis.groupBy({
+    by: ['durchfuehrungId'],
+    where: {
+      entferntAm: null,
+      hochgeladenAm: { gt: ende },
+      durchfuehrung: { kontrolle: { programmId } },
+    },
+    _count: { _all: true },
+  });
+  return new Map(zeilen.map((z) => [z.durchfuehrungId, z._count._all]));
 }
 
 /** Zugang zu einem Mandanten in einem mandantenübergreifenden Lesepfad. */
@@ -761,6 +785,7 @@ export async function jeAktuellerKontext(
         programmJe.get(m.id) ?? null,
         KEINE_SPAETEREN,
         KEINE_FRUEHEREN,
+        KEINE_NACHWEISE,
       );
       fn(await vollende(ctx, k, false), akteur);
     }
@@ -772,7 +797,8 @@ export async function jeAktuellerKontext(
  * bestimmt nur die Sicht auf vertrauliche Feststellungen (Maskierung und die
  * daraus abgeleiteten Kennzahlen), nie Rechte zum Laden. `spaeter` sind die
  * Audit-Einträge nach dem Stichtag, `frueher` die Belege davor (beide nur im
- * historischen Stand, sonst leer).
+ * historischen Stand, sonst leer), `nachweiseDanach` die Zahl der erst danach
+ * angehängten Nachweise je Durchführung.
  */
 function berechne(
   zeit: { heute: Date; stand: Date; historisch: boolean },
@@ -782,6 +808,7 @@ function berechne(
   programm: ProgrammRoh | null,
   spaeter: SpaetereEintraege,
   frueher: FruehereEintraege,
+  nachweiseDanach: ReadonlyMap<string, number>,
 ): TcmsKontext {
   const { heute, stand, historisch } = zeit;
   const ende = tagesende(stand);
@@ -925,7 +952,7 @@ function berechne(
         mandantBestaetigtVon: !historisch || vor(d.abgeschlossenAm) ? d.mandantBestaetigtVon : null,
         eingereichtAm: vor(d.eingereichtAm),
         abgeschlossenAm: vor(d.abgeschlossenAm),
-        nachweise: d._count.nachweise,
+        nachweise: d._count.nachweise - (nachweiseDanach.get(d.id) ?? 0),
         mindestNachweise: eigener.mindestNachweise,
         gt: null,
         schluessel: aktuell.schluessel,
@@ -1091,8 +1118,7 @@ function berechne(
             art: f.art,
             ziel: f.ziel,
             text: f.text,
-            zustaendig: f.zustaendig,
-            frist: f.frist,
+            ...zuweisungZumStand(amStand.status, f),
             ...amStand,
           },
         ];

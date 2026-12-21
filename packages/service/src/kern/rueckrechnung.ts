@@ -506,6 +506,16 @@ export function folgeZumStand(
   return { status, objektId: status === 'VORGESCHLAGEN' ? null : objektId };
 }
 
+/** Zuständigkeit und Frist zum Stand: Eine Folge erhält sie erst mit dem Anlegen. */
+export function zuweisungZumStand<Z, F>(
+  status: FolgeStatus,
+  f: { zustaendig: Z; frist: F },
+): { zustaendig: Z | null; frist: F | null } {
+  return status === 'VORGESCHLAGEN'
+    ? { zustaendig: null, frist: null }
+    : { zustaendig: f.zustaendig, frist: f.frist };
+}
+
 /** Status einer heute verworfenen Folge vor dem späteren Verwerfen (sonst: verworfen). */
 function vorVerwerfen(
   folgeId: string,

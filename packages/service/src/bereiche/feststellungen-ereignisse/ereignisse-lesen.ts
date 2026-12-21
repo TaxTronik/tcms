@@ -38,6 +38,7 @@ import {
   folgeZumStand,
   ladeFruehereEintraege,
   ladeSpaetereEintraege,
+  zuweisungZumStand,
   type FruehererEintrag,
   type SpaeterEintrag,
 } from '../../kern/rueckrechnung';
@@ -361,13 +362,14 @@ export async function ladeEreignis(
       const verw = verwRoh && bisEnde(verwRoh) ? verwRoh : undefined;
       const angelegt = angelegtRoh && bisEnde(angelegtRoh) ? angelegtRoh : undefined;
       const d = objektId ? dJe.get(objektId) : undefined;
+      const { zustaendig, frist } = zuweisungZumStand(status, f);
       return {
         id: f.id,
         art: f.art,
         ziel: f.ziel,
         text: f.text,
-        zustaendig: f.zustaendig,
-        frist: isoTagOderNull(f.frist),
+        zustaendig,
+        frist: isoTagOderNull(frist),
         status,
         erledigtAm: status === 'ERLEDIGT' ? isoZeitOderNull(f.erledigtAm) : null,
         objektId,

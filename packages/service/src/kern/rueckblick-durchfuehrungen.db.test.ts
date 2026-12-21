@@ -1,10 +1,11 @@
 // =============================================================================
-// Rückblick auf den Durchführungsplan gegen PostgreSQL (DB_TESTS=1, eigener
-// Tenant): Eine Neuplanung ändert Plan und Prüflast früherer Stichtage nicht.
+// Rückblick auf Durchführungen gegen PostgreSQL (DB_TESTS=1, eigener Tenant): Weder
+// spätere Nachweise noch eine Neuplanung ändern frühere Stichtage.
 // =============================================================================
 
 import { randomUUID } from 'node:crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { haengeNachweisAn } from '../bereiche/durchfuehrung/operationen';
 import {
   BEGRUENDUNG,
   legeProgrammAn,
@@ -15,9 +16,9 @@ import {
   frequenzAbweichungBeantragen,
   frequenzAbweichungEntscheiden,
 } from '../bereiche/risiken-kontrollen/kontrollen';
-import { am, dienst, rueckblick, SPAETER, unterschiede } from './rueckblick-testhilfe';
+import { am, dienst, rueckblick, SPAETER, unterschiede, VORHER } from './rueckblick-testhilfe';
 
-describe.skipIf(process.env['DB_TESTS'] !== '1')('Rückblick: Durchführungsplan', () => {
+describe.skipIf(process.env['DB_TESTS'] !== '1')('Rückblick: Durchführungen', () => {
   let p: Programm;
   let r: ReturnType<typeof rueckblick>;
   beforeAll(async () => {
@@ -32,6 +33,37 @@ describe.skipIf(process.env['DB_TESTS'] !== '1')('Rückblick: Durchführungsplan
         orderBy: { id: 'asc' },
       }),
     );
+
+  it('zählt Nachweise nur bis zum Stichtag, auch im Zeitraum', async () => {
+    const vorher = await r.lies();
+    const d = vorher.kontext.durchfuehrungen.find(
+      (x) => x.partei === 'KANZLEI' && x.status === 'GEPLANT',
+    )!;
+    const haengeAn = (zeit: string) =>
+      am(zeit, () =>
+        dienst(r.hb, (ctx) =>
+          haengeNachweisAn(ctx, {
+            mandantId: p.mandantId,
+            durchfuehrungId: d.id,
+            verweis: {
+              dokumentId: randomUUID(),
+              dateiname: 'beleg.pdf',
+              mime: 'application/pdf',
+              groesse: 10,
+              sha256: randomUUID().replaceAll('-', '').repeat(2),
+            },
+          }),
+        ),
+      );
+    const zahl = (x: typeof vorher) =>
+      x.kontext.durchfuehrungen.find((y) => y.id === d.id)!.nachweise;
+    await haengeAn(VORHER);
+    const mitEinem = await r.lies();
+    expect([zahl(vorher), zahl(mitEinem)]).toEqual([0, 1]);
+    await haengeAn(SPAETER);
+    expect(zahl(await r.lies('2026-10-20'))).toBe(2);
+    expect(unterschiede(mitEinem, await r.lies())).toEqual([]);
+  });
 
   it('Abweichung auf quartalsweise und zurück: Plan, nächste Durchführung und Prüflast bleiben', async () => {
     const { mandantId } = p;
