@@ -36,14 +36,30 @@ export type SpaetereEintraege = ReadonlyMap<string, readonly SpaeterEintrag[]>;
 
 export const KEINE_SPAETEREN: SpaetereEintraege = new Map();
 
+/** Audit-Eintrag bis zum Stichtag: Beleg für einen später überschriebenen Zustand. */
+export interface FruehererEintrag extends SpaeterEintrag {
+  actorId: string | null;
+  at: Date;
+}
+
+/** Frühere Einträge je Objekt-ID, aufsteigend nach Position. */
+export type FruehereEintraege = ReadonlyMap<string, readonly FruehererEintrag[]>;
+
+export const KEINE_FRUEHEREN: FruehereEintraege = new Map();
+
 /** Fortsetzung des Wirksamkeitszeitraums; das Detail nennt `bisher` und `neu` als Kalendertag. */
 export const ZEITRAUM_FORTGESETZT = 'tcms.programm.zeitraum_fortgesetzt';
 
-/** Aktionen, die einen Zustand ändern, den die Zeile nicht mit Zeitpunkt trägt. */
-const AKTIONEN = [
+/**
+ * Aktionen, die einen Zustand ändern, den die Zeile nicht mit Zeitpunkt trägt. Eine neue Aktion
+ * gehört hierher oder mit Grund in `rueckrechnung-aktionen.test.ts`.
+ */
+export const AKTIONEN = [
   'tcms.feststellung.status',
   'tcms.feststellung.wuerdigung',
   'tcms.feststellung.p153_entschieden',
+  'tcms.feststellung.verwerfen_beantragt',
+  'tcms.feststellung.verwerfen_abgelehnt',
   'tcms.feststellung.verwerfen_bestaetigt',
   'tcms.ereignis.abgeschlossen',
   'tcms.ereignis.verwerfen_beantragt',
@@ -53,7 +69,86 @@ const AKTIONEN = [
   'tcms.ereignis.folge_angelegt',
   'tcms.ereignis.folge_verworfen',
   ZEITRAUM_FORTGESETZT,
+  'tcms.ereignis.folge_erledigt',
+  'tcms.ereignis.erledigt',
+  'tcms.risiko.neu_bewertet',
+  'tcms.risiko.bewertung_bestaetigt',
+  'tcms.risiko.zur_freigabe',
+  'tcms.risiko.freigegeben',
+  'tcms.risiko.zurueckgewiesen',
+  'tcms.risiko.aufgenommen',
+  'tcms.kontrolle.neu_geplant',
+  'tcms.ziele.freigabe_angefordert',
+  'tcms.beschreibung.review_angefordert',
+  'tcms.beschreibung.review_zurueckgewiesen',
+  'tcms.beschreibung.freigabe_zurueckgezogen',
+  'tcms.beschreibung.abgeloest',
 ];
+
+/**
+ * Spätere Einträge, die den Zustand davor nicht selbst nennen, und die Aktionen, deren
+ * Einträge bis zum Stichtag ihn belegen – am selben Objekt oder an Objekten eines Typs, die
+ * der spätere Eintrag nicht nennt.
+ */
+const BELEGE: readonly {
+  spaeter: ReadonlySet<string>;
+  fehlt: (detail: Record<string, unknown>) => boolean;
+  frueher: readonly string[];
+  objektTyp?: string;
+}[] = [
+  // Altbestand ohne `freigabeVorher` (rueckrechnung-risiken.ts).
+  {
+    spaeter: new Set([
+      'tcms.risiko.neu_bewertet',
+      'tcms.risiko.freigegeben',
+      'tcms.risiko.zurueckgewiesen',
+    ]),
+    fehlt: (d) => !('freigabeVorher' in d),
+    frueher: ['tcms.risiko.zur_freigabe', 'tcms.risiko.freigegeben'],
+  },
+  // Die Aufnahme überschreibt den Grund des abgelehnten Vorschlags.
+  {
+    spaeter: new Set(['tcms.risiko.aufgenommen']),
+    fehlt: (d) => d['vorher'] === 'ABGELEHNT',
+    frueher: ['tcms.risiko.abgelehnt'],
+  },
+  // Der Abschluss leert einen offenen Verwerfen-Antrag, ohne dessen Begründung zu nennen.
+  {
+    spaeter: new Set(['tcms.ereignis.abgeschlossen', 'tcms.ereignis.erledigt']),
+    fehlt: () => true,
+    frueher: ['tcms.ereignis.verwerfen_beantragt', 'tcms.ereignis.verwerfen_abgelehnt'],
+  },
+  // Altbestand: Das Verwerfen nannte nur die Zahl der verworfenen Folgen.
+  {
+    spaeter: new Set(['tcms.ereignis.verwerfen_bestaetigt']),
+    fehlt: (d) => !Array.isArray(d['folgen']) && d['folgenVerworfen'] !== 0,
+    frueher: ['tcms.ereignis.folge_angelegt', 'tcms.ereignis.folge_verworfen'],
+    objektTyp: 'EreignisFolge',
+  },
+  // Altbestand ohne `review` (rueckrechnung-programm.ts).
+  {
+    spaeter: new Set(['tcms.beschreibung.review_zurueckgewiesen']),
+    fehlt: (d) => !('review' in d),
+    frueher: ['tcms.beschreibung.review_angefordert', 'tcms.beschreibung.review_abgeschlossen'],
+  },
+];
+
+/** Audit-Detail als Objekt; jede andere Form gilt als leer. */
+function detailVon(z: { detail: unknown }): Record<string, unknown> {
+  return typeof z.detail === 'object' && z.detail !== null && !Array.isArray(z.detail)
+    ? (z.detail as Record<string, unknown>)
+    : {};
+}
+
+function jeObjekt<E extends { objektId: string }>(eintraege: readonly E[]): Map<string, E[]> {
+  const je = new Map<string, E[]>();
+  for (const e of eintraege) {
+    const bisher = je.get(e.objektId);
+    if (bisher) bisher.push(e);
+    else je.set(e.objektId, [e]);
+  }
+  return je;
+}
 
 /**
  * Audit-Einträge der Programme nach `auditEnde` (Ende des Stichtags), nur im
@@ -77,18 +172,37 @@ export async function ladeSpaetereEintraege(
     orderBy: { pos: 'asc' },
     select: { aktion: true, objektId: true, detail: true },
   });
-  const je = new Map<string, SpaeterEintrag[]>();
-  for (const z of zeilen) {
-    const detail =
-      typeof z.detail === 'object' && z.detail !== null && !Array.isArray(z.detail)
-        ? (z.detail as Record<string, unknown>)
-        : {};
-    const eintrag = { aktion: z.aktion, objektId: z.objektId, detail };
-    const bisher = je.get(z.objektId);
-    if (bisher) bisher.push(eintrag);
-    else je.set(z.objektId, [eintrag]);
-  }
-  return je;
+  return jeObjekt(
+    zeilen.map((z) => ({ aktion: z.aktion, objektId: z.objektId, detail: detailVon(z) })),
+  );
+}
+
+/**
+ * Belege bis zum Stichtag für spätere Einträge, die den Zustand davor nicht selbst nennen
+ * (`BELEGE`): eine gebündelte Abfrage, und nur, wenn es solche Einträge gibt.
+ */
+export async function ladeFruehereEintraege(
+  tx: Tx,
+  programmIds: readonly string[],
+  zeit: { auditEnde: Date },
+  spaeter: SpaetereEintraege,
+): Promise<FruehereEintraege> {
+  const alle = [...spaeter.values()].flat();
+  const gesucht = BELEGE.flatMap((b) => {
+    const ids = new Set(
+      alle.filter((e) => b.spaeter.has(e.aktion) && b.fehlt(e.detail)).map((e) => e.objektId),
+    );
+    if (ids.size === 0) return [];
+    const wo = b.objektTyp ? { objektTyp: b.objektTyp } : { objektId: { in: [...ids] } };
+    return [{ aktion: { in: [...b.frueher] }, ...wo }];
+  });
+  if (gesucht.length === 0) return KEINE_FRUEHEREN;
+  const zeilen = await tx.auditEvent.findMany({
+    where: { programmId: { in: [...programmIds] }, at: { lte: zeit.auditEnde }, OR: gesucht },
+    orderBy: { pos: 'asc' },
+    select: { aktion: true, objektId: true, detail: true, actorId: true, at: true },
+  });
+  return jeObjekt(zeilen.map((z) => ({ ...z, detail: detailVon(z) })));
 }
 
 // ---------------------------------------------------------------------------
@@ -221,6 +335,52 @@ export function feststellungsStatusZumStand(
   return f.status;
 }
 
+/** Antrag auf Verwerfen einer Feststellung. */
+export interface VerwerfenAntrag {
+  begruendung: string;
+  beantragtVon: string;
+  bestaetigtVon: string | null;
+  /** Kennung für die Bestätigung; leer, wenn das Audit sie nicht nennt (Altbestand). */
+  antragId: string;
+}
+
+/**
+ * Antrag auf Verwerfen einer Feststellung zum Stichtag aus dem ersten späteren Eintrag dazu:
+ * später beantragt → keiner; später abgelehnt oder zurückgezogen → der abgelehnte (aus dem
+ * Eintrag); später bestätigt → der heutige, noch unbestätigt; sonst der heutige.
+ */
+export function verwerfenAntragZumStand(
+  f: {
+    verwerfenBegruendung: string | null;
+    verwerfenBeantragtVon: string | null;
+    verwerfenBestaetigtVon: string | null;
+    verwerfenAntragId: string;
+  },
+  spaeter: readonly SpaeterEintrag[],
+): VerwerfenAntrag | null {
+  const erster = spaeter.find((x) => x.aktion.startsWith('tcms.feststellung.verwerfen_'));
+  if (erster?.aktion === 'tcms.feststellung.verwerfen_beantragt') return null;
+  if (erster?.aktion === 'tcms.feststellung.verwerfen_abgelehnt') {
+    const { begruendung, beantragtVon, antragId } = erster.detail;
+    return typeof begruendung === 'string' && typeof beantragtVon === 'string'
+      ? {
+          begruendung,
+          beantragtVon,
+          bestaetigtVon: null,
+          antragId: typeof antragId === 'string' ? antragId : '',
+        }
+      : null;
+  }
+  return f.verwerfenBeantragtVon && f.verwerfenBegruendung
+    ? {
+        begruendung: f.verwerfenBegruendung,
+        beantragtVon: f.verwerfenBeantragtVon,
+        bestaetigtVon: erster ? null : f.verwerfenBestaetigtVon,
+        antragId: f.verwerfenAntragId,
+      }
+    : null;
+}
+
 /** §-153-Würdigung zum Stichtag entschieden (Entscheidung mit Zeitpunkt bis zum Stichtag). */
 export function p153EntschiedenAm(
   f: { p153Entscheidung: string | null; p153EntschiedenAm: Date | null },
@@ -265,26 +425,29 @@ const VERWERFEN_AKTIONEN = new Set([
   'tcms.ereignis.verwerfen_abgelehnt',
   'tcms.ereignis.verwerfen_bestaetigt',
   'tcms.ereignis.abgeschlossen',
+  'tcms.ereignis.erledigt',
 ]);
+/** Abschluss von Hand bzw. durch die Neubewertung; beide leeren einen offenen Antrag. */
+const ABSCHLUSS_AKTIONEN = new Set(['tcms.ereignis.abgeschlossen', 'tcms.ereignis.erledigt']);
 
 /**
  * Ereignis zum Stichtag: erst nach dem Stichtag triagiert → neu (ohne Triage);
  * nach dem Stichtag abgeschlossen oder verworfen → in Triage. Der
  * Verwerfen-Antrag zum Stichtag folgt aus dem ersten späteren Eintrag dazu:
  * später beantragt → keiner; später abgelehnt → der abgelehnte (Begründung
- * aus dem Eintrag); später bestätigt → der heutige; später abgeschlossen
- * (Abschluss leert den Antrag ohne Protokoll der Begründung) → keiner bekannt.
+ * aus dem Eintrag); später bestätigt → der heutige; später abgeschlossen oder
+ * durch Neubewertung erledigt (leert den Antrag) → der jüngste Antrag bis zum
+ * Stichtag (`frueher`), sofern er nicht abgelehnt wurde.
  */
 export function ereignisZumStand(
   e: EreignisZumStand,
   spaeter: readonly SpaeterEintrag[],
   ende: Date,
+  frueher: readonly FruehererEintrag[] = [],
 ): EreignisZumStand {
   const neu = e.triagiertAm != null && e.triagiertAm.getTime() > ende.getTime();
   const abschluss = spaeter.some(
-    (x) =>
-      x.aktion === 'tcms.ereignis.abgeschlossen' ||
-      x.aktion === 'tcms.ereignis.verwerfen_bestaetigt',
+    (x) => ABSCHLUSS_AKTIONEN.has(x.aktion) || x.aktion === 'tcms.ereignis.verwerfen_bestaetigt',
   );
   const status: EreignisStatus = neu
     ? 'NEU'
@@ -293,9 +456,16 @@ export function ereignisZumStand(
       : e.status;
   const erster = spaeter.find((x) => VERWERFEN_AKTIONEN.has(x.aktion));
   let verwerfenBegruendung = e.verwerfenBegruendung;
+  const begruendungAus = (x: SpaeterEintrag | undefined) => {
+    const b = x?.detail['begruendung'];
+    return typeof b === 'string' ? b : null;
+  };
   if (erster?.aktion === 'tcms.ereignis.verwerfen_abgelehnt') {
-    const b = erster.detail['begruendung'];
-    verwerfenBegruendung = typeof b === 'string' ? b : null;
+    verwerfenBegruendung = begruendungAus(erster);
+  } else if (erster && ABSCHLUSS_AKTIONEN.has(erster.aktion)) {
+    const antrag = frueher.filter((x) => VERWERFEN_AKTIONEN.has(x.aktion)).at(-1);
+    verwerfenBegruendung =
+      antrag?.aktion === 'tcms.ereignis.verwerfen_beantragt' ? begruendungAus(antrag) : null;
   } else if (erster && erster.aktion !== 'tcms.ereignis.verwerfen_bestaetigt') {
     verwerfenBegruendung = null;
   }
@@ -309,26 +479,96 @@ export function ereignisZumStand(
 
 type FolgeStatus = 'VORGESCHLAGEN' | 'ANGELEGT' | 'ERLEDIGT' | 'VERWORFEN';
 
+/** Spätere Einträge des Ereignisses und Einträge der Folge bis zum Stichtag. */
+export interface FolgeUmfeld {
+  ereignis: readonly SpaeterEintrag[];
+  frueher: readonly FruehererEintrag[];
+}
+const OHNE_UMFELD: FolgeUmfeld = { ereignis: [], frueher: [] };
+
+/** Angabe eines Ereignis-Eintrags zu einer Folge (`folgen: [{ id, … }]`). */
+function angabeZurFolge(x: SpaeterEintrag, folgeId: string): Record<string, unknown> | undefined {
+  const folgen = x.detail['folgen'];
+  if (!Array.isArray(folgen)) return undefined;
+  return folgen.map((f) => detailVon({ detail: f })).find((f) => f['id'] === folgeId);
+}
+
 /**
  * Folge zum Stichtag (`null`: erst nach dem Stichtag hinzugefügt). Status aus
  * den späteren Schritten zurückgerechnet: später verworfen → der Status davor
  * (`vorher`), später erledigt → angelegt, später angelegt → vorgeschlagen; das
- * verknüpfte Objekt nur, wenn die Folge zum Stichtag angelegt war.
+ * verknüpfte Objekt nur, wenn die Folge zum Stichtag angelegt war. Zwei Schritte
+ * stehen am Ereignis (`umfeld`): Das Verwerfen verwirft seine offenen Folgen, die
+ * Neubewertung erledigt die Folge und überschreibt ihr Objekt. Altbestand ohne
+ * Angabe je Folge: verworfen → der Status aus den Einträgen bis zum Stichtag,
+ * überschriebenes Objekt → unbekannt (`null`), nie das spätere.
  */
 export function folgeZumStand(
-  f: { status: FolgeStatus; erledigtAm: Date | null; objektId: string | null },
+  f: {
+    id: string;
+    art: string;
+    ziel: string | null;
+    status: FolgeStatus;
+    erledigtAm: Date | null;
+    objektId: string | null;
+  },
   spaeter: readonly SpaeterEintrag[],
   ende: Date,
+  umfeld: FolgeUmfeld = OHNE_UMFELD,
 ): { status: FolgeStatus; objektId: string | null } | null {
   if (spaeter.some((x) => x.aktion === 'tcms.ereignis.folge_hinzugefuegt')) return null;
-  const verworfen = spaeter.filter((x) => x.aktion === 'tcms.ereignis.folge_verworfen').at(-1);
   const angelegtSpaeter = spaeter.some((x) => x.aktion === 'tcms.ereignis.folge_angelegt');
-  let status = f.status;
-  if (status === 'VERWORFEN' && verworfen) {
-    status = verworfen.detail['vorher'] === 'ANGELEGT' ? 'ANGELEGT' : 'VORGESCHLAGEN';
-  }
-  if (status === 'ERLEDIGT' && f.erledigtAm && f.erledigtAm.getTime() > ende.getTime())
+  let { status, objektId } = f;
+  if (status === 'VERWORFEN') status = vorVerwerfen(f.id, spaeter, umfeld);
+  if (status === 'ERLEDIGT' && f.erledigtAm && f.erledigtAm.getTime() > ende.getTime()) {
     status = 'ANGELEGT';
+    objektId = objektVorErledigung(f, umfeld);
+  }
   if ((status === 'ANGELEGT' || status === 'ERLEDIGT') && angelegtSpaeter) status = 'VORGESCHLAGEN';
-  return { status, objektId: status === 'VORGESCHLAGEN' ? null : f.objektId };
+  return { status, objektId: status === 'VORGESCHLAGEN' ? null : objektId };
+}
+
+/** Zuständigkeit und Frist zum Stand: Eine Folge erhält sie erst mit dem Anlegen. */
+export function zuweisungZumStand<Z, F>(
+  status: FolgeStatus,
+  f: { zustaendig: Z; frist: F },
+): { zustaendig: Z | null; frist: F | null } {
+  return status === 'VORGESCHLAGEN'
+    ? { zustaendig: null, frist: null }
+    : { zustaendig: f.zustaendig, frist: f.frist };
+}
+
+/** Status einer heute verworfenen Folge vor dem späteren Verwerfen (sonst: verworfen). */
+function vorVerwerfen(
+  folgeId: string,
+  spaeter: readonly SpaeterEintrag[],
+  { ereignis, frueher }: FolgeUmfeld,
+): FolgeStatus {
+  const alsOffen = (vorher: unknown): FolgeStatus =>
+    vorher === 'ANGELEGT' ? 'ANGELEGT' : 'VORGESCHLAGEN';
+  const einzeln = spaeter.filter((x) => x.aktion === 'tcms.ereignis.folge_verworfen').at(-1);
+  if (einzeln) return alsOffen(einzeln.detail['vorher']);
+  const mitEreignis = ereignis.find((x) => x.aktion === 'tcms.ereignis.verwerfen_bestaetigt');
+  if (!mitEreignis) return 'VERWORFEN';
+  const angabe = angabeZurFolge(mitEreignis, folgeId);
+  if (angabe) return alsOffen(angabe['vorher']);
+  if (Array.isArray(mitEreignis.detail['folgen'])) return 'VERWORFEN';
+  const letzter = frueher.filter((x) => x.aktion.startsWith('tcms.ereignis.folge_')).at(-1)?.aktion;
+  if (letzter === 'tcms.ereignis.folge_verworfen') return 'VERWORFEN';
+  return letzter === 'tcms.ereignis.folge_angelegt' ? 'ANGELEGT' : 'VORGESCHLAGEN';
+}
+
+/** Verknüpftes Objekt vor der Erledigung; nur die Neubewertung überschreibt es. */
+function objektVorErledigung(
+  f: { id: string; art: string; ziel: string | null; objektId: string | null },
+  { ereignis }: FolgeUmfeld,
+): string | null {
+  for (const x of ereignis) {
+    if (x.aktion !== 'tcms.ereignis.folge_erledigt') continue;
+    const angabe = angabeZurFolge(x, f.id);
+    if (angabe) return typeof angabe['objektId'] === 'string' ? angabe['objektId'] : null;
+    const altbestand = !Array.isArray(x.detail['folgen']);
+    if (altbestand && x.detail['folge'] === f.art && x.detail['ziel'] === f.ziel) return null;
+  }
+  return f.objektId;
 }

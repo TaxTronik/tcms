@@ -13,6 +13,7 @@ import type { Reichweite, Wahrscheinlichkeit } from '@tcms/domain';
 import { verweisAblage } from '../../../ablage';
 import { ladeKontext } from '../../../kern/tcms-kontext';
 import { imDienst, keinPersonenVerzeichnis, type DienstKontext, type Uhr } from '../../../kontext';
+import { ladeDurchfuehrung } from '../../durchfuehrung/lesen';
 import * as D from '../../durchfuehrung/operationen';
 import { inhaltMerkmal } from '../../durchfuehrung/werte';
 import {
@@ -273,10 +274,12 @@ export async function reicheEin(w: Ablauf, id: string, ergebnis: 'OHNE_BEFUND' |
     }),
   );
   await im(w, a, (ctx) => D.reicheDurchfuehrungEin(ctx, { ...ziel, bisher: gespeichert.inhalt }));
-  if (z.gegenzeichnungMandant)
+  if (z.gegenzeichnungMandant) {
+    const { fassung } = await im(w, btVon(w), (ctx) => ladeDurchfuehrung(ctx, ziel));
     await im(w, kontakt(w, z.vertretungId!, w.mandant), (ctx) =>
-      D.bestaetigeDurchfuehrung(ctx, ziel),
+      D.bestaetigeDurchfuehrung(ctx, { ...ziel, bisher: fassung }),
     );
+  }
 }
 
 /** Reicht ein und zeichnet gegen; mit Befund entsteht die Feststellung zu `risikoIds`. */
@@ -287,10 +290,12 @@ export async function schliesseAb(
   risikoIds: string[] = [],
 ) {
   await reicheEin(w, id, ergebnis);
+  const ziel = { mandantId: w.mandant, durchfuehrungId: id };
+  const { fassung } = await im(w, btVon(w), (ctx) => ladeDurchfuehrung(ctx, ziel));
   return im(w, btVon(w), (ctx) =>
     D.gegenzeichneDurchfuehrung(ctx, {
-      mandantId: w.mandant,
-      durchfuehrungId: id,
+      ...ziel,
+      bisher: fassung,
       ...(ergebnis === 'MIT_BEFUND'
         ? {
             feststellung: {

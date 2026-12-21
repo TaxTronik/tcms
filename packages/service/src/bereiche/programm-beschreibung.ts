@@ -71,7 +71,6 @@ export {
 export {
   baueBausteine,
   baueSnapshot,
-  beschreibungStatusZum,
   geruestAbschnitte,
   normalisiereAbschnitte,
   pruefeSnapshot,

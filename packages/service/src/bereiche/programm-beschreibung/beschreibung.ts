@@ -52,6 +52,9 @@ import {
 import type { Prisma, Tx } from '@tcms/db';
 import { naechsteVersion, type Abschnitt, type BausteinArt } from '@tcms/domain';
 import { mitAudit, type Protokoll } from '../../audit';
+import { empfaengerZumStichtag } from '../../kern/empfaenger';
+import { ladeFruehereEintraege, ladeSpaetereEintraege } from '../../kern/rueckrechnung';
+import { beschreibungZumStand, reviewVorher } from '../../kern/rueckrechnung-programm';
 import { ladeKontext } from '../../kern/tcms-kontext';
 import { auditGrenze, tagesende } from '../../kern/zeit';
 import { zustellungenDerFreigaben } from '../../kern/zustellung';
@@ -61,7 +64,6 @@ import { gleicheId, kannBearbeiten } from '../../rechte';
 import {
   baueBausteine,
   baueSnapshot,
-  beschreibungStatusZum,
   geruestAbschnitte,
   normalisiereAbschnitte,
   pruefeSnapshot,
@@ -72,7 +74,6 @@ import { brauchtCodeSchluessel, codeAblaufAb, codeHash, codeStatus, erzeugeCode 
 import {
   aktiveKontakte,
   eingerichtetesProgramm,
-  empfaengerZumStichtag,
   fachlichUngueltig,
   iso,
   isoTagVon,
@@ -203,7 +204,6 @@ export async function ladeBeschreibung(
     : [];
   const ende = tagesende(k.stand);
   const grenze = auditGrenze(k.stand, k.heute);
-  const bis = (d: Date | null) => (d && d.getTime() <= ende.getTime() ? d : null);
   const sichtbar = versionen.filter((v) => v.createdAt.getTime() <= ende.getTime());
   // Textänderungen je Version bis zum Stichtag (Bearbeitende) und danach (Kennzeichen).
   const bisGrenze = new Map<string, { actorId: string | null }[]>();
@@ -214,10 +214,21 @@ export async function ladeBeschreibung(
     else bisGrenze.set(a.objektId, [...(bisGrenze.get(a.objektId) ?? []), a]);
   }
 
+  // Kanzlei-Review und Ablösung zum Stichtag (wie im Tax-CMS-Kontext).
+  const auditZeit = { historisch: k.historisch, auditEnde: grenze };
+  const spaeter = await ladeSpaetereEintraege(tx, [programmId], auditZeit, {
+    typ: 'BeschreibungVersion',
+    ids,
+  });
+  const frueher = await ladeFruehereEintraege(tx, [programmId], auditZeit, spaeter);
+
   const versionView = (v: (typeof versionen)[number]): BeschreibungVersionView => {
     const h = k.historisch;
     // Eingefrorener Inhalt erst ab der Anforderung der Freigabe (zum Stichtag).
-    const eingefroren = !h || bis(v.freigabeAngefordertAm) != null;
+    const z = h
+      ? beschreibungZumStand(v, sichtbar, spaeter.get(v.id) ?? [], frueher.get(v.id) ?? [], ende)
+      : v;
+    const eingefroren = !h || z.freigabeAngefordertAm != null;
     const snapshot = eingefroren
       ? ((v.snapshot as unknown as BeschreibungVersionView['snapshot']) ?? null)
       : null;
@@ -227,18 +238,18 @@ export async function ladeBeschreibung(
       id: v.id,
       nummer: v.nummer,
       status: v.status,
-      anzeige: beschreibungStatusZum(v, sichtbar, freigaben, ende, h),
+      anzeige: z.status,
       abschnitte,
       abschnitteSpaeterGeaendert: h && spaeterGeaendert.has(v.id),
       createdAt: v.createdAt.toISOString(),
       erstelltVon: v.erstelltVon,
-      reviewAngefordertVon: !h || bis(v.reviewAngefordertAm) ? v.reviewAngefordertVon : null,
-      reviewAngefordertAm: iso(h ? bis(v.reviewAngefordertAm) : v.reviewAngefordertAm),
-      reviewVon: !h || bis(v.reviewAm) ? v.reviewVon : null,
-      reviewAm: iso(h ? bis(v.reviewAm) : v.reviewAm),
-      freigabeAngefordertAm: iso(h ? bis(v.freigabeAngefordertAm) : v.freigabeAngefordertAm),
-      freigegebenVon: !h || bis(v.freigegebenAm) ? v.freigegebenVon : null,
-      freigegebenAm: iso(h ? bis(v.freigegebenAm) : v.freigegebenAm),
+      reviewAngefordertVon: z.reviewAngefordertVon,
+      reviewAngefordertAm: iso(z.reviewAngefordertAm),
+      reviewVon: z.reviewVon,
+      reviewAm: iso(z.reviewAm),
+      freigabeAngefordertAm: iso(z.freigabeAngefordertAm),
+      freigegebenVon: z.freigegebenVon,
+      freigegebenAm: iso(z.freigegebenAm),
       snapshot,
       snapshotSha256: eingefroren ? v.snapshotSha256 : null,
       snapshotGeprueft: eingefroren ? pruefeSnapshot(v.snapshot, v.snapshotSha256) : null,
@@ -576,7 +587,7 @@ export async function weiseBeschreibungsreviewZurueck(
         objektTyp: 'BeschreibungVersion',
         objektId: v.id,
         programmId: v.programmId,
-        detail: { nummer: v.nummer, begruendung: e.begruendung },
+        detail: { nummer: v.nummer, begruendung: e.begruendung, review: reviewVorher(v) },
       },
     };
   });

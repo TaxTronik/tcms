@@ -1031,6 +1031,8 @@ export async function bestaetigeEreignisVerwerfen(
           beantragtVon: von,
           begruendung: e.verwerfenBegruendung,
           folgenVerworfen: offene.length,
+          // Status je Folge davor, für frühere Stichtage (kern/rueckrechnung.ts).
+          folgen: offene.map((f) => ({ id: f.id, vorher: f.status })),
         },
       },
     };

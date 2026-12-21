@@ -12,6 +12,7 @@ import {
   type AnzeigeStatus,
   type Pruflast,
 } from '@tcms/domain';
+import { DurchfuehrungLink } from '@/components/durchfuehrung/durchfuehrung-link';
 import { Icon } from '@/components/icon';
 import { Leerzustand } from '@/components/ui/leer';
 import { TcmsKopf } from '@/components/tcms/kopf';
@@ -56,7 +57,8 @@ function monatPlus(d: Date, n: number): Date {
 function Punkt({ d, href }: { d: DurchfuehrungView; href: string }) {
   const p = punktStil(d.anzeige);
   return (
-    <Link
+    <DurchfuehrungLink
+      entfernt={d.entfernt}
       href={href}
       title={`${d.code} · ${d.periodeLabel}${d.ausserplanmaessig ? ' (außerplanmäßig)' : ''} · ${ANZEIGE_LABEL[d.anzeige]} · fällig ${fmtDatum(d.faelligAm)}`}
       aria-label={`${d.code} ${d.periodeLabel}: ${ANZEIGE_LABEL[d.anzeige]}`}
@@ -73,7 +75,7 @@ function Punkt({ d, href }: { d: DurchfuehrungView; href: string }) {
             : {}),
         }}
       />
-    </Link>
+    </DurchfuehrungLink>
   );
 }
 

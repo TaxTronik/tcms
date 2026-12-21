@@ -6,6 +6,7 @@ import {
   massnahmenZumStand,
   p153OffenAm,
   p153EntscheidungZumStand,
+  verwerfenAntragZumStand,
   wuerdigungZumStand,
   type SpaeterEintrag,
 } from './rueckrechnung';
@@ -79,6 +80,35 @@ describe('Rückrechnung zum Stichtag (rein)', () => {
     expect(p153OffenAm({ auswirkung: 'NEIN' }, false, 'ERFASST')).toBe(false);
   });
 
+  it('Feststellung: Verwerfen-Antrag aus dem ersten späteren Eintrag', () => {
+    const zeile = {
+      verwerfenBegruendung: 'heute',
+      verwerfenBeantragtVon: 'hb',
+      verwerfenBestaetigtVon: 'bt',
+      verwerfenAntragId: 'a2',
+    };
+    const heute = { begruendung: 'heute', beantragtVon: 'hb', bestaetigtVon: 'bt', antragId: 'a2' };
+    const beantragt = e('tcms.feststellung.verwerfen_beantragt');
+    const bestaetigt = e('tcms.feststellung.verwerfen_bestaetigt');
+    const abgelehnt = (detail = {}) =>
+      e('tcms.feststellung.verwerfen_abgelehnt', {
+        begruendung: 'damals',
+        beantragtVon: 'zwei',
+        ...detail,
+      });
+    expect(verwerfenAntragZumStand(zeile, [])).toEqual(heute);
+    expect(verwerfenAntragZumStand(zeile, [bestaetigt])).toEqual({ ...heute, bestaetigtVon: null });
+    expect(verwerfenAntragZumStand(zeile, [beantragt, bestaetigt])).toBeNull();
+    const damals = { begruendung: 'damals', beantragtVon: 'zwei', bestaetigtVon: null };
+    expect(verwerfenAntragZumStand(zeile, [abgelehnt({ antragId: 'a1' }), beantragt])).toEqual({
+      ...damals,
+      antragId: 'a1',
+    });
+    // Altbestand ohne Kennung.
+    expect(verwerfenAntragZumStand(zeile, [abgelehnt()])).toEqual({ ...damals, antragId: '' });
+    expect(verwerfenAntragZumStand({ ...zeile, verwerfenBeantragtVon: null }, [])).toBeNull();
+  });
+
   it('Ereignis: Triage und Abschluss nach dem Stichtag; Verwerfen-Antrag zum Stand', () => {
     const basis = {
       status: 'VERWORFEN' as const,
@@ -116,6 +146,9 @@ describe('Rückrechnung zum Stichtag (rein)', () => {
       status: 'VORGESCHLAGEN' | 'ANGELEGT' | 'ERLEDIGT' | 'VERWORFEN',
       erledigtAm: Date | null = null,
     ) => ({
+      id: 'f',
+      art: 'RISIKO_NEU_BEWERTEN',
+      ziel: 'EC-UST-01',
       status,
       erledigtAm,
       objektId: 'obj',
@@ -141,5 +174,68 @@ describe('Rückrechnung zum Stichtag (rein)', () => {
       status: 'ERLEDIGT',
       objektId: 'obj',
     });
+  });
+
+  it('Ereignis: Abschluss durch Neubewertung wie von Hand, mit dem Antrag bis zum Stichtag', () => {
+    const heute = {
+      status: 'ERLEDIGT' as const,
+      triagiertVon: 'p',
+      triagiertAm: vorher,
+      verwerfenBegruendung: null,
+    };
+    const frueher = (aktion: string, detail = {}) => ({
+      ...e(aktion, detail),
+      actorId: 'hb',
+      at: vorher,
+    });
+    const beantragt = frueher('tcms.ereignis.verwerfen_beantragt', { begruendung: 'damals' });
+    const abgelehnt = frueher('tcms.ereignis.verwerfen_abgelehnt', { begruendung: 'damals' });
+    for (const aktion of ['tcms.ereignis.abgeschlossen', 'tcms.ereignis.erledigt']) {
+      const stand = (davor: (typeof beantragt)[]) =>
+        ereignisZumStand(heute, [e(aktion)], ende, davor);
+      expect(stand([])).toMatchObject({ status: 'IN_TRIAGE', verwerfenBegruendung: null });
+      expect(stand([beantragt]).verwerfenBegruendung).toBe('damals');
+      expect(stand([beantragt, abgelehnt]).verwerfenBegruendung).toBeNull();
+    }
+  });
+
+  it('Folge: Schritte am Ereignis – mit Angabe je Folge und im Altbestand ohne sie', () => {
+    const folge = {
+      id: 'f',
+      art: 'RISIKO_NEU_BEWERTEN',
+      ziel: 'EC-UST-01',
+      status: 'VERWORFEN' as const,
+      erledigtAm: null,
+      objektId: 'neu',
+    };
+    const davor = (aktion: string) => ({ ...e(aktion), actorId: null, at: vorher });
+    const stand = (
+      f: Parameters<typeof folgeZumStand>[0],
+      ereignis: SpaeterEintrag[],
+      frueher: ReturnType<typeof davor>[] = [],
+    ) => folgeZumStand(f, [], ende, { ereignis, frueher });
+    const verworfen = (detail: Record<string, unknown>) => [
+      e('tcms.ereignis.verwerfen_bestaetigt', detail),
+    ];
+    const angabe = (vorher: string) => verworfen({ folgen: [{ id: 'f', vorher }] });
+    expect(stand(folge, angabe('ANGELEGT'))).toEqual({ status: 'ANGELEGT', objektId: 'neu' });
+    expect(stand(folge, angabe('VORGESCHLAGEN'))?.status).toBe('VORGESCHLAGEN');
+    // Nicht genannt: schon vor dem Verwerfen des Ereignisses verworfen.
+    expect(stand(folge, verworfen({ folgen: [{ id: 'x' }] }))?.status).toBe('VERWORFEN');
+    const alt = verworfen({ folgenVerworfen: 1 });
+    expect(stand(folge, alt)?.status).toBe('VORGESCHLAGEN');
+    expect(stand(folge, alt, [davor('tcms.ereignis.folge_angelegt')])?.status).toBe('ANGELEGT');
+    expect(stand(folge, alt, [davor('tcms.ereignis.folge_verworfen')])?.status).toBe('VERWORFEN');
+
+    const erledigt = { ...folge, status: 'ERLEDIGT' as const, erledigtAm: danach };
+    const durch = (detail: Record<string, unknown>) => [e('tcms.ereignis.folge_erledigt', detail)];
+    expect(stand(erledigt, durch({ folgen: [{ id: 'f', objektId: 'risiko' }] }))).toEqual({
+      status: 'ANGELEGT',
+      objektId: 'risiko',
+    });
+    // Altbestand: das überschriebene Objekt ist unbekannt; andere Folgen bleiben unberührt.
+    const altDurch = (ziel: string) => durch({ folge: 'RISIKO_NEU_BEWERTEN', ziel });
+    expect(stand(erledigt, altDurch('EC-UST-01'))?.objektId).toBeNull();
+    expect(stand(erledigt, altDurch('EC-UST-02'))?.objektId).toBe('neu');
   });
 });

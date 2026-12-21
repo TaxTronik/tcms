@@ -44,6 +44,9 @@ import {
   type Geschaeftsprofil,
 } from '@tcms/domain';
 import type { DienstKontext } from '../../kontext';
+import { empfaengerZumStichtag } from '../../kern/empfaenger';
+import { ladeFruehereEintraege, ladeSpaetereEintraege } from '../../kern/rueckrechnung';
+import { vorschlagsgrundZumStand } from '../../kern/rueckrechnung-risiken';
 import {
   ladeKontext,
   type DurchfuehrungView,
@@ -207,6 +210,13 @@ async function akzeptanzen(
   });
   // Zustellstatus der Anforderung: nur im aktuellen Stand.
   const zustellungen = await zustellungenDerFreigaben(ctx.tx, k.mandant.id, liste, k);
+  // Empfänger zum Stichtag (eine spätere Neuadressierung zählt dort noch nicht).
+  const empfaenger = await empfaengerZumStichtag(
+    ctx.tx,
+    liste,
+    auditGrenze(k.stand, k.heute),
+    k.historisch,
+  );
   const staende = new Map(k.risiken.map((r) => [r.id, r]));
   for (const f of liste) {
     // Zum Stichtag noch nicht entschiedene Akzeptanzen gelten als offen.
@@ -230,7 +240,7 @@ async function akzeptanzen(
         inhalt: f.inhalt,
         angefordertVon: f.angefordertVon,
         angefordertAm: f.angefordertAm.toISOString(),
-        empfaengerId: f.empfaengerId,
+        empfaengerId: empfaenger.get(f.id) ?? f.empfaengerId,
         anmerkung: status === 'OFFEN' ? null : f.anmerkung,
         erledigtAm: status === 'OFFEN' ? null : iso(f.erledigtAm),
         ueberholt,
@@ -486,6 +496,7 @@ function durchfuehrungKurz(d: DurchfuehrungView, fj: FeststellungJe): KontrollDu
     nachweise: d.nachweise,
     mindestNachweise: d.mindestNachweise,
     feststellung: fj.get(d.id) ?? null,
+    entfernt: d.entfernt,
   };
 }
 
@@ -563,6 +574,7 @@ function kontrolleEintrag(
     turnusVerstrichenSeit: iso(x.turnusVerstrichenSeit),
     letzte: x.letzte ? durchfuehrungKurz(x.letzte, fj) : null,
     naechste: x.naechste ? durchfuehrungKurz(x.naechste, fj) : null,
+    planUnvollstaendig: x.planUnvollstaendig,
     pflichtattributeOk: x.pflichtattributeOk,
     pflichtattributeLuecken: [...x.pflichtattributeLuecken],
   };
@@ -752,16 +764,31 @@ export async function ladeProfil(ctx: DienstKontext, eingabe: ProfilLesen): Prom
         (!s.gueltigBis || s.gueltigBis.getTime() > ende.getTime()),
     )
     .sort((a, b) => b.gueltigAb.getTime() - a.gueltigAb.getTime())[0];
+  // Grund eines erst später aufgenommenen Vorschlags zum Stichtag (wie im Tax-CMS-Kontext).
+  const auditZeit = { historisch, auditEnde: auditGrenze(stand, heute) };
+  const spaeter = await ladeSpaetereEintraege(ctx.tx, [programm.id], auditZeit, {
+    typ: 'Risiko',
+    ids: programm.risiken.map((r) => r.id),
+  });
+  const frueher = await ladeFruehereEintraege(ctx.tx, [programm.id], auditZeit, spaeter);
+  const risiken = programm.risiken.map((r) => ({
+    ...r,
+    vorschlagsgrund: vorschlagsgrundZumStand(r, spaeter.get(r.id) ?? [], frueher.get(r.id) ?? []),
+  }));
   return {
     ...basis,
     staende,
-    vorschlaege: profilVorschlaege(gueltig?.antworten, programm.risiken, ende),
-    risiken: programm.risiken.map(({ aktivAb, ...r }) => ({
-      ...r,
-      entscheidung: entscheidungZumStand({ ...r, aktivAb }, ende),
-      inaktivAb: iso(r.inaktivAb),
-      createdAt: r.createdAt.toISOString(),
-    })),
+    vorschlaege: profilVorschlaege(gueltig?.antworten, risiken, ende),
+    risiken: risiken.map(({ aktivAb, ...r }) => {
+      const entscheidung = entscheidungZumStand({ ...r, aktivAb }, ende);
+      return {
+        ...r,
+        entscheidung,
+        ablehnungsgrund: entscheidung === 'VORGESCHLAGEN' ? null : r.ablehnungsgrund,
+        inaktivAb: iso(r.inaktivAb),
+        createdAt: r.createdAt.toISOString(),
+      };
+    }),
     namen: await namenFuer(
       ctx,
       staende.map((s) => s.erstelltVon),

@@ -65,6 +65,7 @@ import {
   type Wahrscheinlichkeit,
 } from '@tcms/domain';
 import { mitAudit, type Protokoll } from '../../audit';
+import { freigabeVorher } from '../../kern/rueckrechnung-risiken';
 import { ladeKontext } from '../../kern/tcms-kontext';
 import { heuteDatum } from '../../kern/zeit';
 import type { DienstKontext } from '../../kontext';
@@ -147,7 +148,7 @@ function offeneNeubewertungsFolgen(
       ...(ereignisIds ? { ereignisId: { in: [...ereignisIds] } } : {}),
       ereignis: { programmId, status: { in: ['NEU', 'IN_TRIAGE'] } },
     },
-    select: { id: true, ereignisId: true },
+    select: { id: true, ereignisId: true, objektId: true },
     orderBy: { id: 'asc' },
   });
 }
@@ -233,7 +234,16 @@ async function erledigeEreignisFolgen(
       objektTyp: 'Ereignis',
       objektId: e.id,
       programmId,
-      detail: { nummer: e.nummer, folge: 'RISIKO_NEU_BEWERTEN', ziel: code, durch: 'Neubewertung' },
+      detail: {
+        nummer: e.nummer,
+        folge: 'RISIKO_NEU_BEWERTEN',
+        ziel: code,
+        durch: 'Neubewertung',
+        // Verknüpftes Objekt davor (hier überschrieben), für frühere Stichtage.
+        folgen: erledigt
+          .filter((f) => f.ereignisId === e.id)
+          .map((f) => ({ id: f.id, objektId: f.objektId })),
+      },
     });
     if (e.status === 'IN_TRIAGE' && ereignisErledigt(e.folgen)) {
       const u = await tx.ereignis.updateMany({
@@ -388,6 +398,7 @@ async function bewerte(
         modell: BEWERTUNGSMODELL_VERSION,
         begruendung,
         freigabe: { vorher: risiko.freigabe, nachher: neueFreigabe },
+        freigabeVorher: freigabeVorher(risiko),
         standId: neu.id,
       },
     });
@@ -976,6 +987,7 @@ async function freigabeSchritt(
               code: r.code,
               standId: r.staende[0]?.id ?? null,
               ...(schritt === 'FREIGEBEN' ? { eingereichtVon: r.freigabeEingereichtVon } : {}),
+              freigabeVorher: freigabeVorher(r),
             },
           });
         }
@@ -1050,6 +1062,7 @@ export async function risikoZurueckweisen(
             code: risiko.code,
             eingereichtVon: risiko.freigabeEingereichtVon,
             begruendung: e.begruendung,
+            freigabeVorher: freigabeVorher(risiko),
           },
         },
       };

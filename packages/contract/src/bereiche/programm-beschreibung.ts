@@ -863,7 +863,7 @@ export const BeschreibungVersionViewSchema = z
     nummer: z.string(),
     /** gespeicherter (aktueller) Status */
     status: beschreibungStatus,
-    /** Status zum Stichtag (aus den Zeitstempeln abgeleitet; aktuell = status) */
+    /** Status zum Stichtag (aus Zeitstempeln und Audit zurückgerechnet; aktuell = status) */
     anzeige: beschreibungStatus,
     abschnitte: z.array(BeschreibungAbschnittSchema),
     /**

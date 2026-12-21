@@ -175,6 +175,12 @@ const durchfuehrungSicht = z
     mindestNachweise: z.number().int(),
     gt: governanceTyp.nullable(),
     schluessel: z.boolean(),
+    /**
+     * Nur im historischen Stand `true`: am Stichtag geplant, später durch eine Neuplanung
+     * entfernt; aus deren Audit zurückgerechnet (Fälligkeit und Inhalt aus dem damals
+     * gültigen Kontrollstand). `id` ist dann keine Durchführungs-ID: Ein Detail gibt es nicht.
+     */
+    entfernt: z.boolean(),
   })
   .strict();
 
@@ -191,6 +197,7 @@ const risikoSicht = z
     freigegebenVon: personId.nullable(),
     freigegebenAm: zeitpunkt.nullable(),
     ownerId: personId.nullable(),
+    /** Kennzeichen von heute (auch im historischen Stand; nicht versioniert). */
     neuBewerten: z.boolean(),
     vorschlagsgrund: text(2000).nullable(),
     standId: objektId,
@@ -311,6 +318,11 @@ const kontrolleSicht = z
     turnusVerstrichenSeit: zeitpunkt.nullable(),
     letzte: durchfuehrungSicht.nullable(),
     naechste: durchfuehrungSicht.nullable(),
+    /**
+     * Nur im historischen Stand `true`: Der Plan wurde nach dem Stichtag geändert, ohne dass
+     * das Audit die Perioden lesbar nennt – die Durchführungen zeigen insoweit den heutigen Plan.
+     */
+    planUnvollstaendig: z.boolean(),
     pflichtattributeOk: z.boolean(),
     /** Fehlende Pflichtattribute; leer genau bei `pflichtattributeOk`. */
     pflichtattributeLuecken: z.array(PflichtattributLueckeSchema),
@@ -519,6 +531,7 @@ export const KontextAntwortSchema = z
       })
       .strict(),
     rechte: kontextRechte,
+    /** Rollen von heute (auch im historischen Stand; nicht versioniert, ohne Stichtag). */
     kontaktRollen: z.array(
       z
         .object({ kontaktId: personId, rolle: mandantRolle, funktion: text(200).nullable() })

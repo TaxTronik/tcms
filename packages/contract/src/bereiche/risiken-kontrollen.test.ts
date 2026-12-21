@@ -164,7 +164,7 @@ describe('Übersteuerung aufheben', () => {
 });
 
 describe('Ablehnung braucht eine sichtbare Begründung', () => {
-  const stand = { standId: 's1', mindestBisher: { turnus: 'QUARTAL', anlass: false } };
+  const stand = { standId: 's1', mindestBisher: { turnus: 'QUARTALSWEISE', anlass: false } };
   it.each([
     ['Übersteuerung (Body)', UebersteuerungEntscheidenBodySchema, {}],
     [

@@ -138,9 +138,11 @@ describe.skipIf(!AKTIV)('Nachkontrolle: maßgeblicher Stand', () => {
       );
       await im(A.bearbeiter, (ctx) => haengeNachweisAn(ctx, { ...d, verweis: verweis() }));
       await im(A.bearbeiter, (ctx) => reicheEin(ctx, d));
+      const { fassung } = await im(A.pruefer, (ctx) => ladeDurchfuehrung(ctx, d));
       await im(A.pruefer, (ctx) =>
         gegenzeichneDurchfuehrung(ctx, {
           ...d,
+          bisher: fassung,
           ...(ergebnis === 'MIT_BEFUND'
             ? {
                 feststellung: {

@@ -29,9 +29,10 @@ import {
   type KontextEingabe,
   type PflichtattributLuecke,
 } from '@tcms/contract';
-import type { Prisma } from '@tcms/db';
+import type { Prisma, Tx } from '@tcms/db';
 import {
   abschnittHatText,
+  addTage,
   betriebsStand,
   bewerte,
   bewerteGrundelemente,
@@ -62,6 +63,7 @@ import {
   type GrundelementStatus,
   type Klasse,
   type Normanker,
+  type Periode,
   type PhasenInfo,
   type Pruflast,
   type RisikoBewertung,
@@ -77,14 +79,25 @@ import {
   ereignisZumStand,
   feststellungsStatusZumStand,
   folgeZumStand,
+  KEINE_FRUEHEREN,
   KEINE_SPAETEREN,
+  ladeFruehereEintraege,
   ladeSpaetereEintraege,
   massnahmenZumStand,
   p153EntscheidungZumStand,
   wirksamBisZumStand,
   wuerdigungZumStand,
+  zuweisungZumStand,
+  type FruehereEintraege,
   type SpaetereEintraege,
 } from './rueckrechnung';
+import { planZumStand } from './rueckrechnung-plan';
+import { beschreibungZumStand, zielFreigabeZumStand } from './rueckrechnung-programm';
+import {
+  risikoFreigabeZumStand,
+  uebersteuerungZumStand,
+  vorschlagsgrundZumStand,
+} from './rueckrechnung-risiken';
 import { pruefeEingabe as pruefeVertrag } from './eingabe';
 import { offeneUndAbgelehnte, type KontextVorschlag } from './vorschlaege';
 import { auditGrenze, heuteDatum, leseStand, tagesende } from './zeit';
@@ -188,6 +201,8 @@ export interface KontrolleView {
   turnusVerstrichenSeit: Date | null;
   letzte: DurchfuehrungView | null;
   naechste: DurchfuehrungView | null;
+  /** Nur im historischen Stand: eine spätere Neuplanung nennt ihre Perioden nicht lesbar. */
+  planUnvollstaendig: boolean;
   pflichtattributeOk: boolean;
   /** Fehlende Pflichtattribute (`pflichtattributLuecken`); leer genau bei `pflichtattributeOk`. */
   pflichtattributeLuecken: PflichtattributLuecke[];
@@ -219,6 +234,11 @@ export interface DurchfuehrungView {
   mindestNachweise: number;
   gt: GovernanceTyp | null;
   schluessel: boolean;
+  /**
+   * Nur im historischen Stand: geplant am Stichtag, später durch eine Neuplanung entfernt
+   * (kern/rueckrechnung-plan.ts). `id` ist keine Durchführungs-ID, ein Detail gibt es nicht.
+   */
+  entfernt: boolean;
 }
 
 /** Feststellung, die der Akteur lesen darf (nicht vertraulich oder beteiligt). */
@@ -589,6 +609,40 @@ const PROGRAMM_INHALT = {
 } as const satisfies Prisma.TcmsProgrammInclude;
 
 type ProgrammRoh = Prisma.TcmsProgrammGetPayload<{ include: typeof PROGRAMM_INHALT }>;
+type KontrolleRoh = ProgrammRoh['kontrollen'][number];
+
+/**
+ * Zeile einer später entfernten geplanten Durchführung (sie war unberührt): Periode aus dem
+ * Audit der Neuplanung, Fälligkeit wie bei der Planung aus dem Kontrollstand.
+ */
+function entfernteDurchfuehrung(
+  kontrolleId: string,
+  stand: KontrolleRoh['staende'][number],
+  p: Periode,
+): KontrolleRoh['durchfuehrungen'][number] {
+  return {
+    id: `${kontrolleId}:${p.label}`,
+    kontrolleStandId: stand.id,
+    periodeLabel: p.label,
+    periodeVon: p.von,
+    periodeBis: p.bis,
+    faelligAm: addTage(p.bis, stand.faelligNachTagen),
+    status: 'GEPLANT',
+    ausserplanmaessig: false,
+    anlass: null,
+    durchgefuehrtVon: null,
+    begonnenAm: null,
+    eingereichtAm: null,
+    zurueckgewiesenAm: null,
+    nachtragZuId: null,
+    mandantBestaetigtVon: null,
+    gegengezeichnetVon: null,
+    abgeschlossenAm: null,
+    entfallenAm: null,
+    createdAt: stand.gueltigAb,
+    _count: { nachweise: 0 },
+  };
+}
 type MandantRoh = { id: string; name: string; rechtsform: string; datevNr: string | null };
 type KontaktRoh = { kontaktId: string; rolle: MandantRolle; funktion: string | null };
 
@@ -626,12 +680,13 @@ export async function ladeKontext(
   });
   // Historischer Stand: Zustände, die die Zeilen nur heute tragen, aus späteren
   // Audit-Einträgen zurückrechnen (kern/rueckrechnung.ts); im aktuellen Stand ohne Abfrage.
+  const auditZeit = { historisch, auditEnde: auditGrenze(stand, heute) };
   const spaeter = programm
-    ? await ladeSpaetereEintraege(tx, [programm.id], {
-        historisch,
-        auditEnde: auditGrenze(stand, heute),
-      })
+    ? await ladeSpaetereEintraege(tx, [programm.id], auditZeit)
     : KEINE_SPAETEREN;
+  const frueher = programm
+    ? await ladeFruehereEintraege(tx, [programm.id], auditZeit, spaeter)
+    : KEINE_FRUEHEREN;
   const k = berechne(
     { heute, stand, historisch },
     ctx.akteur,
@@ -639,8 +694,32 @@ export async function ladeKontext(
     kontakte,
     programm,
     spaeter,
+    frueher,
+    programm && historisch
+      ? await spaetereNachweise(tx, programm.id, tagesende(stand))
+      : KEINE_NACHWEISE,
   );
   return vollende(ctx, k, true);
+}
+
+const KEINE_NACHWEISE: ReadonlyMap<string, number> = new Map();
+
+/** Erst nach dem Stichtag angehängte Nachweise je Durchführung (eine Abfrage je Programm). */
+async function spaetereNachweise(
+  tx: Tx,
+  programmId: string,
+  ende: Date,
+): Promise<ReadonlyMap<string, number>> {
+  const zeilen = await tx.nachweis.groupBy({
+    by: ['durchfuehrungId'],
+    where: {
+      entferntAm: null,
+      hochgeladenAm: { gt: ende },
+      durchfuehrung: { kontrolle: { programmId } },
+    },
+    _count: { _all: true },
+  });
+  return new Map(zeilen.map((z) => [z.durchfuehrungId, z._count._all]));
 }
 
 /** Zugang zu einem Mandanten in einem mandantenübergreifenden Lesepfad. */
@@ -710,6 +789,8 @@ export async function jeAktuellerKontext(
         kontakte.filter((x) => x.mandantId === m.id),
         programmJe.get(m.id) ?? null,
         KEINE_SPAETEREN,
+        KEINE_FRUEHEREN,
+        KEINE_NACHWEISE,
       );
       fn(await vollende(ctx, k, false), akteur);
     }
@@ -720,7 +801,9 @@ export async function jeAktuellerKontext(
  * Berechnet den Kontext aus den Rohdaten (rein, ohne Datenbank). `akteur`
  * bestimmt nur die Sicht auf vertrauliche Feststellungen (Maskierung und die
  * daraus abgeleiteten Kennzahlen), nie Rechte zum Laden. `spaeter` sind die
- * Audit-Einträge nach dem Stichtag (nur im historischen Stand, sonst leer).
+ * Audit-Einträge nach dem Stichtag, `frueher` die Belege davor (beide nur im
+ * historischen Stand, sonst leer), `nachweiseDanach` die Zahl der erst danach
+ * angehängten Nachweise je Durchführung.
  */
 function berechne(
   zeit: { heute: Date; stand: Date; historisch: boolean },
@@ -729,6 +812,8 @@ function berechne(
   kontakte: readonly KontaktRoh[],
   programm: ProgrammRoh | null,
   spaeter: SpaetereEintraege,
+  frueher: FruehereEintraege,
+  nachweiseDanach: ReadonlyMap<string, number>,
 ): TcmsKontext {
   const { heute, stand, historisch } = zeit;
   const ende = tagesende(stand);
@@ -776,15 +861,19 @@ function berechne(
   };
   if (!programm) return leer;
 
+  const nachStand = (id: string) => spaeter.get(id) ?? [];
+  const bisStand = (id: string) => frueher.get(id) ?? [];
   let ausgeblendet = 0;
   const tb = programm.teilbereiche[0] ?? null;
-  const ziele = (tb?.ziele ?? []).filter((z) => z.createdAt.getTime() <= ende.getTime());
+  // Freigabe zum Stichtag: Anzeige, Phase und Grundelement rechnen mit derselben.
+  const ziele = (tb?.ziele ?? [])
+    .filter((z) => z.createdAt.getTime() <= ende.getTime())
+    .map((z) => ({ ...z, ...zielFreigabeZumStand(z, nachStand(z.teilbereichId), ende) }));
   const appetit = ziele.reduce<Klasse>((a, z) => hoeher(a, z.risikoappetit), 'GERING');
   const profilStand = gueltig(programm.profile, ende);
   const betriebAktiv = programm.wirksamAb != null && programm.wirksamAb.getTime() <= ende.getTime();
   // Damaliges Ende, falls der Zeitraum nach dem Stichtag fortgesetzt wurde.
-  const wirksamBis = wirksamBisZumStand(programm.wirksamBis, spaeter.get(programm.id) ?? []);
-  const fortgesetztNach = wirksamBis?.getTime() !== programm.wirksamBis?.getTime();
+  const wirksamBis = wirksamBisZumStand(programm.wirksamBis, nachStand(programm.id));
 
   // ---- Durchführungen (Status zum Stichtag) ----
   const kontrollStandJe = new Map<
@@ -801,11 +890,12 @@ function berechne(
   const nachkontrollenJe = new Map<string, (string | null)[]>();
   for (const f of programm.feststellungen) {
     if (!f.durchfuehrungId || f.erfasstAm.getTime() > ende.getTime()) continue;
-    if (feststellungsStatusZumStand(f, spaeter.get(f.id) ?? [], ende) === 'VERWORFEN') continue;
+    if (feststellungsStatusZumStand(f, nachStand(f.id), ende) === 'VERWORFEN') continue;
     const liste = nachkontrollenJe.get(f.durchfuehrungId);
     if (liste) liste.push(f.nachkontrolleId);
     else nachkontrollenJe.set(f.durchfuehrungId, [f.nachkontrolleId]);
   }
+  const planUnvollstaendig = new Set<string>();
   const alleDurchf: (DurchfuehrungView & {
     periodeVonRaw: Date;
     zeit: DurchfuehrungImBetrieb;
@@ -814,11 +904,22 @@ function berechne(
     const aktuell = kontrollStandJe.get(k.id);
     if (!aktuell) continue;
     const standJe = new Map(k.staende.map((s) => [s.id, s]));
-    for (const d of k.durchfuehrungen) {
-      // Später angelegt: Zusatzkontrollen und der Plan einer späteren Fortsetzung.
+    // Plan zum Stichtag: Eine spätere Neuplanung oder Fortsetzung des Zeitraums nimmt weder
+    // geplante Perioden weg noch fügt sie neue hinzu. Entfernte Zeilen entstehen neu aus dem
+    // zum Stichtag gültigen Kontrollstand (Inhalt, Fälligkeit).
+    const plan = planZumStand(nachStand(k.id));
+    if (plan.unvollstaendig) planUnvollstaendig.add(k.id);
+    const entfernte = plan.entfernt.map((p) => entfernteDurchfuehrung(k.id, aktuell, p));
+    const entfernteIds = new Set(entfernte.map((d) => d.id));
+    const zeilen = entfernte.length
+      ? [...k.durchfuehrungen, ...entfernte].sort(
+          (a, b) => a.periodeVon.getTime() - b.periodeVon.getTime(),
+        )
+      : k.durchfuehrungen;
+    for (const d of zeilen) {
       if (
         d.createdAt.getTime() > ende.getTime() &&
-        (d.ausserplanmaessig || (fortgesetztNach && wirksamBis && d.periodeBis > wirksamBis))
+        (d.ausserplanmaessig || plan.spaeterAngelegt.has(d.periodeLabel))
       ) {
         ausgeblendet++;
         continue;
@@ -869,10 +970,11 @@ function berechne(
         mandantBestaetigtVon: !historisch || vor(d.abgeschlossenAm) ? d.mandantBestaetigtVon : null,
         eingereichtAm: vor(d.eingereichtAm),
         abgeschlossenAm: vor(d.abgeschlossenAm),
-        nachweise: d._count.nachweise,
+        nachweise: d._count.nachweise - (nachweiseDanach.get(d.id) ?? 0),
         mindestNachweise: eigener.mindestNachweise,
         gt: null,
         schluessel: aktuell.schluessel,
+        entfernt: entfernteIds.has(d.id),
         periodeVonRaw: d.periodeVon,
         zeit,
       });
@@ -1003,6 +1105,7 @@ function berechne(
       turnusVerstrichenSeit: verstrichenSeit,
       letzte: letzte ? stripD(letzte) : null,
       naechste: naechste ? stripD(naechste) : null,
+      planUnvollstaendig: planUnvollstaendig.has(k.id),
       pflichtattributeOk: luecken.length === 0,
       pflichtattributeLuecken: luecken,
     });
@@ -1011,7 +1114,6 @@ function berechne(
   const kontrolleJe = new Map(kontrollen.map((k) => [k.id, k]));
 
   // ---- Ereignisse (Stand zum Stichtag, kern/rueckrechnung.ts) ----
-  const nachStand = (id: string) => spaeter.get(id) ?? [];
   const ereignisse: EreignisView[] = programm.ereignisse
     .filter((e) => {
       if (e.gemeldetAm.getTime() > ende.getTime()) {
@@ -1030,9 +1132,12 @@ function berechne(
       gemeldetVon: e.gemeldetVon,
       gemeldetAm: e.gemeldetAm,
       ereignisDatum: e.ereignisDatum,
-      ...ereignisZumStand(e, nachStand(e.id), ende),
+      ...ereignisZumStand(e, nachStand(e.id), ende, bisStand(e.id)),
       folgen: e.folgen.flatMap((f) => {
-        const amStand = folgeZumStand(f, nachStand(f.id), ende);
+        const amStand = folgeZumStand(f, nachStand(f.id), ende, {
+          ereignis: nachStand(e.id),
+          frueher: bisStand(f.id),
+        });
         if (!amStand) return [];
         return [
           {
@@ -1040,8 +1145,7 @@ function berechne(
             art: f.art,
             ziel: f.ziel,
             text: f.text,
-            zustaendig: f.zustaendig,
-            frist: f.frist,
+            ...zuweisungZumStand(amStand.status, f),
             ...amStand,
           },
         ];
@@ -1064,7 +1168,10 @@ function berechne(
     const ks = r.kontrollen
       .map((x) => kontrolleJe.get(x.kontrolleId))
       .filter((x): x is KontrolleView => !!x);
-    const uebers = r.uebersteuerungen.filter((u) => u.beantragtAm.getTime() <= ende.getTime());
+    // Anträge und Entscheidungen zum Stichtag (Liste: jüngster Antrag zuerst).
+    const uebers = r.uebersteuerungen
+      .filter((u) => u.beantragtAm.getTime() <= ende.getTime())
+      .map((u) => ({ ...u, ...uebersteuerungZumStand(u, ende) }));
     const fuerNetto = ks.map((k) => ({
       code: k.code,
       art: k.art,
@@ -1075,26 +1182,19 @@ function berechne(
     // Berechnete Nettoklassen ohne Übersteuerung (Regel 2).
     const basis = bewerte(s.s, s.w, s.r as 1 | 2 | 3, fuerNetto);
     const berechnetJe = { DESIGN: basis.nettoDesign.klasse, BETRIEB: basis.nettoBetrieb.klasse };
-    // Zum Stichtag freigegeben und noch nicht aufgehoben (Liste: jüngster Antrag zuerst).
-    const spaeterAufgehoben = (u: (typeof uebers)[number]) =>
-      u.status === 'AUFGEHOBEN' && u.aufgehobenAm != null && u.aufgehobenAm > ende;
-    const freigegebenZumStand = (u: (typeof uebers)[number]) =>
-      (u.status === 'FREIGEGEBEN' || spaeterAufgehoben(u)) &&
-      u.entschiedenAm != null &&
-      u.entschiedenAm.getTime() <= ende.getTime();
     // Eine Übersteuerung ist gegen genau einen berechneten Wert freigegeben
     // (`berechnet`). Ändert er sich (Neubewertung, Designbeurteilung, Betrieb
     // der Kontrollen), ist sie überholt: Es gilt der berechnete Wert, bis eine
     // neue Übersteuerung freigegeben ist (Befund 4). Eine ältere Freigabe lebt
     // dadurch nicht wieder auf.
     const geltend = (sicht: 'DESIGN' | 'BETRIEB') =>
-      uebers.find((u) => u.sicht === sicht && freigegebenZumStand(u)) ?? null;
+      uebers.find((u) => u.sicht === sicht && u.status === 'FREIGEGEBEN') ?? null;
     const wirksamU = (sicht: 'DESIGN' | 'BETRIEB') => {
       const u = geltend(sicht);
       return u && u.berechnet === berechnetJe[sicht] ? u.klasse : null;
     };
     const ueberholt = (u: (typeof uebers)[number]) =>
-      freigegebenZumStand(u) && u.berechnet !== berechnetJe[u.sicht];
+      u.status === 'FREIGEGEBEN' && u.berechnet !== berechnetJe[u.sicht];
     const bewertung = bewerte(s.s, s.w, s.r as 1 | 2 | 3, fuerNetto, {
       design: wirksamU('DESIGN'),
       betrieb: wirksamU('BETRIEB'),
@@ -1108,10 +1208,7 @@ function berechne(
       gruppeLabel: GRUPPE_LABEL[gruppe] ?? gruppe,
       kern: r.kern,
       herkunft: r.herkunft,
-      freigabe: r.freigabe,
-      freigabeEingereichtVon: r.freigabeEingereichtVon,
-      freigegebenVon: r.freigegebenVon,
-      freigegebenAm: r.freigegebenAm,
+      ...risikoFreigabeZumStand(r, nachStand(r.id), bisStand(r.id)),
       ownerId: r.ownerId,
       neuBewerten: r.neuBewerten,
       vorschlagsgrund: r.vorschlagsgrund,
@@ -1139,10 +1236,9 @@ function berechne(
         beantragtAm: u.beantragtAm,
         entschiedenVon: u.entschiedenVon,
         entschiedenAm: u.entschiedenAm,
-        // Zum Stichtag: eine spätere Aufhebung ist noch nicht geschehen.
-        ...(spaeterAufgehoben(u)
-          ? { status: 'FREIGEGEBEN' as const, aufgehobenVon: null, aufgehobenAm: null }
-          : { status: u.status, aufgehobenVon: u.aufgehobenVon, aufgehobenAm: u.aufgehobenAm }),
+        status: u.status,
+        aufgehobenVon: u.aufgehobenVon,
+        aufgehobenAm: u.aufgehobenAm,
         ueberholt: ueberholt(u),
       })),
       offeneEreignisse: offeneEreignisseJe.get(r.code) ?? 0,
@@ -1151,7 +1247,14 @@ function berechne(
   });
   risiken.sort((a, b) => a.code.localeCompare(b.code));
 
-  const vorschlaege = offeneUndAbgelehnte(profilStand?.antworten, programm.risiken, ende);
+  const vorschlaege = offeneUndAbgelehnte(
+    profilStand?.antworten,
+    programm.risiken.map((r) => ({
+      ...r,
+      vorschlagsgrund: vorschlagsgrundZumStand(r, nachStand(r.id), bisStand(r.id)),
+    })),
+    ende,
+  );
 
   // ---- Feststellungen ----
   const alleFeststellungen: FeststellungView[] = programm.feststellungen
@@ -1264,25 +1367,29 @@ function berechne(
   // ---- Beschreibungen ----
   const beschreibungen: BeschreibungView[] = programm.beschreibungen
     .filter((b) => b.createdAt.getTime() <= ende.getTime())
-    .map((b) => ({
-      id: b.id,
-      nummer: b.nummer,
-      status: b.status,
-      abschnitte: (b.abschnitte as unknown as Abschnitt[]) ?? [],
-      createdAt: b.createdAt,
-      erstelltVon: b.erstelltVon,
-      reviewAngefordertVon: b.reviewAngefordertVon,
-      reviewAngefordertAm: b.reviewAngefordertAm,
-      reviewVon: b.reviewVon,
-      reviewAm: b.reviewAm,
-      freigabeAngefordertAm: b.freigabeAngefordertAm,
-      freigegebenVon: b.freigegebenVon,
-      freigegebenAm: b.freigegebenAm,
-      snapshotSha256: b.snapshotSha256,
-    }));
-  const freigegebene = beschreibungen.filter(
-    (b) => b.freigegebenAm && b.freigegebenAm.getTime() <= ende.getTime(),
-  );
+    .map((b, _i, alle) => {
+      const z = historisch
+        ? beschreibungZumStand(b, alle, nachStand(b.id), bisStand(b.id), ende)
+        : b;
+      return {
+        id: b.id,
+        nummer: b.nummer,
+        status: z.status,
+        abschnitte: (b.abschnitte as unknown as Abschnitt[]) ?? [],
+        createdAt: b.createdAt,
+        erstelltVon: b.erstelltVon,
+        reviewAngefordertVon: z.reviewAngefordertVon,
+        reviewAngefordertAm: z.reviewAngefordertAm,
+        reviewVon: z.reviewVon,
+        reviewAm: z.reviewAm,
+        freigabeAngefordertAm: z.freigabeAngefordertAm,
+        freigegebenVon: z.freigegebenVon,
+        freigegebenAm: z.freigegebenAm,
+        // Eingefroren wird erst mit der Anforderung der Freigabe.
+        snapshotSha256: historisch && !z.freigabeAngefordertAm ? null : b.snapshotSha256,
+      };
+    });
+  const freigegebene = beschreibungen.filter((b) => b.freigegebenAm);
   const letzteFreigabe = freigegebene[freigegebene.length - 1] ?? null;
   const aktuelleBeschreibung = beschreibungen[beschreibungen.length - 1] ?? null;
 
@@ -1361,10 +1468,7 @@ function berechne(
     teilbereichAbgegrenzt: !!tb && tb.abgrenzung.trim().length > 0,
     profilErfasst: !!profilStand,
     zieleGesamt: ziele.length,
-    zieleFreigegeben: ziele.filter(
-      (z) =>
-        z.freigabe === 'FREIGEGEBEN' && (z.freigegebenAm?.getTime() ?? Infinity) <= ende.getTime(),
-    ).length,
+    zieleFreigegeben: ziele.filter((z) => z.freigabe === 'FREIGEGEBEN').length,
     vorschlaegeOffen: vorschlaege.filter((v) => v.entscheidung === 'VORGESCHLAGEN').length,
     risikenAktiv: risiken.length,
     risikenOhneBewertung: 0,
