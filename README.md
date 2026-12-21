@@ -473,7 +473,9 @@ nur Kanzleipersonen mit `cli.id` = Mandant; Lesen mit `?stand=YYYY-MM-DD`, Schre
 Versionierte Änderungen beruhen auf dem gesehenen Stand: Ist inzwischen ein anderer Stand gültig,
 antwortet der Dienst mit `409 KONFLIKT`; gleichzeitige Entscheidungen wirken genau einmal.
 „Ablehnen“ durch die beantragende Person zieht einen offenen Antrag (Übersteuerung,
-Frequenzabweichung) zurück; freigeben darf sie nicht. Eine Übersteuerung gilt nur für den
+Frequenzabweichung) zurück; freigeben darf sie nicht. Die Entscheidung über eine Frequenzabweichung
+nennt zusätzlich die gesehene Mindestfrequenz (`mindestBisher`, aus `ableitung.mindest`): Hat eine
+Neubewertung sie inzwischen geändert, ergibt die Freigabe `409` und der Antrag bleibt bestehen. Eine Übersteuerung gilt nur für den
 berechneten Wert, gegen den sie freigegeben wurde: Ändert er sich (Neubewertung, Designbeurteilung,
 Betrieb der Kontrollen), ist sie `ueberholt` und es gilt der berechnete Wert; die Freigabe eines
 Antrags mit inzwischen anderem berechneten Wert ergibt `409`. Die Inventarfreigabe nennt je Risiko

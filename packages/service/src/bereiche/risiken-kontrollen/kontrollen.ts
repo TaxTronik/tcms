@@ -251,7 +251,9 @@ export async function frequenzAbweichungBeantragen(
  * (≠ beantragend, aus den Ständen unter der Sperre ermittelt). Freigabe plant
  * künftige Durchführungen neu; Ablehnung braucht eine Begründung. Die
  * beantragende Person zieht ihren Antrag über „Ablehnen“ zurück. Genau eine
- * von gleichzeitigen Entscheidungen wirkt.
+ * von gleichzeitigen Entscheidungen wirkt. Freigegeben wird nur zu der
+ * gesehenen Mindestfrequenz (Befund 18): Nach der Freigabe hebt eine strengere
+ * Mindestfrequenz die Abweichung auf, davor darf sie nicht unbemerkt bleiben.
  */
 export async function frequenzAbweichungEntscheiden(
   ctx: DienstKontext,
@@ -312,6 +314,11 @@ export async function frequenzAbweichungEntscheiden(
         };
       }
 
+      if (!gleicheFrequenz(e.mindestBisher, vorher.ableitung.mindest)) {
+        throw konflikt(
+          `Die Mindestfrequenz aus der Häufigkeitsmatrix hat sich geändert (jetzt ${frequenzLabel(vorher.ableitung.mindest)}). Bitte neu laden und erneut entscheiden.`,
+        );
+      }
       const unterMatrix = !mindestensSoStreng(ziel, vorher.ableitung.mindest);
       const neu = await neuerKontrollStand(
         tx,

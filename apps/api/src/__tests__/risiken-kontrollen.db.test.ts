@@ -409,12 +409,29 @@ describe.skipIf(!AKTIV)('API risiken-kontrollen gegen PostgreSQL', () => {
     await ungueltig(`/kontrollen/${k.id}/abweichung`, { ...body, turnus: 'WOECHENTLICH' });
     const antrag = await rufe('POST', p(a, `/kontrollen/${k.id}/abweichung`), wer(a, 'hb'), body);
     const g = erwarte(KontrolleGeaendertSchema, antrag.antwort);
-    const ebody = { standId: g.standId, entscheidung: 'FREIGEBEN' };
+    const ebody = {
+      standId: g.standId,
+      mindestBisher: k.ableitung.mindest,
+      entscheidung: 'FREIGEBEN',
+    };
     await negativ('POST', `/kontrollen/${k.id}/abweichung/entscheiden`, ebody);
     await ungueltig(`/kontrollen/${k.id}/abweichung/entscheiden`, {
       ...ebody,
       entscheidung: 'ABLEHNEN',
     });
+    // Die gesehene Mindestfrequenz ist Pflicht und muss die aktuelle sein (Befund 18).
+    await ungueltig(`/kontrollen/${k.id}/abweichung/entscheiden`, {
+      ...ebody,
+      mindestBisher: undefined,
+    });
+    const veraltet = await rufe(
+      'POST',
+      p(a, `/kontrollen/${k.id}/abweichung/entscheiden`),
+      wer(a, 'bt'),
+      { ...ebody, mindestBisher: { turnus: 'KEIN', anlass: true } },
+    );
+    expect(veraltet.status).toBe(409);
+    expect(veraltet.antwort).toMatchObject({ fehler: { code: 'KONFLIKT' } });
     const selbst = await rufe(
       'POST',
       p(a, `/kontrollen/${k.id}/abweichung/entscheiden`),

@@ -230,8 +230,17 @@ const abweichung = {
 export const AbweichungBeantragenBodySchema = z.object(abweichung).strict();
 export const AbweichungBeantragenSchema = z.object({ ...kontrolle, ...abweichung }).strict();
 
-/** Entscheidung über genau den gesehenen Antrag (Stand mit der offenen Abweichung). */
-const abweichungEntscheiden = { standId, ...entscheiden };
+/**
+ * Entscheidung über genau den gesehenen Antrag (Stand mit der offenen Abweichung).
+ * `mindestBisher` ist die gesehene Mindestfrequenz (`ableitung.mindest`): Eine
+ * Neubewertung ändert sie, ohne den Kontrollstand zu ändern; beim Freigeben ergibt
+ * eine Abweichung KONFLIKT, der Antrag bleibt bestehen (Befund 18).
+ */
+const abweichungEntscheiden = {
+  standId,
+  mindestBisher: z.object({ turnus: TurnusSchema, anlass: z.boolean() }).strict(),
+  ...entscheiden,
+};
 export const AbweichungEntscheidenBodySchema = z
   .object(abweichungEntscheiden)
   .strict()

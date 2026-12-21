@@ -259,6 +259,7 @@ describe.skipIf(!AKTIV)('Kontrollen: Fachoperationen', () => {
         rufe(akt.hb, (ctx) =>
           frequenzAbweichungEntscheiden(ctx, {
             mandantId: a.mandantId,
+            mindestBisher: k.ableitung.mindest,
             kontrolleId: k.id,
             standId: antrag.standId,
             entscheidung: 'FREIGEBEN',
@@ -281,6 +282,7 @@ describe.skipIf(!AKTIV)('Kontrollen: Fachoperationen', () => {
         rufe(akt.bt, (ctx) =>
           frequenzAbweichungEntscheiden(ctx, {
             mandantId: a.mandantId,
+            mindestBisher: k.ableitung.mindest,
             kontrolleId: k.id,
             standId: antrag.standId,
             entscheidung: 'FREIGEBEN',
@@ -293,6 +295,7 @@ describe.skipIf(!AKTIV)('Kontrollen: Fachoperationen', () => {
         rufe(akt.hb, (ctx) =>
           frequenzAbweichungEntscheiden(ctx, {
             mandantId: a.mandantId,
+            mindestBisher: k.ableitung.mindest,
             kontrolleId: k.id,
             standId: zwischen.standId,
             entscheidung: 'FREIGEBEN',
@@ -304,6 +307,7 @@ describe.skipIf(!AKTIV)('Kontrollen: Fachoperationen', () => {
       const frei = await rufe(akt.bt, (ctx) =>
         frequenzAbweichungEntscheiden(ctx, {
           mandantId: a.mandantId,
+          mindestBisher: k.ableitung.mindest,
           kontrolleId: k.id,
           standId: zwischen.standId,
           entscheidung: 'FREIGEBEN',
@@ -364,6 +368,7 @@ describe.skipIf(!AKTIV)('Kontrollen: Fachoperationen', () => {
           rufe(akt.bt, (ctx) =>
             frequenzAbweichungEntscheiden(ctx, {
               mandantId: a.mandantId,
+              mindestBisher: k.ableitung.mindest,
               kontrolleId: k.id,
               standId: antrag.standId,
               entscheidung: 'FREIGEBEN',
@@ -375,6 +380,7 @@ describe.skipIf(!AKTIV)('Kontrollen: Fachoperationen', () => {
             (ctx) =>
               frequenzAbweichungEntscheiden(ctx, {
                 mandantId: a.mandantId,
+                mindestBisher: k.ableitung.mindest,
                 kontrolleId: k.id,
                 standId: antrag.standId,
                 entscheidung: 'ABLEHNEN',
@@ -440,6 +446,7 @@ describe.skipIf(!AKTIV)('Kontrollen: Fachoperationen', () => {
         rufe(akteur, (ctx) =>
           frequenzAbweichungEntscheiden(ctx, {
             mandantId: a.mandantId,
+            mindestBisher: k.ableitung.mindest,
             kontrolleId: k.id,
             standId: zwischen.standId,
             entscheidung: 'FREIGEBEN',
@@ -468,6 +475,7 @@ describe.skipIf(!AKTIV)('Kontrollen: Fachoperationen', () => {
       const r = await rufe(akt.hb, (ctx) =>
         frequenzAbweichungEntscheiden(ctx, {
           mandantId: a.mandantId,
+          mindestBisher: k.ableitung.mindest,
           kontrolleId: k.id,
           standId: antrag.standId,
           entscheidung: 'ABLEHNEN',
@@ -527,7 +535,12 @@ describe.skipIf(!AKTIV)('Kontrollen: Fachoperationen', () => {
         }),
       );
       await rechteNegativ((ctx, mandantId) =>
-        frequenzAbweichungEntscheiden(ctx, { ...basis, mandantId, entscheidung: 'FREIGEBEN' }),
+        frequenzAbweichungEntscheiden(ctx, {
+          ...basis,
+          mandantId,
+          mindestBisher: k.ableitung.mindest,
+          entscheidung: 'FREIGEBEN',
+        }),
       );
       await rechteNegativ((ctx, mandantId) =>
         frequenzAbweichungAufheben(ctx, { ...basis, mandantId }),

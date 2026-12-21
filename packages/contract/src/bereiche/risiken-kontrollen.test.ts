@@ -8,6 +8,8 @@
 import { describe, expect, it } from 'vitest';
 import { ENDPUNKTE } from '../endpunkte';
 import {
+  AbweichungEntscheidenBodySchema,
+  AbweichungEntscheidenSchema,
   RisikenFreigabeSchrittBodySchema,
   RisikenFreigebenBodySchema,
   RisikenFreigebenSchema,
@@ -48,6 +50,33 @@ describe('Inventar freigeben mit gesehenem Stand (Befund 20)', () => {
     }
     expect(ENDPUNKTE.risikenFreigeben.bodySchema).toBe(RisikenFreigebenBodySchema);
     expect(ENDPUNKTE.risikenFreigabeEinreichen.bodySchema).toBe(RisikenFreigabeSchrittBodySchema);
+  });
+});
+
+describe('Über eine Frequenzabweichung entscheiden (Befund 18)', () => {
+  it('nennt Kontrollstand und gesehene Mindestfrequenz', () => {
+    const body = {
+      standId: 's1',
+      mindestBisher: { turnus: 'MONATLICH', anlass: false },
+      entscheidung: 'FREIGEBEN',
+    };
+    const ziel = { mandantId: MANDANT, kontrolleId: 'k1' };
+    expect(AbweichungEntscheidenBodySchema.safeParse(body).success).toBe(true);
+    expect(AbweichungEntscheidenSchema.safeParse({ ...ziel, ...body }).success).toBe(true);
+    for (const schlecht of [
+      { ...body, mindestBisher: undefined },
+      { ...body, mindestBisher: null },
+      { ...body, mindestBisher: { turnus: 'MONATLICH' } },
+      { ...body, mindestBisher: { turnus: 'WOECHENTLICH', anlass: false } },
+      { ...body, mindestBisher: { turnus: 'MONATLICH', anlass: false, gt: 'FF' } },
+      { ...body, entscheidung: 'ABLEHNEN' },
+    ]) {
+      const text = JSON.stringify(schlecht);
+      expect(AbweichungEntscheidenBodySchema.safeParse(schlecht).success, text).toBe(false);
+    }
+    expect(ENDPUNKTE.frequenzAbweichungEntscheiden.bodySchema).toBe(
+      AbweichungEntscheidenBodySchema,
+    );
   });
 });
 
