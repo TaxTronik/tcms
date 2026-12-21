@@ -164,6 +164,10 @@ auf ein Objekt eines anderen Tenants scheitert also schon in der Datenbank.
   Ereignisnummern je Programm eindeutig (`(tenant_id, programmId, nummer)`; bestehende Nummern bleiben). `20261117050000_durchfuehrung_zurueckgewiesen_am` ergänzt `zurueckgewiesenAm` (letzte
   Zurückweisung, fachliche Zeit), damit historische Stichtage zwischen Einreichung und Zurückweisung
   „zur Gegenzeichnung" zeigen (Bestandszeilen bleiben NULL und behalten die frühere Ableitung).
+  `20261221050000_rls_tenant_je_abfrage` formuliert alle Policies als
+  `tenant_id = (SELECT tcms_aktueller_tenant())`: gleiche Wirkung, aber PostgreSQL ermittelt den Tenant
+  einmal je Abfrage statt je Zeile; neue Tabellen verwenden dieselbe Form (Prüfung und DB-Test
+  verlangen sie).
 
 DB-Tests (RLS je Tabelle aus dem Katalog, Rechte, Tenantgrenzen, Audit-Kette bei parallelen
 Schreibern) laufen gegen eine migrierte Datenbank:

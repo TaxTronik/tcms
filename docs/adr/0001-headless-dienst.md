@@ -152,7 +152,9 @@ nummer)`). Ereignisnummern laufen je Programm, nicht je Kanzlei:
 - Rollen: `tcms_owner` (Eigentümer der Tabellen, nur Migrationen),
   `tcms_app` (Laufzeit, `NOBYPASSRLS`, kein Superuser, nur DML).
   `ALTER TABLE … ENABLE/FORCE ROW LEVEL SECURITY` auf allen Tabellen; Policy
-  `tenant_id = current_setting('tcms.tenant_id', true)::uuid` für alle Befehle.
+  `tenant_id = (SELECT tcms_aktueller_tenant())` für alle Befehle; die Funktion
+  liest `current_setting('tcms.tenant_id', true)::uuid`. Die Unterabfrage lässt
+  PostgreSQL den Tenant einmal je Abfrage statt je gelesener Zeile ermitteln.
 - `mitTenant(tenantId, fn)` öffnet eine Transaktion und setzt
   `set_config('tcms.tenant_id', tenantId, true)`. Ohne gesetzten Tenant sieht
   die App-Rolle nichts. Jede API-Anfrage läuft vollständig in genau einer

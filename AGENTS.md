@@ -23,7 +23,8 @@ für KI-Werkzeuge.
   Audit-Hashkette je Tenant (`schreibeAudit`/`schreibeAuditFolge`, Position `pos` je Tenant lückenlos;
   der globale Schlüssel `seq` verlässt den Dienst nie – RT-03), Seed. Jeder Laufzeitzugriff läuft in
   `mitTenant`; einen ungebundenen Client gibt es nicht. Neue Tabellen brauchen
-  `tenant_id`, RLS, die Policy `tcms_tenant`, Grants für `tcms_app` und einen
+  `tenant_id`, RLS, die Policy `tcms_tenant` (Ausdruck mit Unterabfrage wie in
+  `20261221050000_rls_tenant_je_abfrage`), Grants für `tcms_app` und einen
   Eintrag in der Tabellenliste der Migration – der generische DB-Test
   (`rls.db.test.ts`) prüft das für jede Tabelle des Katalogs.
 - `packages/service` – Kern der Fachoperationen (ADR 0001 §2): `DienstKontext`

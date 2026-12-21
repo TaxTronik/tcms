@@ -50,7 +50,8 @@ const NUR_ANHAENGEN = ['SELECT', 'INSERT'];
 const OHNE_UPDATE = ['SELECT', 'INSERT', 'DELETE'];
 const OHNE_UPDATE_TABELLEN = new Set(['PortalMeldungIdempotenz']);
 const ALLE_RECHTE = ['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'];
-const POLICY_AUSDRUCK = '(tenant_id = tcms_aktueller_tenant())';
+/** Unterabfrage: PostgreSQL ermittelt den Tenant einmal je Abfrage, nicht je Zeile. */
+const POLICY_AUSDRUCK = '(tenant_id = ( SELECT tcms_aktueller_tenant() AS tcms_aktueller_tenant))';
 
 interface Fixture {
   tenant: string;
@@ -429,6 +430,27 @@ describe.skipIf(!AKTIV)('Mandantentrennung in PostgreSQL', () => {
         });
       }
       expect(rows.filter((r) => r.tablename in OHNE_TENANT)).toHaveLength(0);
+    });
+
+    it('ermittelt den Tenant je Abfrage einmal, auch beim Lesen der ganzen Tabelle', async () => {
+      await roh.query('BEGIN');
+      try {
+        await roh.query('SET LOCAL enable_indexscan = off');
+        await roh.query('SET LOCAL enable_indexonlyscan = off');
+        await roh.query('SET LOCAL enable_bitmapscan = off');
+        for (const t of tenantTabellen) {
+          const { rows } = await roh.query<{ 'QUERY PLAN': string }>(
+            `EXPLAIN (VERBOSE) SELECT * FROM ${q(t)}`,
+          );
+          const plan = rows.map((z) => z['QUERY PLAN']);
+          const filter = plan.filter((z) => z.includes('Filter:'));
+          expect(filter, t).toHaveLength(1);
+          expect(filter[0], t).toContain('(InitPlan 1)');
+          expect(filter[0], t).not.toContain('current_setting');
+        }
+      } finally {
+        await roh.query('ROLLBACK');
+      }
     });
 
     it('gibt der App-Rolle nur DML (Audit nur anhängen, akteur_jti und Idempotenz ohne UPDATE)', async () => {
