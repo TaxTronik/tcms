@@ -32,6 +32,7 @@ import {
 } from './ereignisse';
 import { ladeEreignis, ladeEreignisAnlage, ladeEreignisse } from './ereignisse-lesen';
 import { ladePortalUebersicht } from '../lesepfade/portal';
+import { risikoBewertungBestaetigen } from '../risiken-kontrollen/risiken';
 import { ladePortalMeldungen, meldeEreignis } from './portal';
 import {
   akteure,
@@ -604,6 +605,129 @@ describe.skipIf(!AKTIV)('Ereignisse gegen PostgreSQL', () => {
       }),
     );
     await expect(bestaetige(A.zbt, e.id)).resolves.toMatchObject({ status: 'VERWORFEN' });
+  });
+
+  it('abschließen: eine ohne Neubewertung „erledigte“ Risikofolge ersetzt die zweite Person nicht (Befund 8)', async () => {
+    // Eigene Welt: Risiko mit Stand, sonst keine Folgen und keine Markierung.
+    const v = await baueWelt();
+    const hb = akteure(v).hb;
+    await inTenant(v, (tx) =>
+      tx.risikoStand.create({
+        data: {
+          risikoId: v.risiko,
+          version: 1,
+          titel: 'Falscher Steuersatz',
+          fehlerquelle: 'Stammdaten',
+          folge: 'Nachzahlung',
+          normanker: [],
+          s: 'M',
+          w: 'MOEGLICH',
+          r: 2,
+          gt: 'FF',
+          modell: 'test',
+          gueltigAb: new Date('2026-01-01T00:00:00Z'),
+        },
+      }),
+    );
+    const ziel = { mandantId: v.mandant };
+    /** Ereignis mit verworfenen Katalogfolgen und einer selbst angelegten Risikofolge. */
+    const ereignis = async (art: 'RISIKO_NEU_BEWERTEN' | 'RISIKO_AKTIVIEREN') => {
+      const e = await im(hb, (ctx) =>
+        erfasseEreignis(ctx, {
+          ...ziel,
+          typ: 'T-02',
+          titel: 'Neues Lager in Tschechien',
+          beschreibung: 'Seit September Lager bei einem Fulfillment-Dienstleister in Prag.',
+          quelle: 'MANUELL',
+          datum: '2026-10-01',
+        }),
+      );
+      const d = await im(hb, (ctx) => ladeEreignis(ctx, { ...ziel, ereignisId: e.id }));
+      for (const f of d.folgen)
+        await im(hb, (ctx) =>
+          verwerfeFolge(ctx, {
+            ...ziel,
+            ereignisId: e.id,
+            folgeId: f.id,
+            begruendung: BEGRUENDUNG,
+          }),
+        );
+      const r = await im(hb, (ctx) =>
+        fuegeFolgeHinzu(ctx, {
+          ...ziel,
+          ereignisId: e.id,
+          art,
+          ziel: 'EC-UST-02',
+          text: 'Steuersatzrisiko ansehen',
+        }),
+      );
+      await im(hb, (ctx) =>
+        legeFolgenAn(ctx, { ...ziel, ereignisId: e.id, folgen: [{ folgeId: r.id }] }),
+      );
+      return { id: e.id, folge: r.id };
+    };
+    const erledige = (e: { id: string; folge: string }) =>
+      im(hb, (ctx) => erledigeFolge(ctx, { ...ziel, ereignisId: e.id, folgeId: e.folge }));
+    const schliesse = (e: { id: string }) =>
+      im(hb, (ctx) => schliesseEreignisAb(ctx, { ...ziel, ereignisId: e.id }));
+    const detail = (e: { id: string }) =>
+      im(hb, (ctx) => ladeEreignis(ctx, { ...ziel, ereignisId: e.id }));
+    const risiko = () =>
+      inTenant(v, (tx) => tx.risiko.findUniqueOrThrow({ where: { id: v.risiko } }));
+
+    // Ohne Neubewertung: keine Wirkung, das Protokoll behauptet keine Neubewertung.
+    const ohne = await ereignis('RISIKO_NEU_BEWERTEN');
+    await erledige(ohne);
+    expect((await risiko()).neuBewerten).toBe(false);
+    expect(await auditZahl(v, v.risiko, 'tcms.risiko.neubewertung_erledigt')).toBe(0);
+    expect(await auditZahl(v, v.risiko, 'tcms.risiko.markierung_aufgehoben')).toBe(1);
+    expect((await detail(ohne)).rechte.abschliessen).toEqual({
+      erlaubt: false,
+      verweigerung: null,
+    });
+    const x = await fehlerVon(schliesse(ohne));
+    expect(x.code).toBe('KONFLIKT');
+    expect(x.message).toMatch(/zweite Person/);
+    expect((await detail(ohne)).verlauf.map((l) => l.text)).toContain(
+      'Folge erledigt: Risiko neu bewerten EC-UST-02 (ohne Neubewertung)',
+    );
+    // Keine Sackgasse: Das Verwerfen mit zweiter Person bleibt möglich.
+    await im(hb, (ctx) =>
+      beantrageEreignisVerwerfen(ctx, { ...ziel, ereignisId: ohne.id, begruendung: BEGRUENDUNG }),
+    );
+    const antragId = (await detail(ohne)).verwerfenAntrag!.antragId;
+    await expect(
+      im(akteure(v).zbt, (ctx) =>
+        bestaetigeEreignisVerwerfen(ctx, { ...ziel, ereignisId: ohne.id, antragId }),
+      ),
+    ).resolves.toMatchObject({ status: 'VERWORFEN' });
+
+    // Mit bestätigter Bewertung nach dem Anlegen: Die Folge verweist auf den neuen Stand.
+    const offenerStand = () =>
+      inTenant(v, (tx) =>
+        tx.risikoStand.findFirstOrThrow({
+          where: { risikoId: v.risiko, gueltigBis: null },
+          orderBy: { id: 'asc' },
+        }),
+      );
+    const mit = await ereignis('RISIKO_AKTIVIEREN');
+    expect((await risiko()).neuBewerten).toBe(true);
+    const alt = await offenerStand();
+    await im(hb, (ctx) =>
+      risikoBewertungBestaetigen(ctx, {
+        ...ziel,
+        risikoId: v.risiko,
+        standId: alt.id,
+        begruendung: 'Steuersätze für Tschechien geprüft, die Bewertung bleibt unverändert.',
+      }),
+    );
+    await erledige(mit);
+    const neu = await offenerStand();
+    expect(neu.id).not.toBe(alt.id);
+    expect((await detail(mit)).folgen.find((f) => f.id === mit.folge)?.objektId).toBe(neu.id);
+    // Es gab nichts mehr aufzuheben: weiterhin nur ein Eintrag.
+    expect(await auditZahl(v, v.risiko, 'tcms.risiko.markierung_aufgehoben')).toBe(1);
+    await expect(schliesse(mit)).resolves.toMatchObject({ status: 'ERLEDIGT' });
   });
 
   it('Rechte im Detail (abschließen, Verwerfen beantragen/bestätigen) = Ergebnis der Operation', async () => {
