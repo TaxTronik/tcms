@@ -594,6 +594,9 @@ model Feststellung {
 
   @@unique([tenantId, id])
   @@unique([tenantId, programmId, nummer])
+  /// Neuplanung löscht Durchführungen: ohne Index prüft jede gelöschte Zeile die ganze Tabelle.
+  @@index([tenantId, durchfuehrungId])
+  @@index([tenantId, nachkontrolleId])
 }
 
 model FeststellungRisiko {

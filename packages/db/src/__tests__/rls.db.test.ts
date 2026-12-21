@@ -453,6 +453,20 @@ describe.skipIf(!AKTIV)('Mandantentrennung in PostgreSQL', () => {
       }
     });
 
+    it('hat für jeden Verweis auf eine Durchführung einen Index (die Neuplanung löscht dort)', async () => {
+      const { rows } = await roh.query<{ verweis: string; index: boolean }>(
+        `SELECT c.conname AS verweis,
+                EXISTS (SELECT 1 FROM pg_index i
+                        WHERE i.indrelid = c.conrelid AND i.indpred IS NULL
+                          AND (i.indkey::int2[])[0:cardinality(c.conkey) - 1] @> c.conkey) AS index
+         FROM pg_constraint c
+         WHERE c.contype = 'f' AND c.confrelid = 'public."Durchfuehrung"'::regclass
+         ORDER BY 1`,
+      );
+      expect(rows.length).toBeGreaterThanOrEqual(3);
+      expect(rows.filter((r) => !r.index).map((r) => r.verweis)).toEqual([]);
+    });
+
     it('gibt der App-Rolle nur DML (Audit nur anhängen, akteur_jti und Idempotenz ohne UPDATE)', async () => {
       for (const t of [...tenantTabellen, ...Object.keys(OHNE_TENANT)]) {
         const erwartet =
