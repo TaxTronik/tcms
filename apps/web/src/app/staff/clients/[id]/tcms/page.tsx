@@ -15,6 +15,7 @@ import {
   relativTage,
   tageZwischen,
 } from '@tcms/domain';
+import { DurchfuehrungLink } from '@/components/durchfuehrung/durchfuehrung-link';
 import { Icon } from '@/components/icon';
 import { StatusBadge } from '@/components/ui/badges';
 import { Disclaimer } from '@/components/ui/disclaimer';
@@ -391,13 +392,14 @@ export default async function Cockpit({
                     return (
                       <tr key={d.id}>
                         <td>
-                          <Link
+                          <DurchfuehrungLink
+                            entfernt={d.entfernt}
                             href={mitStand(`${basis}/durchfuehrungen/${d.id}`)}
                             className="text-sm font-m"
                             style={{ textDecoration: 'none' }}
                           >
                             {d.code} · {d.titel}
-                          </Link>
+                          </DurchfuehrungLink>
                         </td>
                         <td className="text-sm text-secondary">{d.periodeLabel}</td>
                         <td>

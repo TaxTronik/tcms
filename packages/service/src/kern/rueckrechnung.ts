@@ -68,6 +68,7 @@ const AKTIONEN = [
   'tcms.risiko.freigegeben',
   'tcms.risiko.zurueckgewiesen',
   'tcms.risiko.aufgenommen',
+  'tcms.kontrolle.neu_geplant',
   'tcms.ziele.freigabe_angefordert',
   'tcms.beschreibung.review_angefordert',
   'tcms.beschreibung.review_zurueckgewiesen',

@@ -481,6 +481,7 @@ function durchfuehrungKurz(d: DurchfuehrungView, fj: FeststellungJe): KontrollDu
     nachweise: d.nachweise,
     mindestNachweise: d.mindestNachweise,
     feststellung: fj.get(d.id) ?? null,
+    entfernt: d.entfernt,
   };
 }
 
@@ -557,6 +558,7 @@ function kontrolleEintrag(
     betrieb: x.betrieb,
     letzte: x.letzte ? durchfuehrungKurz(x.letzte, fj) : null,
     naechste: x.naechste ? durchfuehrungKurz(x.naechste, fj) : null,
+    planUnvollstaendig: x.planUnvollstaendig,
     pflichtattributeOk: x.pflichtattributeOk,
     pflichtattributeLuecken: [...x.pflichtattributeLuecken],
   };

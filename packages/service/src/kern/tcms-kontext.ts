@@ -32,6 +32,7 @@ import {
 import type { Prisma } from '@tcms/db';
 import {
   abschnittHatText,
+  addTage,
   betriebsStand,
   bewerte,
   bewerteGrundelemente,
@@ -60,6 +61,7 @@ import {
   type GrundelementStatus,
   type Klasse,
   type Normanker,
+  type Periode,
   type PhasenInfo,
   type Pruflast,
   type RisikoBewertung,
@@ -85,6 +87,7 @@ import {
   type FruehereEintraege,
   type SpaetereEintraege,
 } from './rueckrechnung';
+import { planZumStand } from './rueckrechnung-plan';
 import { beschreibungZumStand, zielFreigabeZumStand } from './rueckrechnung-programm';
 import {
   risikoFreigabeZumStand,
@@ -191,6 +194,8 @@ export interface KontrolleView {
   betrieb: BetriebsStand;
   letzte: DurchfuehrungView | null;
   naechste: DurchfuehrungView | null;
+  /** Nur im historischen Stand: eine spätere Neuplanung nennt ihre Perioden nicht lesbar. */
+  planUnvollstaendig: boolean;
   pflichtattributeOk: boolean;
   /** Fehlende Pflichtattribute (`pflichtattributLuecken`); leer genau bei `pflichtattributeOk`. */
   pflichtattributeLuecken: PflichtattributLuecke[];
@@ -222,6 +227,11 @@ export interface DurchfuehrungView {
   mindestNachweise: number;
   gt: GovernanceTyp | null;
   schluessel: boolean;
+  /**
+   * Nur im historischen Stand: geplant am Stichtag, später durch eine Neuplanung entfernt
+   * (kern/rueckrechnung-plan.ts). `id` ist keine Durchführungs-ID, ein Detail gibt es nicht.
+   */
+  entfernt: boolean;
 }
 
 /** Feststellung, die der Akteur lesen darf (nicht vertraulich oder beteiligt). */
@@ -593,6 +603,40 @@ const PROGRAMM_INHALT = {
 } as const satisfies Prisma.TcmsProgrammInclude;
 
 type ProgrammRoh = Prisma.TcmsProgrammGetPayload<{ include: typeof PROGRAMM_INHALT }>;
+type KontrolleRoh = ProgrammRoh['kontrollen'][number];
+
+/**
+ * Zeile einer später entfernten geplanten Durchführung (sie war unberührt): Periode aus dem
+ * Audit der Neuplanung, Fälligkeit wie bei der Planung aus dem Kontrollstand.
+ */
+function entfernteDurchfuehrung(
+  kontrolleId: string,
+  stand: KontrolleRoh['staende'][number],
+  p: Periode,
+): KontrolleRoh['durchfuehrungen'][number] {
+  return {
+    id: `${kontrolleId}:${p.label}`,
+    kontrolleStandId: stand.id,
+    periodeLabel: p.label,
+    periodeVon: p.von,
+    periodeBis: p.bis,
+    faelligAm: addTage(p.bis, stand.faelligNachTagen),
+    status: 'GEPLANT',
+    ausserplanmaessig: false,
+    anlass: null,
+    durchgefuehrtVon: null,
+    begonnenAm: null,
+    eingereichtAm: null,
+    zurueckgewiesenAm: null,
+    nachtragZuId: null,
+    mandantBestaetigtVon: null,
+    gegengezeichnetVon: null,
+    abgeschlossenAm: null,
+    entfallenAm: null,
+    createdAt: stand.gueltigAb,
+    _count: { nachweise: 0 },
+  };
+}
 type MandantRoh = { id: string; name: string; rechtsform: string; datevNr: string | null };
 type KontaktRoh = { kontaktId: string; rolle: MandantRolle; funktion: string | null };
 
@@ -808,6 +852,7 @@ function berechne(
     if (s) kontrollStandJe.set(k.id, s);
   }
 
+  const planUnvollstaendig = new Set<string>();
   const alleDurchf: (DurchfuehrungView & {
     periodeVonRaw: Date;
     zeit: DurchfuehrungImBetrieb;
@@ -816,8 +861,23 @@ function berechne(
     const aktuell = kontrollStandJe.get(k.id);
     if (!aktuell) continue;
     const standJe = new Map(k.staende.map((s) => [s.id, s]));
-    for (const d of k.durchfuehrungen) {
-      if (d.createdAt.getTime() > ende.getTime() && d.ausserplanmaessig) {
+    // Plan zum Stichtag: Eine spätere Neuplanung nimmt weder geplante Perioden weg noch
+    // fügt sie neue hinzu. Entfernte Zeilen entstehen neu aus dem zum Stichtag gültigen
+    // Kontrollstand (Inhalt, Fälligkeit).
+    const plan = planZumStand(nachStand(k.id));
+    if (plan.unvollstaendig) planUnvollstaendig.add(k.id);
+    const entfernte = plan.entfernt.map((p) => entfernteDurchfuehrung(k.id, aktuell, p));
+    const entfernteIds = new Set(entfernte.map((d) => d.id));
+    const zeilen = entfernte.length
+      ? [...k.durchfuehrungen, ...entfernte].sort(
+          (a, b) => a.periodeVon.getTime() - b.periodeVon.getTime(),
+        )
+      : k.durchfuehrungen;
+    for (const d of zeilen) {
+      if (
+        d.createdAt.getTime() > ende.getTime() &&
+        (d.ausserplanmaessig || plan.spaeterAngelegt.has(d.periodeLabel))
+      ) {
         ausgeblendet++;
         continue;
       }
@@ -869,6 +929,7 @@ function berechne(
         mindestNachweise: eigener.mindestNachweise,
         gt: null,
         schluessel: aktuell.schluessel,
+        entfernt: entfernteIds.has(d.id),
         periodeVonRaw: d.periodeVon,
         zeit,
       });
@@ -990,6 +1051,7 @@ function berechne(
       betrieb,
       letzte: letzte ? stripD(letzte) : null,
       naechste: naechste ? stripD(naechste) : null,
+      planUnvollstaendig: planUnvollstaendig.has(k.id),
       pflichtattributeOk: luecken.length === 0,
       pflichtattributeLuecken: luecken,
     });

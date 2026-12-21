@@ -839,6 +839,11 @@ export const KontrollDurchfuehrungSchema = z
         z.object({ maskiert: z.literal(true), id: z.string(), nummer: z.string() }).strict(),
       ])
       .nullable(),
+    /**
+     * Nur im historischen Stand `true`: am Stichtag geplant, später durch eine Neuplanung
+     * entfernt (aus deren Audit zurückgerechnet). `id` ist dann keine Durchführungs-ID.
+     */
+    entfernt: z.boolean(),
   })
   .strict();
 
@@ -899,6 +904,8 @@ export const KontrolleEintragSchema = z
     betrieb: z.enum(['OK', 'MIT_BEFUND', 'UEBERFAELLIG', 'KEINE']),
     letzte: KontrollDurchfuehrungSchema.nullable(),
     naechste: KontrollDurchfuehrungSchema.nullable(),
+    /** Nur im historischen Stand `true`: spätere Neuplanung ohne lesbare Perioden im Audit. */
+    planUnvollstaendig: z.boolean(),
     pflichtattributeOk: z.boolean(),
     /** Fehlende Pflichtattribute (feste Texte); leer genau bei `pflichtattributeOk`. */
     pflichtattributeLuecken: z.array(PflichtattributLueckeSchema),

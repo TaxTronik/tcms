@@ -269,7 +269,9 @@ export function LandDrawerInhalt({
             return (
               <Link
                 key={k.id}
-                href={mitStand(d ? `${basis}/durchfuehrungen/${d.id}` : `${basis}/kontrollen`)}
+                href={mitStand(
+                  d && !d.entfernt ? `${basis}/durchfuehrungen/${d.id}` : `${basis}/kontrollen`,
+                )}
                 className="list-row"
                 style={{ textDecoration: 'none' }}
               >

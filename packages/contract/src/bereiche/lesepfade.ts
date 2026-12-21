@@ -174,6 +174,12 @@ const durchfuehrungSicht = z
     mindestNachweise: z.number().int(),
     gt: governanceTyp.nullable(),
     schluessel: z.boolean(),
+    /**
+     * Nur im historischen Stand `true`: am Stichtag geplant, später durch eine Neuplanung
+     * entfernt; aus deren Audit zurückgerechnet (Fälligkeit und Inhalt aus dem damals
+     * gültigen Kontrollstand). `id` ist dann keine Durchführungs-ID: Ein Detail gibt es nicht.
+     */
+    entfernt: z.boolean(),
   })
   .strict();
 
@@ -304,6 +310,11 @@ const kontrolleSicht = z
     betrieb: betriebsStand,
     letzte: durchfuehrungSicht.nullable(),
     naechste: durchfuehrungSicht.nullable(),
+    /**
+     * Nur im historischen Stand `true`: Der Plan wurde nach dem Stichtag geändert, ohne dass
+     * das Audit die Perioden lesbar nennt – die Durchführungen zeigen insoweit den heutigen Plan.
+     */
+    planUnvollstaendig: z.boolean(),
     pflichtattributeOk: z.boolean(),
     /** Fehlende Pflichtattribute; leer genau bei `pflichtattributeOk`. */
     pflichtattributeLuecken: z.array(PflichtattributLueckeSchema),

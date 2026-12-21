@@ -20,6 +20,7 @@ import {
   type GovernanceTyp,
   type Klasse,
 } from '@tcms/domain';
+import { DurchfuehrungLink } from '@/components/durchfuehrung/durchfuehrung-link';
 import { Icon } from '@/components/icon';
 import { GtBadge, KlasseBadge } from '@/components/ui/badges';
 import {
@@ -679,16 +680,26 @@ export function KontrolleDrawer({
                   : ' – die Planung beginnt mit dem Wirksamkeitszeitraum.'}
             </p>
           ) : null}
+          {k.planUnvollstaendig ? (
+            <p className="text-11 text-muted">
+              Der Plan wurde nach dem Stichtag geändert; die damals geplanten Perioden sind nicht
+              vollständig dokumentiert.
+            </p>
+          ) : null}
           {[...geplant, ...vergangen].map((d) => {
             const f = feststellungJeDurchfuehrung.get(d.id);
             return (
               <div key={d.id} className="row-between" style={{ gap: 8, flexWrap: 'wrap' }}>
-                <Link href={mitStand(`${basis}/durchfuehrungen/${d.id}`)} className="text-sm">
+                <DurchfuehrungLink
+                  entfernt={d.entfernt}
+                  href={mitStand(`${basis}/durchfuehrungen/${d.id}`)}
+                  className="text-sm"
+                >
                   {d.periodeLabel}
                   {d.ausserplanmaessig ? (
                     <span className="text-11 text-muted"> · außerplanmäßig</span>
                   ) : null}
-                </Link>
+                </DurchfuehrungLink>
                 <span className="row-s" style={{ flexWrap: 'wrap' }}>
                   <span className="text-11 text-muted">fällig {fmtDatum(d.faelligAm)}</span>
                   <DurchfuehrungBadge d={d} />
