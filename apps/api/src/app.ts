@@ -38,7 +38,7 @@ import {
 import { eingabeFehlercode, zeitlimitFehlercode } from '@tcms/db';
 import { Hono, type Context } from 'hono';
 import { ZodError } from 'zod';
-import { kuendigtBodyAn, leseBodyRoh, pruefeContentLength } from './body';
+import { ClientAbbruch, kuendigtBodyAn, leseBodyRoh, pruefeContentLength } from './body';
 import { erzeugeTokenPruefung } from './dienst-token';
 import type { JtiSpeicher } from './jti';
 import { jsonLogger, type Logger, type LogWert } from './log';
@@ -339,6 +339,7 @@ function fehlerAntwort(
       f.konflikt = e.konflikt;
       felder.konflikt = e.konflikt;
     }
+    if (e instanceof ClientAbbruch) felder.grund = 'CLIENT_ABBRUCH';
     felder.fehler = e.code;
     // Nach 413 immer schließen, auch ohne angekündigte Länge (gestreamter Body).
     return fehler(FEHLER_STATUS[e.code], f, requestId, e.code === 'ZU_GROSS' ? SCHLIESSEN : zusatz);
