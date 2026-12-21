@@ -15,13 +15,18 @@ import {
 } from '@tcms/domain';
 import { Icon } from '@/components/icon';
 import { GtBadge, KlasseBadge } from '@/components/ui/badges';
+import { BegruendungsDialog } from '@/components/ui/client';
 import { Leerzustand } from '@/components/ui/leer';
 import { TcmsKopf } from '@/components/tcms/kopf';
 import { ProfilAenderung, RisikoAufnehmen } from '@/components/profil/profil-aktionen';
 import { ProfilAnzeige, ProfilDiffListe } from '@/components/profil/profil-anzeige';
 import type { PersonInfo } from '@/components/profil/profil-formular';
 import { leseEntwurf } from '@/components/setup/entwurf';
-import { aendereProfil, nimmVorgeschlagenesRisikoAuf } from '@/server/actions/profil';
+import {
+  aendereProfil,
+  lehneVorschlagAb,
+  nimmVorgeschlagenesRisikoAuf,
+} from '@/server/actions/profil';
 import { KEIN_RECHT } from '@/server/aktion';
 import { personKurzname } from '@/server/kontext';
 import { ladeStaffSeite, NUR_AKTUELL } from '@/server/seite';
@@ -175,11 +180,16 @@ export default async function ProfilSeite({
   const deaktiviert = vorschlaege.filter((v) => v.entscheidung === 'DEAKTIVIERT');
   // Im Voraus erfasster Stand: Seine zusätzlichen Vorschläge zählen erst ab seinem Beginn.
   const geplant = !ctx.historisch && juengster && juengster !== angezeigt ? juengster : null;
-  const zusaetzlich = geplant
+  const nurGeplant = geplant
     ? schlageRisikenVor(geplant.antworten).filter(
-        (v) => !zeileJe.has(v.code) && !vorschlaege.some((x) => x.code === v.code),
+        (v) => !vorschlaege.some((x) => x.code === v.code),
       )
     : [];
+  const zusaetzlich = nurGeplant.filter((v) => !zeileJe.has(v.code));
+  const abgelehntListe = [
+    ...abgelehnt,
+    ...nurGeplant.filter((v) => zeileJe.get(v.code)?.entscheidung === 'ABGELEHNT'),
+  ];
   const vorgeschlagen = new Set(vorschlaege.map((v) => v.code));
   const nichtMehr = ctx.risiken.filter((r) => !r.kern && !vorgeschlagen.has(r.code));
   const deckungsgleich = vorschlaege.filter((v) =>
@@ -227,13 +237,50 @@ export default async function ProfilSeite({
   const ok = sp['geaendert'] === '1';
   const param = (k: string) => (Array.isArray(sp[k]) ? sp[k][0] : sp[k]) ?? '';
   const zahl = (k: string) => Number(param(k)) || 0;
-  const aufgenommen = /^EC-[A-Z]{3}-\d{2}$/.test(param('aufgenommen'))
-    ? param('aufgenommen')
-    : null;
+  const risikoParam = (k: string) => (/^EC-[A-Z]{3}-\d{2}$/.test(param(k)) ? param(k) : null);
+  const aufgenommen = risikoParam('aufgenommen');
+  const geradeAbgelehnt = risikoParam('abgelehnt');
   const liste = (k: string) =>
     param(k)
       .split(',')
       .filter((x) => /^K-EC-\d{2}$/.test(x));
+
+  /** Aufnehmen oder begründet ablehnen; `stand` ist der Profilstand, der den Vorschlag trägt. */
+  const entscheiden = (v: RisikoVorschlag, stand: ProfilStandView) => {
+    const sperre = !darf
+      ? sperrGrund
+      : v.kern
+        ? 'Kernrisiken sind immer aktiv und lassen sich nicht ablehnen'
+        : null;
+    return (
+      <div className="row-s shrink0" style={{ alignItems: 'flex-start' }}>
+        <RisikoAufnehmen
+          aktion={nimmVorgeschlagenesRisikoAuf}
+          mandantId={ctx.mandant.id}
+          code={v.code}
+          darf={darf}
+          grund={sperrGrund}
+        />
+        <BegruendungsDialog
+          ausloeser="Ablehnen…"
+          titel={`${v.code} begründet ablehnen`}
+          hinweis={`Vorgeschlagen, ${v.grund}. Abgelehnte Vorschläge bleiben sichtbar und lassen sich später aufnehmen.`}
+          action={lehneVorschlagAb}
+          felder={{
+            mandantId: ctx.mandant.id,
+            profilStandId: stand.id,
+            code: v.code,
+            stand: seite.standFeld,
+          }}
+          bestaetigen="Vorschlag ablehnen"
+          min={30}
+          vierAugen={false}
+          disabled={sperre !== null}
+          disabledGrund={sperre ?? undefined}
+        />
+      </div>
+    );
+  };
 
   return (
     <>
@@ -474,6 +521,12 @@ export default async function ProfilSeite({
               Freigabe folgen im Risikoinventar und in der Kontrollmatrix.
             </div>
           ) : null}
+          {geradeAbgelehnt && !ctx.historisch ? (
+            <div className="alert-success mb-3 text-sm" role="status">
+              {geradeAbgelehnt} begründet abgelehnt; die Begründung ist im Audit protokolliert. Das
+              Risiko lässt sich weiterhin aufnehmen.
+            </div>
+          ) : null}
           <div className="mini-kpis">
             <div className="mini-kpi">
               <div className="v">{vorschlaege.length}</div>
@@ -499,18 +552,12 @@ export default async function ProfilSeite({
             titel="Neu vorgeschlagen"
             anzahl={neu.length}
             ton="badge-brand"
-            hinweis="Aufnehmen legt das Risiko mit Brutto-Startwerten und die noch fehlenden Katalogkontrollen an."
+            hinweis="Je Vorschlag entscheiden: Aufnehmen legt das Risiko mit Brutto-Startwerten und die noch fehlenden Katalogkontrollen an, Ablehnen braucht eine Begründung."
           >
             {neu.map((v) => (
               <div key={v.code} className="list-row" style={{ paddingLeft: 24, paddingRight: 24 }}>
                 <VorschlagKopf v={v} />
-                <RisikoAufnehmen
-                  aktion={nimmVorgeschlagenesRisikoAuf}
-                  mandantId={ctx.mandant.id}
-                  code={v.code}
-                  darf={darf}
-                  grund={sperrGrund}
-                />
+                {entscheiden(v, angezeigt!)}
               </div>
             ))}
           </Abschnitt>
@@ -520,26 +567,23 @@ export default async function ProfilSeite({
           <Abschnitt
             titel={`Ab ${fmtDatum(geplant.gueltigAb)} zusätzlich vorgeschlagen`}
             anzahl={zusaetzlich.length}
-            hinweis="Aus dem im Voraus erfassten Profilstand; das Risiko lässt sich schon jetzt aufnehmen."
+            hinweis="Aus dem im Voraus erfassten Profilstand; entscheiden lässt sich schon jetzt."
           >
             {zusaetzlich.map((v) => (
               <div key={v.code} className="list-row" style={{ paddingLeft: 24, paddingRight: 24 }}>
                 <VorschlagKopf v={v} />
-                <RisikoAufnehmen
-                  aktion={nimmVorgeschlagenesRisikoAuf}
-                  mandantId={ctx.mandant.id}
-                  code={v.code}
-                  darf={darf}
-                  grund={sperrGrund}
-                />
+                {entscheiden(v, geplant)}
               </div>
             ))}
           </Abschnitt>
         ) : null}
 
-        {abgelehnt.length ? (
-          <Abschnitt titel="Begründet abgelehnt, weiterhin vorgeschlagen" anzahl={abgelehnt.length}>
-            {abgelehnt.map((v) => (
+        {abgelehntListe.length ? (
+          <Abschnitt
+            titel="Begründet abgelehnt, weiterhin vorgeschlagen"
+            anzahl={abgelehntListe.length}
+          >
+            {abgelehntListe.map((v) => (
               <div key={v.code} className="list-row" style={{ paddingLeft: 24, paddingRight: 24 }}>
                 <div className="grow">
                   <VorschlagKopf v={v} />
@@ -628,7 +672,7 @@ export default async function ProfilSeite({
           </Abschnitt>
         ) : null}
 
-        {!neu.length && !abgelehnt.length && !deaktiviert.length && !nichtMehr.length ? (
+        {!neu.length && !abgelehntListe.length && !deaktiviert.length && !nichtMehr.length ? (
           <div style={{ borderTop: '1px solid rgb(var(--border-default))' }}>
             <Leerzustand
               icon="CheckCheck"

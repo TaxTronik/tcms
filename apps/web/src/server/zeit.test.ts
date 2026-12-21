@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { demoUhr, istDemo } from './zeit';
+import { demoUhr, istDemo, mitStichtag } from './zeit';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -33,5 +33,17 @@ describe('Demo-Uhr nach dem Berliner Kalender', () => {
     expect(istDemo()).toBe(true);
     expect(demoUhr.heute()).toBe(tag);
     expect(demoUhr.jetzt().toISOString()).toBe(erwartet);
+  });
+});
+
+describe('Links im historischen Stand', () => {
+  it.each([
+    ['/tcms/risiken', '/tcms/risiken?stand=2026-09-30'],
+    ['/tcms/risiken?risiko=r1', '/tcms/risiken?risiko=r1&stand=2026-09-30'],
+    // Der Anker bleibt am Ende, sonst wäre der Stichtag Teil des Ankers.
+    ['/tcms/profil#vorschlaege', '/tcms/profil?stand=2026-09-30#vorschlaege'],
+    ['/tcms/profil?aendern=1#aendern', '/tcms/profil?aendern=1&stand=2026-09-30#aendern'],
+  ])('%s', (href, erwartet) => {
+    expect(mitStichtag(href, '2026-09-30')).toBe(erwartet);
   });
 });

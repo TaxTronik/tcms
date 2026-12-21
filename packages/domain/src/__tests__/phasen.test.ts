@@ -33,6 +33,17 @@ describe('Phasen', () => {
   it('fehlende Designbeurteilung hält in Phase 3', () => {
     expect(bewertePhasen({ ...voll, risikenUeberAppetitOhneKontrolle: 2 }).aktiv).toBe(3);
   });
+  it('offene Vorschläge halten in Phase 2 und führen zur Entscheidung auf der Profilseite', () => {
+    const r = bewertePhasen({ ...voll, vorschlaegeOffen: 1 });
+    expect(r.aktiv).toBe(2);
+    expect(r.phasen[1]!.bedingungen.filter((b) => !b.erfuellt)).toEqual([
+      {
+        text: 'Alle Vorschläge übernommen oder begründet abgelehnt',
+        erfuellt: false,
+        link: 'profil#vorschlaege',
+      },
+    ]);
+  });
   it('ohne freigegebene Beschreibung Phase 4', () => {
     expect(bewertePhasen({ ...voll, beschreibungFreigegeben: false }).aktiv).toBe(4);
   });

@@ -2,11 +2,17 @@
 
 import { redirect } from 'next/navigation';
 import { parseJsonStrikt, type ProfilAendern } from '@tcms/contract';
-import { profilAendern, vorgeschlagenesRisikoAufnehmen } from '@tcms/service';
+import {
+  profilAendern,
+  vorgeschlagenesRisikoAblehnen,
+  vorgeschlagenesRisikoAufnehmen,
+} from '@tcms/service';
 import { demoPersonen, zustaendigkeit } from '../demo';
 import { aktualisiereMandant } from '../aktion';
 import type { Ergebnis } from '../ergebnis';
+import { ausHistorischemStand } from '../formular';
 import { feld, fuehreAus } from '../risiken-kontrollen-aufruf';
+import { NUR_AKTUELL } from '../seite';
 
 // =============================================================================
 // Geschäftsprofil (Profil-Tab): dünne Hüllen um @tcms/service (Bereich
@@ -93,4 +99,29 @@ export async function nimmVorgeschlagenesRisikoAuf(
   if (e.verknuepft.length) q.set('vk', e.verknuepft.join(','));
   if (e.neuGeplant.length) q.set('ng', e.neuGeplant.map((n) => n.code).join(','));
   redirect(`/staff/clients/${mandantId}/tcms/profil?${q.toString()}#vorschlaege`);
+}
+
+/** Lehnt einen Vorschlag des gesehenen Profilstands begründet ab (TS-05: sonst Konflikt). */
+export async function lehneVorschlagAb(_prev: Ergebnis, fd: FormData): Promise<Ergebnis> {
+  if (ausHistorischemStand(fd)) return { fehler: NUR_AKTUELL };
+  const mandantId = feld(fd, 'mandantId');
+  const r = await fuehreAus(
+    mandantId,
+    (ctx) =>
+      vorgeschlagenesRisikoAblehnen(ctx, {
+        mandantId,
+        profilStandId: feld(fd, 'profilStandId'),
+        code: feld(fd, 'code'),
+        begruendung: feld(fd, 'begruendung'),
+      }),
+    {
+      ungueltig: 'Bitte eine Begründung mit mindestens 30 Zeichen angeben.',
+      nichtGefunden: 'Tax-CMS nicht gefunden.',
+    },
+  );
+  if ('fehler' in r) return r;
+  aktualisiereMandant(mandantId);
+  redirect(
+    `/staff/clients/${mandantId}/tcms/profil?${new URLSearchParams({ abgelehnt: r.wert.code })}#vorschlaege`,
+  );
 }

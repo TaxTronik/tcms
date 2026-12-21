@@ -71,6 +71,13 @@ export function auditGrenze(stand: Date): Date {
   return auditGrenzeAm(stand, heute());
 }
 
+/** Hängt den Stichtag an einen internen Link, vor einen Anker (`#…`). */
+export function mitStichtag(href: string, standIso: string): string {
+  const [pfad = '', anker] = href.split('#', 2);
+  const mit = `${pfad}${pfad.includes('?') ? '&' : '?'}stand=${standIso}`;
+  return anker === undefined ? mit : `${mit}#${anker}`;
+}
+
 /** Liest `?stand=YYYY-MM-DD`; ein Stand ab heute gilt als aktueller Stand. */
 export function leseStand(param: string | string[] | undefined): {
   stand: Date;
