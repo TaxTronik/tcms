@@ -277,7 +277,13 @@ export default async function EreignisseSeite({
         {/* Triage-Panel */}
         <div className="gc-5" style={{ alignSelf: 'start', position: 'sticky', top: 72 }}>
           {gewaehlt && detail ? (
-            <TriagePanel seite={seite} e={gewaehlt} detail={detail} sperre={sperre} />
+            <TriagePanel
+              key={gewaehlt.id}
+              seite={seite}
+              e={gewaehlt}
+              detail={detail}
+              sperre={sperre}
+            />
           ) : (
             <div className="card">
               <Leerzustand icon="Inbox" text="Ereignis auswählen, um es zu triagieren." />

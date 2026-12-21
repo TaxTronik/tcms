@@ -732,7 +732,7 @@ export function RisikoDrawer({
                       titel="Übersteuerung aufheben"
                       hinweis="Danach gilt wieder der berechnete Wert."
                       action={uebersteuerungAufheben}
-                      felder={{ id: u.id, stand: seite.standIso, mandantId: ctx.mandant.id }}
+                      felder={{ id: u.id, stand: seite.standFeld, mandantId: ctx.mandant.id }}
                       bestaetigen="Aufheben"
                       vierAugen={false}
                       disabled={!!sperre}

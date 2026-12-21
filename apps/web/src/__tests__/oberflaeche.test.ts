@@ -10,6 +10,10 @@
 //                  den Akteur der angemeldeten Person (Sitzung), bevor sie den
 //                  Dienst oder die Datenbank aufruft. Ausnahmen begründet in
 //                  OHNE_SITZUNG.
+//   Stichtagsfeld  Das Formularfeld `stand` trägt nur `standFeld` (leer im
+//                  aktuellen Stand), nie den Stichtag der Seite.
+//   Auswahl        Detailansichten einer Auswahl (Drawer, Triage) haben einen
+//                  `key`: Eingaben eines Objekts landen nie beim nächsten.
 // =============================================================================
 
 import { readdirSync, readFileSync } from 'node:fs';
@@ -243,5 +247,110 @@ describe('Server Actions', () => {
         `Ausnahme ohne Action: ${id}`,
       ).toBe(true);
     }
+  });
+});
+
+// -----------------------------------------------------------------------------
+// Stichtagsfeld der Formulare und Schlüssel der Detailansichten
+// -----------------------------------------------------------------------------
+
+type JsxKopf = ts.JsxOpeningElement | ts.JsxSelfClosingElement;
+
+function jsxKoepfe(q: ts.SourceFile): JsxKopf[] {
+  const out: JsxKopf[] = [];
+  const besuche = (n: ts.Node): void => {
+    if (ts.isJsxOpeningElement(n) || ts.isJsxSelfClosingElement(n)) out.push(n);
+    ts.forEachChild(n, besuche);
+  };
+  besuche(q);
+  return out;
+}
+
+function attribut(k: JsxKopf, name: string): ts.JsxAttribute | undefined {
+  return k.attributes.properties.find(
+    (a): a is ts.JsxAttribute =>
+      ts.isJsxAttribute(a) && ts.isIdentifier(a.name) && a.name.text === name,
+  );
+}
+
+/** Ausdruck eines Attributs (`{…}`) bzw. sein Text (`"…"`). */
+function wert(a: ts.JsxAttribute | undefined, q: ts.SourceFile): string | null {
+  const i = a?.initializer;
+  if (!i) return null;
+  if (ts.isStringLiteral(i)) return i.text;
+  return ts.isJsxExpression(i) && i.expression ? i.expression.getText(q) : null;
+}
+
+/**
+ * Werte aller Formularfelder `stand` (verstecktes Feld oder `felder` eines Dialogs);
+ * Datumsfelder dieses Namens sind Eingaben (Stand eines Landes).
+ */
+function standFelder(q: ts.SourceFile): string[] {
+  const out: string[] = [];
+  for (const k of jsxKoepfe(q)) {
+    if (
+      k.tagName.getText(q) === 'input' &&
+      wert(attribut(k, 'type'), q) !== 'date' &&
+      wert(attribut(k, 'name'), q) === 'stand'
+    )
+      out.push(wert(attribut(k, 'value'), q) ?? '');
+  }
+  const besuche = (n: ts.Node): void => {
+    // Objekte mit dem Namen `felder`: Attribut eines Dialogs oder Variable dafür.
+    const felder =
+      (ts.isJsxAttribute(n) && ts.isIdentifier(n.name) && n.name.text === 'felder') ||
+      (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && /felder$/i.test(n.name.text));
+    if (felder && n.initializer) {
+      const suche = (k: ts.Node): void => {
+        if (ts.isPropertyAssignment(k) && k.name.getText(q) === 'stand')
+          out.push(k.initializer.getText(q));
+        ts.forEachChild(k, suche);
+      };
+      suche(n.initializer);
+    }
+    ts.forEachChild(n, besuche);
+  };
+  besuche(q);
+  return out;
+}
+
+/** Komponenten, die ein ausgewähltes Objekt zeigen, ohne `key`. */
+const AUSWAHL_ANSICHT = /(Drawer|Panel)$/;
+function auswahlOhneKey(q: ts.SourceFile): string[] {
+  return jsxKoepfe(q)
+    .filter((k) => AUSWAHL_ANSICHT.test(k.tagName.getText(q)) && !attribut(k, 'key'))
+    .map((k) => k.tagName.getText(q));
+}
+
+describe('Formulare und Detailansichten', () => {
+  const probe = (text: string) =>
+    ts.createSourceFile('probe.tsx', text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+
+  it('das Formularfeld „stand“ trägt überall standFeld (#60)', () => {
+    const felder = QUELLEN.flatMap(({ pfad, quelle }) =>
+      standFelder(quelle).map((w) => ({ pfad, w })),
+    );
+    expect(felder.length).toBeGreaterThan(8);
+    // Das Portal kennt keine StaffSeite und schreibt dieselbe Regel aus.
+    const leerImAktuellenStand = /(^|\.)standFeld$|^historisch \? .+ : ''$/;
+    expect(felder.filter(({ w }) => !leerImAktuellenStand.test(w))).toEqual([]);
+    expect(
+      standFelder(
+        probe(
+          '<><X felder={{ stand: seite.standIso }} /><input name="stand" value={s.standIso} /></>',
+        ),
+      ),
+    ).toEqual(['s.standIso', 'seite.standIso']);
+  });
+
+  it('Seiten geben Detailansichten einer Auswahl einen Schlüssel (#55)', () => {
+    const seiten = QUELLEN.filter((d) => d.pfad.startsWith('app/') && d.pfad.endsWith('page.tsx'));
+    expect(
+      seiten.flatMap(({ pfad, quelle }) => auswahlOhneKey(quelle).map((k) => `${pfad}: ${k}`)),
+    ).toEqual([]);
+    expect(auswahlOhneKey(probe('<><ADrawer /><BPanel key={x} /><CPanel>1</CPanel></>'))).toEqual([
+      'ADrawer',
+      'CPanel',
+    ]);
   });
 });

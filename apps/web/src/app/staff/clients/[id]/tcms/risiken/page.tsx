@@ -518,6 +518,7 @@ export default async function Risikoinventar({
 
       {auswahl ? (
         <RisikoDrawer
+          key={auswahl.id}
           seite={seite}
           risiko={auswahl}
           detail={detail}

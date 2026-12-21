@@ -393,6 +393,7 @@ export default async function Kontrollmatrix({
 
       {auswahl ? (
         <KontrolleDrawer
+          key={auswahl.id}
           seite={seite}
           kontrolle={auswahl}
           detail={detail}

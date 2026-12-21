@@ -339,6 +339,7 @@ export default async function LaenderMonitor({
 
       {auswahl ? (
         <DetailDrawer
+          key={auswahl.land}
           param="land"
           titel={`${auswahl.land} — Registrierungen und Fristen`}
           kopf={<LandDrawerKopf l={auswahl} lagerArt={lagerArt(auswahl.land)} />}
