@@ -140,19 +140,34 @@ describe.skipIf(!AKTIV)('Demo-Actions Einrichtung, Beschreibung, Freigaben', () 
     const ziel = await umleitung(beschreibung.neueVersion(null, form({ mandantId: M })));
     const versionId = new URL(ziel, 'http://x').searchParams.get('version')!;
     const struktur = JSON.stringify([{ typ: 'text' }, { typ: 'baustein', art: 'ZIELE' }]);
+    // Wie die Seite: Merkmal des geladenen Abschnitts als verstecktes Feld (TS-05).
+    const geladen = (await ladeBeschreibungsDaten(
+      M,
+      new Date().toISOString().slice(0, 10),
+    ))!.versionen.find((x) => x.id === versionId)!;
+    const felder = {
+      mandantId: M,
+      versionId,
+      key: 'ziele',
+      struktur,
+      text_0: 'Unsere Ziele.',
+      entfernen_1: 'on',
+    };
+    const bisher = geladen.abschnittMerkmale!.find((x) => x.key === 'ziele')!.sha256;
+    // Ohne gesehenen Stand wird nichts gespeichert.
+    expect(await beschreibung.speichereAbschnitt(null, form(felder))).toEqual({
+      fehler: 'Bitte die Eingaben prüfen.',
+    });
+    expect(await beschreibung.speichereAbschnitt(null, form({ ...felder, bisher }))).toEqual({
+      ok: 'Abschnitt in v1.0 gespeichert.',
+    });
+    // Dieselbe Seite, anderer Text: Der Stand ist inzwischen ein anderer.
     expect(
       await beschreibung.speichereAbschnitt(
         null,
-        form({
-          mandantId: M,
-          versionId,
-          key: 'ziele',
-          struktur,
-          text_0: 'Unsere Ziele.',
-          entfernen_1: 'on',
-        }),
+        form({ ...felder, bisher, text_0: 'Vom alten Stand.' }),
       ),
-    ).toEqual({ ok: 'Abschnitt in v1.0 gespeichert.' });
+    ).toMatchObject({ fehler: expect.stringContaining('neu laden') });
     const ids = { mandantId: M, versionId };
     expect(await beschreibung.zurReview(null, form(ids))).toEqual({
       ok: 'v1.0 liegt zur Kanzlei-Review vor.',

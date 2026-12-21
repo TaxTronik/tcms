@@ -1,4 +1,4 @@
-import { DF_MIN_BEFUND_KOMMENTAR } from '@tcms/contract';
+import { DF_MIN_BEFUND_KOMMENTAR, sichtbareLaenge } from '@tcms/contract';
 import {
   fehlendeWerte,
   toleranzLagen,
@@ -36,6 +36,23 @@ export function inhaltKanonisch(d: GespeicherterInhalt) {
  */
 export function inhaltMerkmal(d: GespeicherterInhalt): string {
   return sha256(kanonisch(inhaltKanonisch(d)));
+}
+
+/** Nachweis, soweit er zur geprüften Fassung gehört. */
+type FassungNachweis = { dokumentId: string; dateiname: string; sha256: string };
+
+/**
+ * Merkmal der Fassung, die Gegenzeichnung bzw. Bestätigung prüfen (TS-05): Inhalt und aktive
+ * Nachweise. Getrennt von `inhaltMerkmal`, damit ein Upload das Speichern nicht blockiert;
+ * nach Inhalt sortiert und ohne Zeilen-IDs, weil nur die Unterlagen selbst zählen.
+ */
+export function fassungMerkmal(
+  d: GespeicherterInhalt & { nachweise: readonly FassungNachweis[] },
+): string {
+  const nachweise = d.nachweise
+    .map((n) => kanonisch({ dokumentId: n.dokumentId, dateiname: n.dateiname, sha256: n.sha256 }))
+    .sort();
+  return sha256(kanonisch({ inhalt: inhaltMerkmal(d), nachweise }));
 }
 
 /** Kennzahl-Definitionen aus dem Kontrollstand (JSON) – nur bekannte Felder. */
@@ -126,6 +143,16 @@ export interface EinreichPruefung {
   maengel: string[];
 }
 
+/** Eine Abweichung gilt nur mit sichtbarer Bemerkung als erklärt (Zeichenregel im Vertrag). */
+function mitSichtbarerErklaerung(werte: Werte): Werte {
+  return Object.fromEntries(
+    Object.entries(werte).map(([key, e]) => [
+      key,
+      { ...e, erklaert: e.erklaert && sichtbareLaenge(e.bemerkung) > 0 },
+    ]),
+  );
+}
+
 /** Voraussetzungen für das Einreichen; `maengel` leer = einreichbar. */
 export function pruefeEinreichung(x: {
   schritte: readonly { erledigt: boolean }[];
@@ -139,11 +166,11 @@ export function pruefeEinreichung(x: {
 }): EinreichPruefung {
   const erledigt = x.schritte.filter((s) => s.erledigt).length;
   const werteFehlend = fehlendeWerte(x.kennzahlen, x.werte);
-  const lagen = toleranzLagen(x.kennzahlen, x.werte, x.toleranzEur);
+  const lagen = toleranzLagen(x.kennzahlen, mitSichtbarerErklaerung(x.werte), x.toleranzEur);
   const ausserhalb = lagen.filter((z) => z.lage === 'AUSSERHALB').map((z) => z.def.label);
   const kommentarFehlt =
     x.ergebnis === 'MIT_BEFUND' &&
-    (x.ergebnisKommentar ?? '').trim().length < DF_MIN_BEFUND_KOMMENTAR;
+    sichtbareLaenge(x.ergebnisKommentar ?? '') < DF_MIN_BEFUND_KOMMENTAR;
   const maengel: string[] = [];
   if (erledigt < x.schritte.length)
     maengel.push(`${x.schritte.length - erledigt} von ${x.schritte.length} Schritten offen`);

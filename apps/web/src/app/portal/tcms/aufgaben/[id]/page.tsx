@@ -433,7 +433,7 @@ export default async function Kontrollaufgabe({
                   />
                   <AktionsKnopf
                     action={bestaetigeAufgabe}
-                    felder={felder}
+                    felder={{ ...felder, bisher: d.fassung }}
                     disabled={!r.mandantBestaetigen.erlaubt}
                     title={r.mandantBestaetigen.grund ?? 'Vollständigkeit bestätigen'}
                     bestaetigen="Bestätigen Sie die Vollständigkeit der Angaben und Anlagen?"

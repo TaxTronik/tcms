@@ -481,6 +481,32 @@ describe('Einreichprüfung', () => {
     ]);
   });
 
+  it.each([
+    ['Braille-Leerzeichen', '\u2800'.repeat(40)],
+    ['Nullbreite', '\u200b'.repeat(40)],
+  ])('Befundkommentar und Erklärung brauchen sichtbaren Text (%s)', (_n, leer) => {
+    const saldo: Kennzahl[] = [{ key: 's', label: 'Saldo', sollEur: 0 }];
+    const mit = (ergebnis: 'OHNE_BEFUND' | 'MIT_BEFUND', bemerkung: string, kommentar: string) =>
+      pruefeEinreichung({
+        schritte: [],
+        kennzahlen: saldo,
+        werte: leseWerte({ s: { wert: 10, bemerkung, erklaert: true } }, saldo),
+        toleranzEur: 5,
+        nachweise: 0,
+        mindestNachweise: 0,
+        ergebnis,
+        ergebnisKommentar: kommentar,
+      });
+    expect(mit('MIT_BEFUND', 'Rundung', leer).maengel).toEqual([
+      'Befund beschreiben (mindestens 20 Zeichen)',
+    ]);
+    expect(mit('MIT_BEFUND', 'Rundung', 'x'.repeat(20)).maengel).toEqual([]);
+    const ohne = mit('OHNE_BEFUND', leer, '');
+    expect(ohne.kennzahlen[0]?.lage).toBe('AUSSERHALB');
+    expect(ohne.maengel).toEqual(['Abweichung außerhalb der Toleranz ohne Erklärung: Saldo']);
+    expect(mit('OHNE_BEFUND', 'Rundung', '').maengel).toEqual([]);
+  });
+
   it('liest gespeicherte Werte nur für Kennzahlen der Kontrolle (keine Prototyp-Schlüssel)', () => {
     const roh = JSON.parse('{"__proto__":{"wert":1},"a":{"wert":5},"x":{"wert":2}}') as unknown;
     const w = leseWerte(roh, defs);

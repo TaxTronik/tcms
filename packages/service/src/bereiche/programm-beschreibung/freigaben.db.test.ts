@@ -16,7 +16,6 @@ import {
   gibBeschreibungZurReview,
   legeBeschreibungsversionAn,
   schliesseBeschreibungsreviewAb,
-  speichereBeschreibungsabschnitt,
 } from './beschreibung';
 import {
   CODE_ANFORDERUNG_FENSTER_MS,
@@ -48,6 +47,7 @@ import {
   nurEinErfolg,
   ohneRechtA,
   zweiteVerbindung,
+  speichereAbschnitt,
   type Welt,
 } from './testwelt';
 import { richteEin } from './testprogramm';
@@ -112,7 +112,7 @@ describe.skipIf(!AKTIV)('Freigaben (Service, PostgreSQL)', () => {
     const n = await im(hbA(w), (ctx) => legeBeschreibungsversionAn(ctx, { mandantId: w.mandantA }));
     versionId = n.versionId;
     await im(hbA(w), (ctx) =>
-      speichereBeschreibungsabschnitt(ctx, {
+      speichereAbschnitt(ctx, {
         mandantId: w.mandantA,
         versionId,
         key: 'kultur',
@@ -501,7 +501,7 @@ describe.skipIf(!AKTIV)('Freigaben (Service, PostgreSQL)', () => {
     for (const lauf of [
       () =>
         im(btA(w), (ctx) =>
-          speichereBeschreibungsabschnitt(ctx, {
+          speichereAbschnitt(ctx, {
             mandantId: w.mandantA,
             versionId,
             key: 'kultur',

@@ -84,6 +84,8 @@ const AbschnittForm = z.object({
   key: z.string().min(1).max(40),
   struktur: z.string().max(10_000),
   neuerBaustein: z.string().optional(),
+  /** Gesehener Abschnitt (SHA-256 aus der Seite, TS-05). */
+  bisher: z.string().regex(/^[0-9a-f]{64}$/),
 });
 
 /**
@@ -98,6 +100,7 @@ export async function speichereAbschnitt(_prev: Ergebnis, fd: FormData): Promise
     key: fd.get('key'),
     struktur: fd.get('struktur'),
     neuerBaustein: fd.get('neuerBaustein') || undefined,
+    bisher: fd.get('bisher'),
   });
   if (!p.success) return { fehler: 'Bitte die Eingaben prüfen.' };
   let struktur: z.infer<typeof Struktur>;
@@ -131,9 +134,9 @@ export async function speichereAbschnitt(_prev: Ergebnis, fd: FormData): Promise
   if (bloecke.length === 0) bloecke.push({ typ: 'text', text: '' });
   if (bloecke.some((b) => b.typ === 'text' && b.text.length > 20_000))
     return { fehler: 'Ein Textblock darf höchstens 20.000 Zeichen haben.' };
-  const { mandantId, versionId, key } = p.data;
+  const { mandantId, versionId, key, bisher } = p.data;
   const r = await imDemo(mandantId, (ctx) =>
-    speichereBeschreibungsabschnitt(ctx, { mandantId, versionId, key, bloecke } as never),
+    speichereBeschreibungsabschnitt(ctx, { mandantId, versionId, key, bloecke, bisher } as never),
   );
   if ('fehler' in r) return { fehler: r.fehler };
   if (!r.wert.geaendert) return { ok: 'Keine Änderungen.' };

@@ -53,7 +53,7 @@ describe.skipIf(!AKTIV)('RT4-T-08 vertragsgültige Freitexte führen zu 500 INTE
       'POST',
       `/v1/mandanten/${w.A}/beschreibung/versionen/${versionId}/abschnitte`,
       a.hb(),
-      { key: 'kultur', bloecke: [{ typ: 'text', text }] },
+      { key: 'kultur', bloecke: [{ typ: 'text', text }], bisher: '0'.repeat(64) },
     );
     const body = await json(r);
     const fehlerNachher = w.t.log.filter((z) => z['status'] === 500).length;

@@ -35,6 +35,7 @@ import { AKTEUR_ARTEN, type AkteurArt } from './akteur';
 import { FehlerSchema, KONFLIKT_GRUENDE, type KonfliktGrund } from './fehler';
 import {
   DurchfuehrungBegruendungBodySchema,
+  DurchfuehrungBestaetigenBodySchema,
   DurchfuehrungDetailSchema,
   DurchfuehrungEinreichenBodySchema,
   DurchfuehrungSpeichernBodySchema,
@@ -733,6 +734,7 @@ export const ENDPUNKTE = register({
     pfad: `${P}/:durchfuehrungId/bestaetigen`,
     akteure: NUR_MANDANT,
     params: DurchfuehrungZielSchema,
+    body: DurchfuehrungBestaetigenBodySchema,
     antwort: DurchfuehrungUebergangSchema,
   },
   portalAnlageLesen: {

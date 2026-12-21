@@ -25,15 +25,23 @@ import { ladeDurchfuehrung, ladeKontrollaufgabe } from './lesen';
 import {
   beantrageEntfallen,
   beginneDurchfuehrung,
-  bestaetigeDurchfuehrung,
-  gegenzeichneDurchfuehrung,
   haengeNachweisAn,
   legeNachtragAn,
   lehneEntfallenAb,
   weiseDurchfuehrungZurueck,
 } from './operationen';
 import type { HandlungsRechte } from './rechte';
-import { akteure, baueFall, gibFrei, reicheEin, speichere, verweis, type Fall } from './testfall';
+import {
+  akteure,
+  baueFall,
+  gibFrei,
+  reicheEin,
+  speichere,
+  verweis,
+  zeichneGegen,
+  bestaetige,
+  type Fall,
+} from './testfall';
 
 const AKTIV = process.env['DB_TESTS'] === '1';
 const BEGRUENDUNG = 'Begründung mit ausreichend vielen Zeichen für die Prüfung.';
@@ -66,8 +74,8 @@ const OPERATIONEN: Record<keyof HandlungsRechte, Operation[]> = {
     (z) => (ctx) => speichere(ctx, { ...z, ...SPEICHERN }),
     (z) => (ctx) => haengeNachweisAn(ctx, { ...z, verweis: verweis() }),
   ],
-  gegenzeichnen: [(z) => (ctx) => gegenzeichneDurchfuehrung(ctx, z)],
-  mandantBestaetigen: [(z) => (ctx) => bestaetigeDurchfuehrung(ctx, z)],
+  gegenzeichnen: [(z) => (ctx) => zeichneGegen(ctx, z)],
+  mandantBestaetigen: [(z) => (ctx) => bestaetige(ctx, z)],
   zurueckweisen: [
     (z) => (ctx) => weiseDurchfuehrungZurueck(ctx, { ...z, begruendung: BEGRUENDUNG }),
   ],
@@ -144,9 +152,7 @@ describe.skipIf(!AKTIV)('Durchführung: Rechte-Kennzeichen = Ergebnis der Operat
     lagen['K1 in Durchführung'] = await bearbeitet('k1', a.bearbeiter);
     lagen['K1 eingereicht'] = await eingereicht('k1', a.bearbeiter);
     lagen['K1 abgeschlossen'] = await eingereicht('k1', a.bearbeiter);
-    await f.dienst(a.pruefer, (ctx) =>
-      gegenzeichneDurchfuehrung(ctx, ziel(lagen['K1 abgeschlossen']!)),
-    );
+    await f.dienst(a.pruefer, (ctx) => zeichneGegen(ctx, ziel(lagen['K1 abgeschlossen']!)));
     lagen['K1 Entfallen beantragt'] = await f.durchfuehrung('k1');
     await f.dienst(a.bt, (ctx) =>
       beantrageEntfallen(ctx, {
@@ -157,7 +163,7 @@ describe.skipIf(!AKTIV)('Durchführung: Rechte-Kennzeichen = Ergebnis der Operat
     lagen['K2 geplant'] = await f.durchfuehrung('k2');
     lagen['K2 eingereicht'] = await eingereicht('k2', a.ma);
     lagen['K2 bestätigt'] = await eingereicht('k2', a.ma);
-    await f.dienst(a.gv, (ctx) => bestaetigeDurchfuehrung(ctx, ziel(lagen['K2 bestätigt']!)));
+    await f.dienst(a.gv, (ctx) => bestaetige(ctx, ziel(lagen['K2 bestätigt']!)));
   }, 120_000);
 
   it('für jede Lage, jeden Akteur und jede Handlung', async () => {

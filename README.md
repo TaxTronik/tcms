@@ -434,8 +434,9 @@ kommt aus dem aktuell gültigen Kontrollstand – ein Zuständigkeitswechsel wir
 begonnene und eingereichte Durchführungen; Schritte, Kennzahlen und Mindestnachweise bleiben am
 geplanten Stand, abgeschlossene Durchführungen behalten den Stand ihrer Durchführung.
 Speichern und Einreichen nehmen den gesehenen Stand `bisher` (Merkmal `inhalt` aus Detail,
-Kontrollaufgabe oder Speichern), Entfallen freigeben den gesehenen Antrag `antrag`
-(`entfallenAntrag` im Detail); weicht er ab, `409`. Solange ein Entfallen-Antrag offen ist, wird
+Kontrollaufgabe oder Speichern), Gegenzeichnen und Bestätigen beim Mandanten die geprüfte Fassung
+`bisher` (Merkmal `fassung`: Inhalt und aktive Nachweise), Entfallen freigeben den gesehenen Antrag
+`antrag` (`entfallenAntrag` im Detail); weicht er ab, `409`. Solange ein Entfallen-Antrag offen ist, wird
 nicht durchgeführt (Beginnen, Speichern, Nachweise, Einreichen `409`).
 Einzeilige Texte (`einzeilig`: Mandantenname, Rechtsform, Kontaktfunktion, alle Titel und Namen
 einschließlich der Vorlagendaten von Nachrichten und der Namen eingefrorener Beschreibungen,
@@ -592,7 +593,7 @@ Rechte prüft `packages/service`, Eingaben und Antworten in
 
 | Methode | Pfad                                                   | Recht (sonst `404` bzw. `403` mit Grund)                                                                 |
 | ------- | ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
-| GET     | `/v1/nachrichten/offen?limit=`                         | nur Systemakteur (tenantweit); verfallene Codes nicht ausgeliefert, geleert                              |
+| GET     | `/v1/nachrichten/offen?limit=&nach=`                   | nur Systemakteur (tenantweit); Codes zuerst; verfallene Codes nicht ausgeliefert, geleert                |
 | POST    | `/v1/nachrichten/:nachrichtId/zugestellt`              | nur Systemakteur; idempotent, leert Text und Code; fremde ID `404`; nie ausgeliefert und verworfen `409` |
 | POST    | `/v1/nachrichten/:nachrichtId/unzustellbar`            | nur Systemakteur; `{ grund }`, idempotent je Grund, leert Text und Code                                  |
 | GET     | `…/einrichtung?berufstraegerId=&bearbeitungId=&…`      | `kannLesen`                                                                                              |
@@ -606,6 +607,11 @@ Rechte prüft `packages/service`, Eingaben und Antworten in
 | POST    | `…/portal/freigaben/:freigabeId/code` bzw. `freigeben` | adressierte gesetzliche Vertretung; Code höchstens 5-mal je Stunde; `409` mit `konflikt`                 |
 | POST    | `…/portal/freigaben/:freigabeId/kenntnisnahme`         | adressierte Person                                                                                       |
 
+Abschnitt speichern (`…/versionen/:id/abschnitte`) verlangt `bisher`: den SHA-256 des gesehenen
+Abschnitts (`abschnittMerkmale` je Version aus dem Lesen bzw. `sha256` des letzten Speicherns). Hat
+eine andere Person denselben Abschnitt inzwischen geändert, antwortet der Dienst `409`, statt deren
+Text zu überschreiben; Änderungen an anderen Abschnitten stören nicht.
+
 Die lebenden Bausteine der Beschreibung (`bausteine`, Portal `live`) sind streng (`BausteinSatzSchema`:
 jedes Feld Pflicht, keine Zusatzfelder); neue Snapshots friert der Dienst nur in dieser Form ein.
 Eingefrorene Inhalte liest der Vertrag tolerant (`BausteinSatzSnapshotSchema`), weil ihr SHA-256 sie
@@ -616,6 +622,9 @@ ob beim Mandanten gegengezeichnet wird; ältere Snapshots ohne das Feld tragen �
 Kalendertag der Uhr des Dienstes (Europe/Berlin), mit dem auch die Prüfung beim Speichern rechnet.
 Nennt die Query keine Berufsträger:in bzw. Hauptbearbeitung, bleiben die damit vorbelegten Personen
 im Plan `null` (offen, Prüfpunkt in Schritt 5), nie eine leere Zeichenkette (tcms-s10).
+`POST …/einrichtung/entwurf` mit `ziel: weiter` schließt nur den nächsten offenen Schritt oder einen
+früheren ab, sonst `400` mit dem offenen Schritt in `felder`; nach einer Profil- oder Risikoänderung sind
+die Folgeschritte neu zu bestätigen.
 
 Bestätigungscodes erreichen die Empfänger nur über den Postausgang (Adresse = Personen-ID); keine
 andere Antwort, kein Log und kein Audit enthält einen Code. Eine offene Nachricht ist nach `zweck`
@@ -628,6 +637,8 @@ ersetzt, gesperrt oder neu adressiert) geleert. Ein falscher Code ergibt `200` m
 Kann die kanzleikonsole eine Nachricht nicht zustellen, meldet ihr Systemakteur sie als unzustellbar
 (`grund`: `EMPFAENGER_UNGUELTIG`, `KEIN_PORTALZUGANG`, `ABGELAUFEN`, `SONSTIGES`); die Nachricht ist
 damit abgeschlossen wie bei der Zustellung (Audit `tcms.nachricht.unzustellbar` ohne Inhalte).
+Jede dauerhaft gescheiterte Nachricht ist so zu melden, sonst liefert sie jeder Abruf erneut; an
+offenen Nachrichten liest `nach` (ID der letzten Nachricht des vorigen Abrufs) vorbei.
 Freigabenhistorie, CMS-Beschreibung (`freigaben`) und Risikoakzeptanzen tragen je Freigabe
 `zustellung`: Status der jüngsten Nachricht an den aktuellen Empfänger (`OFFEN`, `ZUGESTELLT`,
 `UNZUSTELLBAR` mit `grund`, `VERWORFEN`), mit Zweck und Zeitpunkten, ohne Inhalte; `null` ohne Nachricht

@@ -289,6 +289,9 @@ für KI-Werkzeuge.
   ebenso eine Nachricht, deren gespeicherte Vorlagendaten den Vertrag verletzen (Grund
   `DATEN_UNGUELTIG`, etwa Titel aus der Zeit vor RT4-T-03).
   Abholen, Zustellung und Unzustellbarkeit melden darf ausschließlich der Systemakteur (Stufe 4).
+  Der Abruf liefert Codes zuerst, dann die übrigen Nachrichten, jeweils älteste zuerst; `nach` (ID der
+  letzten gelesenen Nachricht) setzt dahinter fort. Jede dauerhaft gescheiterte Nachricht ist als
+  unzustellbar zu melden, sonst bleibt sie offen (ADR 0001 §7).
 - Die Kanzlei sieht an Freigaben (Historie, Beschreibung, Risikoakzeptanz) den Zustellstatus
   `zustellung` der jüngsten Nachricht an den aktuellen Empfänger (`kern/zustellung.ts`): nur
   Nachrichten des Mandanten der Anfrage und dieser Freigabe, nur Zweck, Status, Zeitpunkte und Grund
@@ -313,6 +316,11 @@ für KI-Werkzeuge.
 - Bestätigungen eines Antrags auf Verwerfen (Feststellung, Ereignis) nennen die Kennung des gesehenen
   Antrags (`verwerfenAntragId`, je Antrag neu), bei Feststellungen zusätzlich die gesehene Auswirkung;
   Abweichung unter der Zeilensperre → `KONFLIKT`.
+- Ersetzen und Abzeichnen nur auf dem gesehenen Stand (`bisher`, SHA-256 aus dem Lesen, verglichen
+  unter der Zeilensperre, sonst `KONFLIKT`, TS-05): Abschnitt der Beschreibung
+  (`abschnittMerkmale`), Speichern und Einreichen einer Durchführung (`inhalt`), Gegenzeichnen und
+  Bestätigen beim Mandanten (`fassung`: Inhalt und aktive Nachweise). Aufrufer senden das Merkmal der
+  geladenen Seite, nie ein frisch nachgelesenes.
 - Höchstens eine offene Risikoakzeptanz je Risiko, eine beantragte Übersteuerung je (Risiko,
   Sicht) und ein offener Nachtrag je Durchführung: unter Zeilensperre geprüft und zusätzlich als
   eindeutiger Teilindex (Verletzung → `KONFLIKT`).
@@ -355,7 +363,8 @@ für KI-Werkzeuge.
   Emoji-Flagge (`TEXT_UNZULAESSIG`); ZWSP, ZWJ, Variantenselektoren und LRM/RLM/ALM bleiben
   in mehrzeiligen Texten erlaubt (Meldung „Unzulässige Zeichen“). Mindestlängen zählen
   sichtbare Zeichen (`sichtbareLaenge`: ohne Unsichtbares und Platzhalter wie U+2800,
-  Leerraumfolgen einfach). Der Akteursname der Bestätigung (`nam`) folgt `einzeilig(1, 200)`
+  Leerraumfolgen einfach), auch wo erst der Dienst oder eine Zusatzregel prüft (nie
+  `trim().length`). Der Akteursname der Bestätigung (`nam`) folgt `einzeilig(1, 200)`
   (`AkteurNameSchema`, auch in `normalisiereAkteur`). Scheitert trotzdem ein Text an der Datenbank (22021, 22P05,
   22P02, `eingabeFehlercode` aus `@tcms/db`), antworten Dienst (`fehlerAntwort`) und
   Dienstkern (`imDienst`, `imSystemdienst`) `UNGUELTIG`; ins Log nur der Code (`dbFehler`).

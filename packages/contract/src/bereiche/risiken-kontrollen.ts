@@ -26,6 +26,7 @@ import {
   einzeilig,
   mitTextBasis,
   PflichtattributLueckeSchema,
+  sichtbareLaenge,
   StandSchema,
 } from './lesepfade';
 import { FreigabeZustellungSchema } from './zustellung';
@@ -77,12 +78,15 @@ const RisikoCodeSchema = z.string().regex(/^EC-[A-Z]{3}-\d{2}$/);
 const zeitpunkt = z.iso.datetime();
 const kalendertag = z.iso.date();
 
-/** Ablehnungen brauchen eine Begründung (≥ 30 Zeichen); Freigaben nicht. */
+/** Ablehnungen brauchen eine Begründung (≥ 30 sichtbare Zeichen); Freigaben nicht. */
 function ablehnungBegruendet(
   e: { entscheidung: 'FREIGEBEN' | 'ABLEHNEN'; begruendung?: string | undefined },
   ctx: z.RefinementCtx,
 ) {
-  if (e.entscheidung === 'ABLEHNEN' && (e.begruendung ?? '').length < MIN_BEGRUENDUNG_ZEICHEN) {
+  if (
+    e.entscheidung === 'ABLEHNEN' &&
+    sichtbareLaenge(e.begruendung ?? '') < MIN_BEGRUENDUNG_ZEICHEN
+  ) {
     ctx.addIssue({
       code: 'custom',
       path: ['begruendung'],

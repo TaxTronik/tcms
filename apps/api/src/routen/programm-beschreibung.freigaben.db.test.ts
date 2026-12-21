@@ -31,12 +31,21 @@ describe.skipIf(!AKTIV)('Endpunkte CMS-Beschreibung und Freigaben (App + Postgre
   it('Ablauf über alle Endpunkte (Erfolg)', async () => {
     const v = await ok(await senden(w, 'POST', `${m(w.A)}/beschreibung/versionen`, a.hb()), 201);
     const V = `${m(w.A)}/beschreibung/versionen/${String(v['versionId'])}`;
-    await ok(
-      await senden(w, 'POST', `${V}/abschnitte`, a.hb(), {
-        key: 'kultur',
-        bloecke: [{ typ: 'text', text: 'Kultur' }],
-      }),
-    );
+    // Gesehener Abschnitt (TS-05): Merkmal aus dem Lesen; ohne 400, mit anderem 409.
+    const entwurf = await ok(await senden(w, 'GET', `${m(w.A)}/beschreibung`, a.hb()));
+    const bisher = (
+      entwurf['versionen'] as {
+        id: string;
+        abschnittMerkmale: { key: string; sha256: string }[];
+      }[]
+    )
+      .find((x) => x.id === v['versionId'])!
+      .abschnittMerkmale.find((x) => x.key === 'kultur')!.sha256;
+    const kultur = { key: 'kultur', bloecke: [{ typ: 'text', text: 'Kultur' }] };
+    expect((await senden(w, 'POST', `${V}/abschnitte`, a.hb(), kultur)).status).toBe(400);
+    const veraltet = { ...kultur, bisher: '0'.repeat(64) };
+    expect((await senden(w, 'POST', `${V}/abschnitte`, a.hb(), veraltet)).status).toBe(409);
+    await ok(await senden(w, 'POST', `${V}/abschnitte`, a.hb(), { ...kultur, bisher }));
     await ok(await senden(w, 'POST', `${V}/review`, a.hb()));
     await ok(
       await senden(w, 'POST', `${V}/review/zurueckweisen`, a.bt(), {
@@ -268,8 +277,14 @@ describe.skipIf(!AKTIV)('Endpunkte CMS-Beschreibung und Freigaben (App + Postgre
       name: 'Abschnitt speichern',
       methode: 'POST',
       pfad: (x) => `${V(x)}/abschnitte`,
-      body: { key: 'kultur', bloecke: [{ typ: 'text', text: 'x' }] },
-      ungueltig: { body: { key: 'kultur', bloecke: [{ typ: 'baustein', art: 'BOESE' }] } },
+      body: { key: 'kultur', bloecke: [{ typ: 'text', text: 'x' }], bisher: '0'.repeat(64) },
+      ungueltig: {
+        body: {
+          key: 'kultur',
+          bloecke: [{ typ: 'baustein', art: 'BOESE' }],
+          bisher: '0'.repeat(64),
+        },
+      },
     },
     { name: 'zur Review', methode: 'POST', pfad: (x) => `${V(x)}/review`, ungueltig: { body: {} } },
     {

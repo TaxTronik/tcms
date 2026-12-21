@@ -7,7 +7,7 @@
 // =============================================================================
 
 import { randomBytes, randomUUID } from 'node:crypto';
-import { DienstFehler, type Akteur } from '@tcms/contract';
+import { DienstFehler, type AbschnittSpeichernEingabe, type Akteur } from '@tcms/contract';
 import {
   AUDIT_SPERRE,
   erzeugeClient,
@@ -18,7 +18,7 @@ import {
 } from '@tcms/db';
 import { verweisAblage } from '../../ablage';
 import { normalisiereAbschnitte } from './bausteine';
-import { abschnitteSha256 } from './beschreibung';
+import { abschnitteSha256, abschnittSha256, speichereBeschreibungsabschnitt } from './beschreibung';
 import { erzeugeCodeSchluessel } from './code';
 import {
   imDienst,
@@ -248,6 +248,19 @@ export async function gesehen<T extends { versionId: string }>(
     ...e,
     abschnitteSha256: v ? abschnitteSha256(normalisiereAbschnitte(v.abschnitte)) : '0'.repeat(64),
   };
+}
+
+/** Speichern eines Abschnitts auf dem zuletzt gespeicherten Stand (ohne Wettlauf). */
+export async function speichereAbschnitt(
+  ctx: DienstKontext,
+  e: Omit<AbschnittSpeichernEingabe, 'bisher'> & { bisher?: string },
+) {
+  const v = await ctx.tx.beschreibungVersion.findUnique({ where: { id: e.versionId } });
+  const alt = v ? normalisiereAbschnitte(v.abschnitte).find((a) => a.key === e.key) : undefined;
+  return speichereBeschreibungsabschnitt(ctx, {
+    ...e,
+    bisher: e.bisher ?? (alt ? abschnittSha256(alt) : '0'.repeat(64)),
+  });
 }
 
 /** Audit-Einträge zu einem Objekt (neueste zuletzt). */

@@ -448,12 +448,13 @@ gegen zwei Felder mit eigener Bedeutung, damit eine Definition sich nicht
 widersprechen kann.
 
 **Postausgang (Stufe 4).** Der Zustell-Worker der kanzleikonsole holt mit dem
-Systemakteur `GET /v1/nachrichten/offen?limit=` (1–100, Standard 50, älteste
-zuerst) und meldet `POST /v1/nachrichten/:nachrichtId/zugestellt` (idempotent
-für Nachrichten des eigenen Tenants; unbekannte und fremde IDs `404`). Kann er
-eine Nachricht nicht zustellen (Empfänger gehört nicht zum Mandanten, kein
-bestätigter Portalzugang, Frist abgelaufen), meldet er
-`POST /v1/nachrichten/:nachrichtId/unzustellbar` mit `{ grund }`
+Systemakteur `GET /v1/nachrichten/offen?limit=&nach=` (1–100, Standard 50,
+Bestätigungscodes zuerst, dann die übrigen, jeweils älteste zuerst) und meldet
+`POST /v1/nachrichten/:nachrichtId/zugestellt` (idempotent für Nachrichten des
+eigenen Tenants; unbekannte und fremde IDs `404`). Kann er eine Nachricht nicht
+zustellen (Empfänger gehört nicht zum Mandanten, kein bestätigter Portalzugang,
+Frist abgelaufen), meldet er `POST /v1/nachrichten/:nachrichtId/unzustellbar`
+mit `{ grund }`
 (`EMPFAENGER_UNGUELTIG`, `KEIN_PORTALZUGANG`, `ABGELAUFEN`, `SONSTIGES`): Das
 setzt `unzustellbarAm`/`unzustellbarGrund`, leert `code` und `text` wie die
 Zustellung, die Nachricht wird nicht mehr ausgeliefert, Audit
@@ -462,7 +463,15 @@ Idempotent mit demselben Grund; ein anderer Grund → `409`. Eine verworfene
 Nachricht, die nie ausgeliefert wurde (`abgerufenAm` leer), ist weder
 zustellbar noch unzustellbar zu melden (`409`, CHECK; H2). Zugestellt und
 unzustellbar schließen sich aus (`409` in beide Richtungen, unter Zeilensperre
-geprüft, zusätzlich CHECK). Wo die Kanzlei Freigaben sieht
+geprüft, zusätzlich CHECK). **Meldepflicht:** Jede dauerhaft gescheiterte
+Nachricht ist als `unzustellbar` zu melden (auch `ABGELAUFEN`, `SONSTIGES`),
+offen bleibt nur, was noch einmal versucht wird. Nachrichten ohne Code
+verfallen nicht; ohne Meldung liefert jeder Abruf sie erneut, sie belegen
+Plätze im `limit`, und die Kanzlei sieht keinen Fehlschlag. Damit ein solcher
+Rückstau nichts verdeckt, kommen Codes zuerst, und `nach` (optional, ID der
+letzten Nachricht des vorigen Abrufs, auch wenn sie inzwischen abgeschlossen
+ist; unbekannte und fremde IDs `404`) setzt dahinter fort. Ein Lauf beginnt
+ohne `nach` und endet mit einer leeren Liste. Wo die Kanzlei Freigaben sieht
 (Freigabenhistorie, CMS-Beschreibung, Risikoakzeptanz), trägt jede Freigabe
 `zustellung`: Status der jüngsten Nachricht an den aktuellen Empfänger
 (`OFFEN`, `ZUGESTELLT`, `UNZUSTELLBAR` mit `grund`, `VERWORFEN`; Zweck und

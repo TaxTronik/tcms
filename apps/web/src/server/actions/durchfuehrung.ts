@@ -78,6 +78,8 @@ export async function gegenzeichneDurchfuehrung(_prev: Ergebnis, fd: FormData): 
   return handeln(h, fd, async (ctx, ziel) => {
     const r = await dienstGegenzeichne(ctx, {
       ...ziel,
+      // Geprüfte Fassung aus der geladenen Seite (TS-05).
+      bisher: text(fd, 'bisher'),
       ...(feststellung ? { feststellung: feststellung as never } : {}),
     });
     return {

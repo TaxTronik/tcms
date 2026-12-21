@@ -6,7 +6,12 @@
 // liest `kern/profil.ts` (Profilregeln aus `@tcms/domain`).
 // =============================================================================
 
-import { SetupEntwurfSchema, type EntwurfRisiko, type SetupEntwurf } from '@tcms/contract';
+import {
+  sichtbareLaenge,
+  SetupEntwurfSchema,
+  type EntwurfRisiko,
+  type SetupEntwurf,
+} from '@tcms/contract';
 import {
   addTage,
   isoDatum,
@@ -118,7 +123,7 @@ export function leseEntwurf(roh: unknown, heute: Date, gvId: string | null): Set
 }
 
 // ---------------------------------------------------------------------------
-// Prüfungen je Schritt (Kontrollen: siehe aufbau.ts)
+// Prüfungen je Schritt (Kontrollen: siehe aufbau.ts); Mindestlängen in sichtbaren Zeichen
 // ---------------------------------------------------------------------------
 
 /**
@@ -136,7 +141,7 @@ export function mindestEnde(ab: Date): Date {
 
 export function pruefeSchritt1(e: SetupEntwurf, heute: Date): string[] {
   const f: string[] = [];
-  if (e.teilbereich.abgrenzung.trim().length < 30)
+  if (sichtbareLaenge(e.teilbereich.abgrenzung) < 30)
     f.push(
       'Abgrenzungstext: mindestens 30 Zeichen – er erscheint in der CMS-Beschreibung (Abschnitt 0).',
     );
@@ -170,7 +175,7 @@ export function pruefeSchritt3(e: SetupEntwurf, gvIds: readonly string[]): strin
   const aktiv = e.ziele.filter((z) => z.aktiv);
   if (aktiv.length === 0) f.push('Mindestens ein Compliance-Ziel übernehmen.');
   aktiv.forEach((z, i) => {
-    if (z.text.trim().length < 20)
+    if (sichtbareLaenge(z.text) < 20)
       f.push(`Ziel ${i + 1}: Zieltext mit mindestens 20 Zeichen formulieren.`);
   });
   if (new Set(e.ziele.map((z) => z.key)).size !== e.ziele.length)
@@ -189,7 +194,7 @@ export function pruefeSchritt4(e: SetupEntwurf): string[] {
   for (const v of schlageRisikenVor(e.profil)) {
     if (v.kern) continue;
     const r = e.risiken[v.code];
-    if (r && !r.uebernehmen && r.begruendung.trim().length < MIN_BEGRUENDUNG) {
+    if (r && !r.uebernehmen && sichtbareLaenge(r.begruendung) < MIN_BEGRUENDUNG) {
       f.push(`${v.code}: Ablehnung mit mindestens ${MIN_BEGRUENDUNG} Zeichen begründen.`);
     }
   }

@@ -62,13 +62,13 @@ describe.skipIf(!AKTIV)('Demo der Kontrolldurchführung gegen PostgreSQL', () =>
   const inhalt = `Nachweis ${randomBytes(8).toString('hex')}\n`;
   const basis = () => ({ id: did, mandant: talwind, stand: '' });
   /** Gesehener Stand wie auf der Seite (verstecktes Feld `bisher`). */
-  const gesehen = async () => {
+  const gesehen = async (merkmal: 'inhalt' | 'fassung' = 'inhalt') => {
     const d = await ladeDurchfuehrungDetail(
       akteurFuer(demoPerson(DEMO_IDS.leon)!, talwind),
       talwind,
       did,
     );
-    return d!.inhalt;
+    return d![merkmal];
   };
   const vollstaendig = async () => ({
     ...basis(),
@@ -178,10 +178,14 @@ describe.skipIf(!AKTIV)('Demo der Kontrolldurchführung gegen PostgreSQL', () =>
     expect(await A.speichereDurchfuehrung(null, form(await vollstaendig()))).toEqual({
       ok: 'Zur Gegenzeichnung eingereicht. Die Nachweise sind jetzt gesperrt.',
     });
-    const r = await A.gegenzeichneDurchfuehrung(null, form(basis()));
+    // Verstecktes Feld `bisher` der Seite: die geprüfte Fassung (TS-05).
+    const geprueft = form({ ...basis(), bisher: await gesehen('fassung') });
+    const r = await A.gegenzeichneDurchfuehrung(null, geprueft);
     expect(r?.fehler).toMatch(/Vier-Augen/);
     als(DEMO_IDS.anna);
-    expect(await A.gegenzeichneDurchfuehrung(null, form(basis()))).toEqual({
+    const andere = form({ ...basis(), bisher: '0'.repeat(64) });
+    expect((await A.gegenzeichneDurchfuehrung(null, andere))?.fehler).toMatch(/neu laden/);
+    expect(await A.gegenzeichneDurchfuehrung(null, geprueft)).toEqual({
       ok: 'Gegengezeichnet – abgeschlossen ohne Befund.',
     });
     const ev = await imDemo((tx) =>

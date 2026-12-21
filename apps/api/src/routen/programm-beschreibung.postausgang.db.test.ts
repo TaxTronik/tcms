@@ -153,9 +153,26 @@ describe.skipIf(!AKTIV)('Endpunkte Postausgang (App + PostgreSQL)', () => {
       expect(r.status).toBe(404);
       expect(await json(r)).toEqual({ ok: false, fehler: { code: 'NICHT_GEFUNDEN' } });
     }
-    for (const q of ['?limit=0', '?limit=101', '?limit=abc', '?anzahl=1', '?limit=1&limit=2']) {
+    for (const q of [
+      '?limit=0',
+      '?limit=101',
+      '?limit=abc',
+      '?anzahl=1',
+      '?limit=1&limit=2',
+      '?nach=',
+      '?nach=a.b',
+      '?nach=n1&nach=n2',
+    ]) {
       expect((await senden(w, 'GET', `/v1/nachrichten/offen${q}`, a.system())).status, q).toBe(400);
     }
+    // Cursor `nach`: hinter der (zugestellten) Nachricht nichts mehr; unbekannt → 404.
+    const offen = '/v1/nachrichten/offen?limit=5&nach=';
+    expect(await ok(await senden(w, 'GET', `${offen}${id}`, a.system()))).toEqual({
+      nachrichten: [],
+    });
+    const cursor = await senden(w, 'GET', `${offen}ckunbekannt0000000000000`, a.system());
+    expect(cursor.status).toBe(404);
+    expect(await json(cursor)).toEqual({ ok: false, fehler: { code: 'NICHT_GEFUNDEN' } });
     expect(
       (await senden(w, 'POST', '/v1/nachrichten/n123/zugestellt', a.system(), { x: 1 })).status,
     ).toBe(400);
