@@ -32,6 +32,7 @@ import {
   uebersteuerungBeantragen,
   uebersteuerungEntscheiden,
   verantwortlicheAendern,
+  vorgeschlagenesRisikoAblehnen,
   vorgeschlagenesRisikoAufnehmen,
   wirksamkeitszeitraumFortsetzen,
 } from '@tcms/service';
@@ -119,6 +120,10 @@ export function registriereRisikenKontrollen(r: Routen<Tx>): void {
   );
   r.endpunkt(ENDPUNKTE.profilRisikoAufnehmen, (c) =>
     vorgeschlagenesRisikoAufnehmen(dienstKontext(c), { ...c.body, ...mandant(c) }),
+  );
+
+  r.endpunkt(ENDPUNKTE.profilRisikoAblehnen, (c) =>
+    vorgeschlagenesRisikoAblehnen(dienstKontext(c), { ...c.body, ...mandant(c) }),
   );
 
   // --- Wirksamkeitszeitraum --------------------------------------------------

@@ -1,11 +1,12 @@
 // =============================================================================
 // Geschäftsprofil (Profil-Tab), bisher apps/web/src/server/actions/profil.ts
 // und programm-aufbau.ts (`nimmRisikoAuf`): Profiländerung als neuer Stand mit
-// Triggern (Fachkonzept §4, §7) und Aufnahme vorgeschlagener Risiken – die
-// einzige Risikoaufnahme mit Neuplanung im Service. Profilregeln aus
+// Triggern (Fachkonzept §4, §7), Aufnahme vorgeschlagener Risiken – die
+// einzige Risikoaufnahme mit Neuplanung im Service – und ihre begründete
+// Ablehnung. Profilregeln aus
 // `@tcms/domain`, Kontrollvorlagen aus `kern/kontroll-vorlage.ts`.
 //
-// TS-05: Beide Operationen sperren zuerst das Programm des Mandanten
+// TS-05: Alle Operationen sperren zuerst das Programm des Mandanten
 // (SELECT … FOR NO KEY UPDATE), dann betroffene Risiken und Kontrollen
 // (Ordnung im Kopf von `gemeinsam.ts`: Programm → Risiken → Kontrollen →
 // Durchführungen → Nummernkreise). `profilAendern` sperrt alle Risiken des
@@ -17,9 +18,12 @@
 import {
   DienstFehler,
   ProfilAendernSchema,
+  RisikoAblehnenSchema,
   RisikoAufnehmenSchema,
   type ProfilAendern,
   type ProfilGeaendert,
+  type RisikoAbgelehnt,
+  type RisikoAblehnen,
   type RisikoAufgenommen,
   type RisikoAufnehmen,
 } from '@tcms/contract';
@@ -48,6 +52,7 @@ import {
   type FrageDiff,
   type Geschaeftsprofil,
   type RisikoFuerFrequenz,
+  type RisikoVorschlag,
 } from '@tcms/domain';
 import { mitAudit, type Protokoll } from '../../audit';
 import {
@@ -59,6 +64,7 @@ import {
 } from '../../kern/kontroll-vorlage';
 import { geplanteDurchfuehrung, planungsBeginn } from '../../kern/planung';
 import { leseProfil } from '../../kern/profil';
+import { profilVorschlaege } from '../../kern/vorschlaege';
 import { naechsteEreignisnummern } from '../../kern/nummern';
 import { heuteDatum, tagAlsDatum } from '../../kern/zeit';
 import type { DienstKontext } from '../../kontext';
@@ -103,6 +109,30 @@ async function offenerProfilStand(tx: Tx, programmId: string) {
   });
   if (!s) throw konflikt('Kein offener Profilstand vorhanden.');
   return s;
+}
+
+/** Profilstände, deren Vorschläge zählen: der offene (auch im Voraus erfasst), der heute gültige. */
+async function vorschlagStaende(tx: Tx, programmId: string, zeitpunkt: Date) {
+  const staende = await tx.profilStand.findMany({
+    where: { programmId },
+    orderBy: [{ gueltigAb: 'desc' }, { id: 'asc' }],
+  });
+  const offen = staende.find((s) => s.gueltigBis == null);
+  if (!offen) throw konflikt('Kein Profilstand vorhanden.');
+  const gueltig = gueltigerStand(staende, zeitpunkt);
+  return gueltig && gueltig !== offen ? [offen, gueltig] : [offen];
+}
+
+function vorschlagAus(stand: { antworten: unknown }, code: string): RisikoVorschlag | undefined {
+  return schlageRisikenVor(stand.antworten as Geschaeftsprofil).find((v) => v.code === code);
+}
+
+function nichtVorgeschlagen(code: string): DienstFehler {
+  return new DienstFehler(
+    'UNGUELTIG',
+    `${code} wird aus dem aktuellen Profil nicht vorgeschlagen.`,
+    { code: ['nicht vorgeschlagen'] },
+  );
 }
 
 // -----------------------------------------------------------------------------
@@ -196,7 +226,17 @@ export async function profilAendern(
       );
       const risiken = await tx.risiko.findMany({
         where: { programmId: programm.id, id: { in: refs.map((r) => r.id) } },
-        select: { id: true, code: true, entscheidung: true, inaktivAb: true, neuBewerten: true },
+        select: {
+          id: true,
+          code: true,
+          entscheidung: true,
+          vorschlagsgrund: true,
+          ablehnungsgrund: true,
+          aktivAb: true,
+          inaktivAb: true,
+          neuBewerten: true,
+          createdAt: true,
+        },
         orderBy: { id: 'asc' },
       });
       const aktive = risiken.filter(
@@ -210,8 +250,8 @@ export async function profilAendern(
         aktive.map((r) => r.code),
       );
       const typen = e.ereignisseAnlegen ? ereignisseFuerAenderung(alt, profil) : [];
-      const neuVorgeschlagen = schlageRisikenVor(profil)
-        .filter((v) => !risiken.some((r) => r.code === v.code && r.entscheidung === 'UEBERNOMMEN'))
+      const neuVorgeschlagen = profilVorschlaege(profil, risiken, ctx.uhr.jetzt())
+        .filter((v) => v.entscheidung === 'OFFEN')
         .map((v) => v.code);
       const protokolle: Protokoll[] = [];
 
@@ -421,27 +461,10 @@ export async function vorgeschlagenesRisikoAufnehmen(
       // Nur deterministische Vorschläge (mit Grund): des offenen Profilstands (auch
       // eines im Voraus erfassten, wie die Profilseite der Demo) oder des heute
       // gültigen Stands, den der Lesepfad `ladeProfil.vorschlaege` nennt (Befund 14).
-      const staende = await tx.profilStand.findMany({
-        where: { programmId: programm.id },
-        orderBy: [{ gueltigAb: 'desc' }, { id: 'asc' }],
-      });
-      const offen = staende.find((s) => s.gueltigBis == null);
-      if (!offen) throw konflikt('Kein Profilstand vorhanden.');
-      const heuteGueltig = gueltigerStand(staende, zeitpunkt);
-      const vorschlagAus = (s: (typeof staende)[number] | undefined) =>
-        s
-          ? schlageRisikenVor(s.antworten as unknown as Geschaeftsprofil).find(
-              (v) => v.code === e.code,
-            )
-          : undefined;
-      const vorschlag = vorschlagAus(offen) ?? vorschlagAus(heuteGueltig);
-      if (!vorschlag) {
-        throw new DienstFehler(
-          'UNGUELTIG',
-          `${e.code} wird aus dem aktuellen Profil nicht vorgeschlagen.`,
-          { code: ['nicht vorgeschlagen'] },
-        );
-      }
+      const vorschlag = (await vorschlagStaende(tx, programm.id, zeitpunkt))
+        .map((s) => vorschlagAus(s, e.code))
+        .find((v) => v !== undefined);
+      if (!vorschlag) throw nichtVorgeschlagen(e.code);
       const r = await rollenFuer(tx, mandantId, e.verantwortliche);
       const protokolle: Protokoll[] = [];
 
@@ -770,6 +793,107 @@ export async function vorgeschlagenesRisikoAufnehmen(
           durchfuehrungen: anzahlDurchf,
         },
         protokoll: protokolle,
+      };
+    }),
+  );
+}
+
+// -----------------------------------------------------------------------------
+// Vorschlag begründet ablehnen
+// -----------------------------------------------------------------------------
+
+/**
+ * Lehnt einen offenen Vorschlag nach Version 1 begründet ab (Befund 21): Die
+ * Risikozeile entsteht mit der Entscheidung `ABGELEHNT` wie in der Einrichtung,
+ * ohne Risikostand; `aktivAb` ist der Zeitpunkt der Entscheidung. Aufnehmen
+ * lässt sich das Risiko weiterhin (`vorgeschlagenesRisikoAufnehmen`).
+ */
+export async function vorgeschlagenesRisikoAblehnen(
+  ctx: DienstKontext,
+  eingabe: RisikoAblehnen,
+): Promise<RisikoAbgelehnt> {
+  const e = pruefeEingabe(RisikoAblehnenSchema, eingabe);
+  const mandantId = kanonisch(e.mandantId);
+  pruefeBearbeiten(ctx.akteur, mandantId);
+  const kat = katalogRisiko(e.code);
+  if (!kat)
+    throw new DienstFehler('UNGUELTIG', 'Unbekanntes Katalogrisiko.', { code: ['unbekannt'] });
+  if (kat.kern) {
+    throw new DienstFehler('UNGUELTIG', `${e.code} ist ein Kernrisiko und immer aktiv.`, {
+      code: ['Kernrisiko'],
+    });
+  }
+
+  return konfliktSicher(() =>
+    mitAudit(ctx, async (tx) => {
+      const programm = await programmUnterSperre(
+        tx,
+        mandantId,
+        'Risiken werden bis zur Anlage von Version 1 im Einrichtungsassistenten abgelehnt.',
+      );
+      const ref = await tx.risiko.findFirst({
+        where: { programmId: programm.id, code: e.code },
+        select: { id: true },
+      });
+      if (ref) await sperreRisiken(tx, programm.id, [ref.id]);
+      const zeitpunkt = ctx.uhr.jetzt();
+      // TS-05: Die Begründung gilt dem Vorschlag, den die Person gesehen hat.
+      const stand = (await vorschlagStaende(tx, programm.id, zeitpunkt)).find(
+        (s) => s.id === e.profilStandId,
+      );
+      if (!stand) throw konflikt('Das Profil wurde inzwischen geändert.');
+      const vorhanden = ref
+        ? await tx.risiko.findUniqueOrThrow({
+            where: { id: ref.id },
+            select: { id: true, entscheidung: true },
+          })
+        : null;
+      if (vorhanden && vorhanden.entscheidung !== 'VORGESCHLAGEN') {
+        throw konflikt(
+          vorhanden.entscheidung === 'ABGELEHNT'
+            ? `${e.code} ist bereits abgelehnt.`
+            : `${e.code} ist bereits im Risikoinventar; eine Deaktivierung erfolgt dort.`,
+        );
+      }
+      const vorschlag = vorschlagAus(stand, e.code);
+      if (!vorschlag) throw nichtVorgeschlagen(e.code);
+      const daten = {
+        entscheidung: 'ABGELEHNT' as const,
+        vorschlagsgrund: vorschlag.grund,
+        ablehnungsgrund: e.begruendung,
+        aktivAb: zeitpunkt,
+      };
+      const { id: risikoId } = vorhanden
+        ? await tx.risiko.update({
+            where: { id: vorhanden.id },
+            data: daten,
+            select: { id: true },
+          })
+        : await tx.risiko.create({
+            data: {
+              programmId: programm.id,
+              code: e.code,
+              kern: kat.kern,
+              freigabe: 'IDENTIFIZIERT',
+              createdAt: zeitpunkt,
+              ...daten,
+            },
+            select: { id: true },
+          });
+      return {
+        wert: { risikoId, code: e.code },
+        protokoll: {
+          aktion: 'tcms.risiko.abgelehnt',
+          objektTyp: 'Risiko',
+          objektId: risikoId,
+          programmId: programm.id,
+          detail: {
+            code: e.code,
+            vorschlagsgrund: vorschlag.grund,
+            begruendung: e.begruendung,
+            profilStandId: stand.id,
+          },
+        },
       };
     }),
   );

@@ -19,6 +19,7 @@ import {
   ProfilGeaendertSchema,
   RisikenListeSchema,
   RisikoakzeptanzAngefordertSchema,
+  RisikoAbgelehntSchema,
   RisikoAufgenommenSchema,
   RisikoDetailSchema,
   RisikoZurueckgewiesenSchema,
@@ -493,6 +494,22 @@ describe.skipIf(!AKTIV)('API risiken-kontrollen gegen PostgreSQL', () => {
         vertretung: null,
       },
     };
+    const ablehnen = {
+      profilStandId: erwarte(ProfilGeaendertSchema, ok.antwort).profilStandId,
+      code: a.offenerVorschlag,
+      begruendung: BEGRUENDUNG,
+    };
+    await negativ('POST', '/profil/risiko-ablehnen', ablehnen);
+    const { profilStandId: _s, ...ohneStand } = ablehnen;
+    await ungueltig('/profil/risiko-ablehnen', ohneStand);
+    await ungueltig('/profil/risiko-ablehnen', { ...ablehnen, begruendung: 'zu kurz' });
+    const ab = await rufe('POST', p(a, '/profil/risiko-ablehnen'), wer(a, 'hb'), ablehnen);
+    expect(ab.status).toBe(200);
+    expect(erwarte(RisikoAbgelehntSchema, ab.antwort).code).toBe(a.offenerVorschlag);
+    const nochmal = await rufe('POST', p(a, '/profil/risiko-ablehnen'), wer(a, 'hb'), ablehnen);
+    expect(nochmal.status).toBe(409);
+
+    // Eine Ablehnung schließt die spätere Aufnahme nicht aus.
     await negativ('POST', '/profil/risiko-aufnehmen', abody);
     await ungueltig('/profil/risiko-aufnehmen', { ...abody, code: 'EC-UST' });
     const auf = await rufe('POST', p(a, '/profil/risiko-aufnehmen'), wer(a, 'hb'), abody);

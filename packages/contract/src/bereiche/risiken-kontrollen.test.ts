@@ -13,6 +13,7 @@ import {
   RisikenFreigabeSchrittBodySchema,
   RisikenFreigebenBodySchema,
   RisikenFreigebenSchema,
+  RisikoAblehnenBodySchema,
   UebersteuerungAufgehobenSchema,
   UebersteuerungAufhebenBodySchema,
   UebersteuerungAufhebenSchema,
@@ -180,5 +181,28 @@ describe('Wirksamkeitszeitraum fortsetzen (Befund 19)', () => {
     ]);
     expect(e.akteure).toEqual(['KANZLEI']);
     expect(e.bodySchema).toBe(WirksamkeitszeitraumFortsetzenBodySchema);
+  });
+});
+
+describe('Vorschlag nach Version 1 ablehnen (Befund 21)', () => {
+  it('nur mit gesehenem Profilstand, Katalogcode und Begründung', () => {
+    const ok = { profilStandId: 'p1', code: 'EC-UST-14', begruendung: BEGRUENDUNG };
+    const body = (x: unknown) => RisikoAblehnenBodySchema.safeParse(x).success;
+    expect(body(ok)).toBe(true);
+    const { profilStandId: _s, ...ohne } = ok;
+    expect(body(ohne)).toBe(false);
+    expect(body({ ...ok, begruendung: 'zu kurz' })).toBe(false);
+    expect(body({ ...ok, code: 'UST-14' })).toBe(false);
+    expect(body({ ...ok, risikoId: 'r1' })).toBe(false);
+  });
+
+  it('Registereintrag: POST unter dem Mandanten, nur Kanzlei, Body-Schema', () => {
+    const e = ENDPUNKTE.profilRisikoAblehnen;
+    expect([e.methode, e.pfad]).toEqual([
+      'POST',
+      '/v1/mandanten/:mandantId/profil/risiko-ablehnen',
+    ]);
+    expect(e.akteure).toEqual(['KANZLEI']);
+    expect(e.bodySchema).toBe(RisikoAblehnenBodySchema);
   });
 });

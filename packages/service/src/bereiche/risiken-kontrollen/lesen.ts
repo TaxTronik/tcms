@@ -41,7 +41,6 @@ import {
   fmtDatum,
   katalogRisiko,
   PROFIL_FRAGEN,
-  schlageRisikenVor,
   type Geschaeftsprofil,
 } from '@tcms/domain';
 import type { DienstKontext } from '../../kontext';
@@ -52,6 +51,7 @@ import {
   type RisikoView,
   type TcmsKontext,
 } from '../../kern/tcms-kontext';
+import { entscheidungZumStand, profilVorschlaege } from '../../kern/vorschlaege';
 import { auditGrenze, heuteDatum, leseStand, tagesende } from '../../kern/zeit';
 import { zustellungenDerFreigaben } from '../../kern/zustellung';
 import {
@@ -706,6 +706,7 @@ export async function ladeProfil(ctx: DienstKontext, eingabe: ProfilLesen): Prom
           entscheidung: true,
           vorschlagsgrund: true,
           ablehnungsgrund: true,
+          aktivAb: true,
           inaktivAb: true,
           neuBewerten: true,
           createdAt: true,
@@ -741,34 +742,13 @@ export async function ladeProfil(ctx: DienstKontext, eingabe: ProfilLesen): Prom
         (!s.gueltigBis || s.gueltigBis.getTime() > ende.getTime()),
     )
     .sort((a, b) => b.gueltigAb.getTime() - a.gueltigAb.getTime())[0];
-  const risikoJe = new Map(programm.risiken.map((r) => [r.code, r]));
-  const vorschlaege = gueltig
-    ? schlageRisikenVor(gueltig.antworten as unknown as Geschaeftsprofil).map((v) => {
-        const r = risikoJe.get(v.code);
-        const entscheidung =
-          !r || r.entscheidung === 'VORGESCHLAGEN'
-            ? ('OFFEN' as const)
-            : r.entscheidung === 'ABGELEHNT'
-              ? ('ABGELEHNT' as const)
-              : r.inaktivAb && r.inaktivAb.getTime() <= ende.getTime()
-                ? ('DEAKTIVIERT' as const)
-                : ('UEBERNOMMEN' as const);
-        return {
-          code: v.code,
-          kern: v.kern,
-          grund: v.grund,
-          frage: v.frage,
-          entscheidung,
-          risikoId: r?.id ?? null,
-        };
-      })
-    : [];
   return {
     ...basis,
     staende,
-    vorschlaege,
-    risiken: programm.risiken.map((r) => ({
+    vorschlaege: profilVorschlaege(gueltig?.antworten, programm.risiken, ende),
+    risiken: programm.risiken.map(({ aktivAb, ...r }) => ({
       ...r,
+      entscheidung: entscheidungZumStand({ ...r, aktivAb }, ende),
       inaktivAb: iso(r.inaktivAb),
       createdAt: r.createdAt.toISOString(),
     })),

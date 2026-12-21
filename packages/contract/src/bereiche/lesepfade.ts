@@ -559,10 +559,12 @@ export const KontextAntwortSchema = z
     profil: z.record(z.string(), z.json()).nullable(),
     profilGueltigAb: zeitpunkt.nullable(),
     risiken: z.array(risikoSicht),
+    /** Offene Vorschläge des gültigen Profils und begründete Ablehnungen. */
     vorschlaege: z.array(
       z
         .object({
-          id: objektId,
+          /** Risikozeile; `null`, solange über den Vorschlag nicht entschieden ist. */
+          id: objektId.nullable(),
           code: text(50),
           grund: text(2000).nullable(),
           entscheidung: z.enum(['VORGESCHLAGEN', 'ABGELEHNT']),

@@ -469,6 +469,7 @@ nur Kanzleipersonen mit `cli.id` = Mandant; Lesen mit `?stand=YYYY-MM-DD`, Schre
 | POST    | `/kontrollen/:kontrolleId/abweichung/entscheiden`                                               | Bearbeiten, zweite Person, `standId`    |
 | GET     | `/profil`                                                                                       | Lesen                                   |
 | POST    | `/profil` (`profilStandId`), `/profil/risiko-aufnehmen` (201)                                   | Bearbeiten                              |
+| POST    | `/profil/risiko-ablehnen` (`profilStandId`)                                                     | Bearbeiten, Begründung ≥ 30 Zeichen     |
 | POST    | `/programm/wirksamkeitszeitraum/fortsetzen`                                                     | Bearbeiten, gesehenes Ende (`bisher`)   |
 
 Versionierte Änderungen beruhen auf dem gesehenen Stand: Ist inzwischen ein anderer Stand gültig,
@@ -489,6 +490,11 @@ kommen aus derselben Regel, `pflichtattributeOk` ist genau bei leerer Liste `tru
 `…/verantwortliche` nimmt zusätzlich die gesehene Seite `partei` (`KANZLEI`/`MANDANT`): Die Personen
 werden gegen sie geprüft, und unter der Zeilensperre muss sie zum Kontrollstand passen (sonst `409`);
 `gegenzeichnungMandant` nur bei `partei: 'MANDANT'` (sonst `400`).
+
+Offene Risikovorschläge (Kontext `vorschlaege`, `vorschlaegeOffen` der Risikoliste, Phase 2, Profil)
+folgen aus dem zum Stichtag gültigen Profil gegen das Inventar: Nach einer Profiländerung steht das
+Programm wieder in Phase 2, bis jeder neue Vorschlag aufgenommen oder begründet abgelehnt ist. Ein
+offener Vorschlag hat im Kontext noch keine Risikozeile (`id: null`).
 
 Der Wirksamkeitszeitraum entsteht mit Version 1; mit ihm endet die Planung. „Fortsetzen“ verlängert
 ihn (`{ bisher, wirksamBis }`, höchstens drei Jahre je Fortsetzung, der Beginn bleibt) und plant die

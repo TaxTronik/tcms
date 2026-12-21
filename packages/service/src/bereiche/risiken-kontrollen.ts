@@ -30,7 +30,11 @@ export {
   frequenzAbweichungEntscheiden,
   verantwortlicheAendern,
 } from './risiken-kontrollen/kontrollen';
-export { profilAendern, vorgeschlagenesRisikoAufnehmen } from './risiken-kontrollen/profil';
+export {
+  profilAendern,
+  vorgeschlagenesRisikoAblehnen,
+  vorgeschlagenesRisikoAufnehmen,
+} from './risiken-kontrollen/profil';
 export { wirksamkeitszeitraumFortsetzen } from './risiken-kontrollen/zeitraum';
 /** Antragsteller:in einer offenen Frequenzabweichung aus den Kontrollständen (Vier-Augen). */
 export { antragDerAbweichung as antragDerFrequenzAbweichung } from './risiken-kontrollen/planung';

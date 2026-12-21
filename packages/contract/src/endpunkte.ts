@@ -185,6 +185,8 @@ import {
   RisikenListeSchema,
   RisikoakzeptanzAngefordertSchema,
   RisikoakzeptanzAnfordernBodySchema,
+  RisikoAbgelehntSchema,
+  RisikoAblehnenBodySchema,
   RisikoAufgenommenSchema,
   RisikoAufnehmenBodySchema,
   RisikoBestaetigenBodySchema,
@@ -899,6 +901,13 @@ export const ENDPUNKTE = register({
     body: RisikoAufnehmenBodySchema,
     antwort: RisikoAufgenommenSchema,
     status: 201,
+  },
+  profilRisikoAblehnen: {
+    methode: 'POST',
+    pfad: `${M}/profil/risiko-ablehnen`,
+    params: MandantPfadSchema,
+    body: RisikoAblehnenBodySchema,
+    antwort: RisikoAbgelehntSchema,
   },
 
   // ---- Feststellungen und Maßnahmen ----------------------------------------

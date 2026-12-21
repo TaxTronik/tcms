@@ -252,6 +252,7 @@ const MEHRZEILIG = new Set([
   'portalAufgabeSpeichern body.werte[].bemerkung',
   'portalAufgabeSpeichern body.ergebnisKommentar',
   'portalAufgabeZurueckgeben body.begruendung',
+  'profilRisikoAblehnen body.begruendung',
   'risikoNeuBewerten body.begruendung',
   'risikoBewertungBestaetigen body.begruendung',
   'uebersteuerungBeantragen body.begruendung',

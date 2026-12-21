@@ -85,6 +85,7 @@ import {
   type SpaetereEintraege,
 } from './rueckrechnung';
 import { pruefeEingabe as pruefeVertrag } from './eingabe';
+import { offeneUndAbgelehnte, type KontextVorschlag } from './vorschlaege';
 import { auditGrenze, heuteDatum, leseStand, tagesende } from './zeit';
 import { gueltigerKontrollStand, zustaendigkeitsStand } from './zustaendigkeit';
 
@@ -390,13 +391,7 @@ export interface TcmsKontext {
   profil: Geschaeftsprofil | null;
   profilGueltigAb: Date | null;
   risiken: RisikoView[];
-  vorschlaege: {
-    id: string;
-    code: string;
-    grund: string | null;
-    entscheidung: 'VORGESCHLAGEN' | 'ABGELEHNT';
-    ablehnungsgrund: string | null;
-  }[];
+  vorschlaege: KontextVorschlag[];
   kontrollen: KontrolleView[];
   durchfuehrungen: DurchfuehrungView[];
   /** Vertrauliche Feststellungen für Nicht-Beteiligte maskiert (RT-01). */
@@ -1150,15 +1145,7 @@ function berechne(
   });
   risiken.sort((a, b) => a.code.localeCompare(b.code));
 
-  const vorschlaege = programm.risiken
-    .filter((r) => r.entscheidung !== 'UEBERNOMMEN' && r.createdAt.getTime() <= ende.getTime())
-    .map((r) => ({
-      id: r.id,
-      code: r.code,
-      grund: r.vorschlagsgrund,
-      entscheidung: r.entscheidung as 'VORGESCHLAGEN' | 'ABGELEHNT',
-      ablehnungsgrund: r.ablehnungsgrund,
-    }));
+  const vorschlaege = offeneUndAbgelehnte(profilStand?.antworten, programm.risiken, ende);
 
   // ---- Feststellungen ----
   const alleFeststellungen: FeststellungView[] = programm.feststellungen

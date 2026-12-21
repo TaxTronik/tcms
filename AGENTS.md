@@ -39,7 +39,9 @@ für KI-Werkzeuge.
   Feststellungsstatus, Ereignisse und Folgen, Ende des Wirksamkeitszeitraums zum
   Stichtag für Kontext, Listen und Details), der Antrag einer Frequenzabweichung (`kern/abweichung.ts`,
   Stände nach Version), das Lesen
-  des Geschäftsprofils (`kern/profil.ts`, Profilregeln in `@tcms/domain`) und
+  des Geschäftsprofils (`kern/profil.ts`, Profilregeln in `@tcms/domain`), offene
+  und abgelehnte Risikovorschläge (`kern/vorschlaege.ts`: gültiges Profil gegen
+  das Inventar, zum Stichtag) und
   die Kontrollvorlagen für neue Kontrollen aus dem Katalog
   (`kern/kontroll-vorlage.ts`: Vorbelegung der Zuständigkeit, erster Stand),
   die Planung aus dem Turnus (`kern/planung.ts`: Beginn nie vor dem
