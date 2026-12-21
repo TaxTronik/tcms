@@ -57,8 +57,8 @@ import { pruefeZiel, roheAnfrage } from './ziel';
 /**
  * Datenzugriff (ADR §4). `mitTenant` ist die einzige Implementierung des
  * Mandantenkontexts aus `@tcms/db`; der Dienst setzt nie selbst
- * `tcms.tenant_id`. `ping` prüft nur die Erreichbarkeit (Health) und braucht
- * keinen Tenant.
+ * `tcms.tenant_id`. `ping` prüft nur, ob die Datenbank antwortet (Health), und
+ * braucht keinen Tenant.
  */
 export interface Datenzugriff<Tx = unknown> {
   mitTenant<T>(tenantId: string, fn: (tx: Tx) => Promise<T>): Promise<T>;

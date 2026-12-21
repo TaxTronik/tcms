@@ -15,9 +15,12 @@ export type * from '@prisma/client';
 
 export {
   aktuellerTenant,
+  ANWEISUNG_MAX_MS,
   erzeugeClient,
   KONTEXT_VERAENDERT,
+  LaufzeitpoolFehler,
   mitTenant,
+  pruefeLaufzeitpool,
   pruefeLaufzeitRolle,
   pruefeLaufzeitverbindung,
   pruefeTenantId,

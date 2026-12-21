@@ -165,7 +165,8 @@ für KI-Werkzeuge.
 - Genau eine Implementierung des Mandantenkontexts: `mitTenant` aus
   `@tcms/db`. Kein anderer Code setzt `tcms.tenant_id` oder öffnet eigene
   Tenant-Transaktionen. Ausnahmen ohne Tenant sind nur `akteur_jti` (ohne
-  RLS, `tcms_app` nur SELECT/INSERT/DELETE) und der Ping von `/v1/health`.
+  RLS, `tcms_app` nur SELECT/INSERT/DELETE) und der Ping von `/v1/health` (beide Pools; den der
+  Fachanfragen nur über `pruefeLaufzeitpool` aus `@tcms/db`, das keinen Client herausgibt).
   `mitTenant` rollt zurück, wenn der Kontext bis zum Commit umgesetzt wurde.
 - RLS schützt nicht gegen beliebiges SQL derselben Rolle (ADR 0001 §10, RT-02):
   Raw-SQL nur als parametrisiertes Tagged Template (`$queryRaw`/`$executeRaw`),
@@ -357,7 +358,7 @@ für KI-Werkzeuge.
   22P02, `eingabeFehlercode` aus `@tcms/db`), antworten Dienst (`fehlerAntwort`) und
   Dienstkern (`imDienst`, `imSystemdienst`) `UNGUELTIG`; ins Log nur der Code (`dbFehler`).
   Ebenso antworten beide auf ein Zeitlimit der Datenbank (55P03 `lock_timeout` 5 s, 57014
-  `statement_timeout` = halbes Transaktionslimit, beide setzt `mitTenant` transaktionslokal;
+  `statement_timeout` = halbes Transaktionslimit, höchstens 30 s, beide setzt `mitTenant` transaktionslokal;
   `zeitlimitFehlercode` aus `@tcms/db`) mit `503 ZEITLIMIT`; dazu zählen die Zeitlimits von Prisma,
   die `mitTenant` aus P2028 ableitet (`ZeitlimitFehler`: `POOL_WARTEZEIT` vor Beginn der
   Transaktion, `TRANSAKTION_ABGELAUFEN`), nie P2028 selbst (sonst auch Programmierfehler).

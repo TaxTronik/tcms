@@ -165,8 +165,8 @@ nummer)`). Ereignisnummern laufen je Programm, nicht je Kanzlei:
   transaktionslokal `lock_timeout` = 5 s (Sperren werden sonst nur Millisekunden
   gehalten, die Transaktion ruft kein Netz auf; wer länger wartet, steht hinter
   einer hängenden oder fremden Transaktion, z. B. einer Migration) und
-  `statement_timeout` = halbes Transaktionslimit (15 s; eine einzelne Anweisung
-  endet in der Datenbank, die Verbindung wird frei). Beide sind je Aufruf
+  `statement_timeout` = halbes Transaktionslimit (15 s, höchstens 30 s; eine
+  einzelne Anweisung endet in der Datenbank, die Verbindung wird frei). Beide sind je Aufruf
   einstellbar (`sperrWartezeitMs`, `anweisungsdauerMs`). Die Abbrüche (55P03, 57014) beantworten Dienst und Dienstkern mit `503 ZEITLIMIT` und fester
   Meldung, ins Log nur der Code. Ebenso die beiden Zeitlimits von Prisma, die `mitTenant`
   aus dessen Sammelcode P2028 ableitet (`ZeitlimitFehler`): keine Verbindung frei, bevor
@@ -175,6 +175,17 @@ nummer)`). Ereignisnummern laufen je Programm, nicht je Kanzlei:
   Programmierfehler (etwa `tx` nach dem Ende der Transaktion) und bleibt `500`. Nicht gesetzt: `idle_in_transaction_session_timeout`
   (zwischen zwei Anweisungen begrenzt das Prisma-Limit, dessen ROLLBACK dann
   sofort läuft); Poolgröße bleibt der Standard von `pg` (10 je Prozess).
+- Stiller Ausfall der Datenbank (Host, Failover, Netz): Die Zeitlimits oben wirken
+  nur, wenn die Datenbank noch antwortet. Die Verbindungen nutzen deshalb TCP-Keepalive
+  (nach 10 s Stille; das Image bricht eine tote Verbindung nach rund 20 s ab) und 15 s
+  Zeitlimit für den Verbindungsaufbau; der Laufzeitpool gibt eine Anweisung zusätzlich
+  nach 35 s auf (`query_timeout`, über dem höchsten `statement_timeout`). Eine
+  Verbindung, auf der danach noch eine Anweisung offen ist, kommt nie in den Pool
+  zurück: Ihre Transaktion könnte noch offen sein, und die nächste Anfrage bestätigte
+  deren Änderungen mit. `GET /v1/health` prüft neben dem Pool für `akteur_jti` auch den
+  Laufzeitpool (`pruefeLaufzeitpool`): Wird dort keine Verbindung frei, meldet es erst
+  dann `fehler`, wenn seit 60 s (Transaktionslimit plus längste Anweisung) keine Antwort
+  der Datenbank mehr kam – unter bloßer Überlast bleibt es `ok`.
 - Tabelle `akteur_jti (jti PK, exp)`: nicht mandantengebunden, nur INSERT und
   Löschen abgelaufener Einträge.
 - Audit: Kette **je Tenant**; Advisory-Lock je Tenant (nicht global); der Hash

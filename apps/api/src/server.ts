@@ -6,7 +6,8 @@
 //
 // Mandantenkontext: ausschließlich `mitTenant` aus @tcms/db (eine einzige
 // Implementierung). Der `pg`-Pool derselben Laufzeitverbindung dient nur dem
-// nicht mandantengebundenen `akteur_jti` und dem Ping des Health-Checks.
+// nicht mandantengebundenen `akteur_jti` und dem Ping des Health-Checks; der
+// Ping prüft zusätzlich den Pool der Fachanfragen (`pruefeLaufzeitpool`).
 //
 // Produktion startet das Bundle `dist/server.mjs` mit `node` (scripts/build.mjs,
 // ADR 0001 §8); `pnpm api` startet in der Entwicklung über tsx.
@@ -15,7 +16,7 @@
 import { readFileSync } from 'node:fs';
 import type { Server } from 'node:http';
 import { createAdaptorServer } from '@hono/node-server';
-import { mitTenant, pruefeLaufzeitverbindung, TenantFehler } from '@tcms/db';
+import { mitTenant, pruefeLaufzeitpool, pruefeLaufzeitverbindung, TenantFehler } from '@tcms/db';
 import { erzeugeCodeSchluessel } from '@tcms/service';
 import pg from 'pg';
 import { geordnetBeenden } from './beenden';
@@ -74,8 +75,10 @@ async function starte() {
     jti,
     daten: {
       mitTenant: (tenantId, fn) => mitTenant(tenantId, fn),
+      // Beide Pools: Dieser meldet „ok", sobald die Datenbank neue Verbindungen
+      // annimmt, auch wenn der Pool der Fachanfragen blockiert ist.
       ping: async () => {
-        await pool.query('SELECT 1');
+        await Promise.all([pool.query('SELECT 1'), pruefeLaufzeitpool()]);
       },
     },
     log,

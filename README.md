@@ -246,7 +246,10 @@ Der Dienst prüft die Konfiguration beim Start und startet nicht bei fehlenden W
 nicht mit bekannten Standardpasswörtern. Danach prüft er mit `pruefeLaufzeitverbindung()` aus
 `@tcms/db`, dass `DATABASE_URL` weder Superuser noch `BYPASSRLS` noch Tabelleneigentümer ist. Den
 Mandantenkontext setzt nur `mitTenant` aus `@tcms/db`; der Dienst nutzt `pg` direkt nur für
-`akteur_jti` und den Ping von `/v1/health` (ohne Tenant). `TCMS_DEMO_TODAY` wirkt im Dienst nicht.
+`akteur_jti` und den Ping von `/v1/health` (ohne Tenant). `/v1/health` meldet `datenbank: "fehler"`
+auch, wenn der Pool der Fachanfragen blockiert ist (seit 60 s keine Antwort der Datenbank,
+`pruefeLaufzeitpool` aus `@tcms/db`); bloße Überlast meldet es nicht. `TCMS_DEMO_TODAY` wirkt im
+Dienst nicht.
 
 Start fehlgeschlagen heißt Exit 1 mit einer JSON-Zeile ohne Werte. Auf `SIGTERM` nimmt der Dienst
 keine Verbindungen mehr an, lässt laufende Anfragen höchstens 20 s zu Ende laufen und endet dann

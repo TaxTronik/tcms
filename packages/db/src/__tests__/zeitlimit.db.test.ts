@@ -44,6 +44,11 @@ describe.skipIf(!AKTIV)('mitTenant: Zeitlimits der Datenbank', () => {
       sperre: '5s',
       anweisung: '30s',
     });
+    // Obergrenze je Anweisung, auch bei längeren Transaktionen.
+    expect(await mitTenant(randomUUID(), einstellungen, { timeoutMs: 600_000 })).toEqual({
+      sperre: '5s',
+      anweisung: '30s',
+    });
     expect(await mitTenant(randomUUID(), einstellungen, { timeoutMs: 4_000 })).toEqual({
       sperre: '2s',
       anweisung: '2s',
@@ -62,6 +67,8 @@ describe.skipIf(!AKTIV)('mitTenant: Zeitlimits der Datenbank', () => {
       { sperrWartezeitMs: -1 },
       { anweisungsdauerMs: 1.5 },
       { anweisungsdauerMs: Number.NaN },
+      { anweisungsdauerMs: 30_001, timeoutMs: 600_000 },
+      { maxWaitMs: 0 },
     ]) {
       const e = await fehlerVon(mitTenant(randomUUID(), einstellungen, opts));
       expect(e, JSON.stringify(opts)).toBeInstanceOf(TenantFehler);
