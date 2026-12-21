@@ -8,6 +8,8 @@
 import { describe, expect, it } from 'vitest';
 import { ENDPUNKTE } from '../endpunkte';
 import {
+  AbweichungEntscheidenBodySchema,
+  AbweichungEntscheidenSchema,
   RisikenFreigabeSchrittBodySchema,
   RisikenFreigebenBodySchema,
   RisikenFreigebenSchema,
@@ -15,6 +17,8 @@ import {
   UebersteuerungAufhebenBodySchema,
   UebersteuerungAufhebenSchema,
   UebersteuerungEintragSchema,
+  UebersteuerungEntscheidenBodySchema,
+  UebersteuerungEntscheidenSchema,
 } from './risiken-kontrollen';
 
 const BEGRUENDUNG = 'Begründung mit ausreichend vielen Zeichen für die Prüfung.';
@@ -127,5 +131,37 @@ describe('Übersteuerung aufheben', () => {
     expect(e.akteure).toEqual(['KANZLEI']);
     expect(e.bodySchema).toBe(UebersteuerungAufhebenBodySchema);
     expect(e.konflikte).toEqual([]);
+  });
+});
+
+describe('Ablehnung braucht eine sichtbare Begründung', () => {
+  const stand = { standId: 's1' };
+  it.each([
+    ['Übersteuerung (Body)', UebersteuerungEntscheidenBodySchema, {}],
+    [
+      'Übersteuerung (Eingabe)',
+      UebersteuerungEntscheidenSchema,
+      { mandantId: MANDANT, uebersteuerungId: 'u1' },
+    ],
+    ['Frequenzabweichung (Body)', AbweichungEntscheidenBodySchema, stand],
+    [
+      'Frequenzabweichung (Eingabe)',
+      AbweichungEntscheidenSchema,
+      { mandantId: MANDANT, kontrolleId: 'k1', ...stand },
+    ],
+  ])('%s', (_name, schema, basis) => {
+    const ok = (e: object) => schema.safeParse({ ...basis, ...e }).success;
+    expect(ok({ entscheidung: 'ABLEHNEN', begruendung: BEGRUENDUNG })).toBe(true);
+    expect(ok({ entscheidung: 'FREIGEBEN' })).toBe(true);
+    for (const begruendung of [
+      undefined,
+      'zu kurz',
+      '\u2800'.repeat(30),
+      `a${'\u200b'.repeat(28)}b`,
+    ]) {
+      expect(ok({ entscheidung: 'ABLEHNEN', begruendung }), JSON.stringify(begruendung)).toBe(
+        false,
+      );
+    }
   });
 });

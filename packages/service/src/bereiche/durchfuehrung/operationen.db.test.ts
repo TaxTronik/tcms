@@ -1172,6 +1172,13 @@ describe.skipIf(!AKTIV)('Durchführung: Operationen gegen PostgreSQL', () => {
         f.dienst(a.bt, (ctx) => lehneEntfallenAb(ctx, { ...ziel(did), begruendung: 'kurz' })),
       );
       expect(e1.code).toBe('UNGUELTIG');
+      // Unsichtbares erfüllt die Mindestlänge nicht.
+      for (const begruendung of ['\u2800'.repeat(40), `a${'\u200b'.repeat(40)}b`]) {
+        const leer = await fehlerVon(
+          f.dienst(a.bt, (ctx) => lehneEntfallenAb(ctx, { ...ziel(did), begruendung })),
+        );
+        expect(leer.code).toBe('UNGUELTIG');
+      }
       await f.dienst(a.bearbeiter, (ctx) => lehneEntfallenAb(ctx, ziel(did)));
       const ev = await audit(did, 'tcms.durchfuehrung.entfallen_abgelehnt');
       expect(ev[0]!.detail).toMatchObject({ begruendung: '', beantragtVon: f.p.bearbeiter });

@@ -32,6 +32,7 @@ import {
   NachweisEntfernenEingabeSchema,
   PORTAL_ANLAGE_MIME,
   PORTAL_MAX_ANLAGE_BYTES,
+  sichtbareLaenge,
   type DurchfuehrungBegruendungEingabe,
   type DurchfuehrungBestaetigenEingabe,
   type DurchfuehrungEinreichenEingabe,
@@ -795,7 +796,7 @@ export async function lehneEntfallenAb(
     const d = lage.d;
     const zurueckziehen = ctx.akteur.art === 'KANZLEI' && gleicheId(ctx.akteur.id, d.entfallenVon);
     const begruendung = e.begruendung ?? '';
-    if (!zurueckziehen && begruendung.length < DF_MIN_BEGRUENDUNG) {
+    if (!zurueckziehen && sichtbareLaenge(begruendung) < DF_MIN_BEGRUENDUNG) {
       throw new DienstFehler(
         'UNGUELTIG',
         `Bitte eine Begründung mit mindestens ${DF_MIN_BEGRUENDUNG} Zeichen angeben.`,

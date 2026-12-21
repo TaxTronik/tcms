@@ -4,7 +4,15 @@
 // zurück; Struktur und Längen prüft das Lesen weiter.
 import { describe, expect, it } from 'vitest';
 import { SetupEntwurfSchema, TeilbereichSchrittSchema, ZieleSchrittSchema } from '@tcms/contract';
-import { leseEntwurf, mindestEnde, neuerEntwurf, pruefeSchritt1 } from './entwurf';
+import { schlageRisikenVor } from '@tcms/domain';
+import {
+  leseEntwurf,
+  mindestEnde,
+  neuerEntwurf,
+  pruefeSchritt1,
+  pruefeSchritt3,
+  pruefeSchritt4,
+} from './entwurf';
 import { berechnePlan } from './aufbau';
 
 const HEUTE = new Date('2026-10-19T00:00:00Z');
@@ -110,5 +118,50 @@ describe('mindestEnde: sechs Monate Wirksamkeit', () => {
       },
     };
     expect(pruefeSchritt1(mit, t('2026-08-01'))).toEqual([]);
+  });
+});
+
+describe('Mindestlängen zählen sichtbare Zeichen', () => {
+  const e = neuerEntwurf(HEUTE, null);
+  // Je Fall genügend Zeichen, aber zu wenige sichtbare (AGENTS.md, `sichtbareLaenge`).
+  const LEER = [
+    ['Braille-Leerzeichen', '\u2800'.repeat(40)],
+    ['Nullbreite zwischen zwei Buchstaben', `a${'\u200b'.repeat(40)}b`],
+  ] as const;
+
+  it.each(LEER)('Abgrenzung des Teilbereichs (%s)', (_n, text) => {
+    const mit = (abgrenzung: string) =>
+      pruefeSchritt1({ ...e, teilbereich: { ...e.teilbereich, abgrenzung } }, HEUTE).filter((f) =>
+        f.startsWith('Abgrenzungstext'),
+      );
+    expect(mit(text)).toHaveLength(1);
+    expect(mit('x'.repeat(30))).toEqual([]);
+  });
+
+  it.each(LEER)('Zieltext (%s)', (_n, text) => {
+    const mit = (t: string) =>
+      pruefeSchritt3(
+        {
+          ...e,
+          ziele: e.ziele.map((z, i) => (i === 0 ? { ...z, aktiv: true, text: t } : z)),
+          freigabe: { anfordern: false, empfaengerId: null },
+        },
+        [],
+      );
+    expect(mit(text)).toEqual(['Ziel 1: Zieltext mit mindestens 20 Zeichen formulieren.']);
+    expect(mit('x'.repeat(20))).toEqual([]);
+  });
+
+  it.each(LEER)('Ablehnung eines vorgeschlagenen Risikos (%s)', (_n, text) => {
+    const profil = {
+      ...e.profil,
+      p1: { ...e.profil.p1, eigenerShop: true, marktplaetze: ['Amazon'] },
+      p3: { ...e.profil.p3, laender: ['DE', 'AT', 'FR'] },
+    };
+    const v = schlageRisikenVor(profil).find((x) => !x.kern)!;
+    const mit = (begruendung: string) =>
+      pruefeSchritt4({ ...e, profil, risiken: { [v.code]: { uebernehmen: false, begruendung } } });
+    expect(mit(text)).toEqual([`${v.code}: Ablehnung mit mindestens 30 Zeichen begründen.`]);
+    expect(mit('x'.repeat(30))).toEqual([]);
   });
 });

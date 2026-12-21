@@ -357,7 +357,8 @@ für KI-Werkzeuge.
   Emoji-Flagge (`TEXT_UNZULAESSIG`); ZWSP, ZWJ, Variantenselektoren und LRM/RLM/ALM bleiben
   in mehrzeiligen Texten erlaubt (Meldung „Unzulässige Zeichen“). Mindestlängen zählen
   sichtbare Zeichen (`sichtbareLaenge`: ohne Unsichtbares und Platzhalter wie U+2800,
-  Leerraumfolgen einfach). Der Akteursname der Bestätigung (`nam`) folgt `einzeilig(1, 200)`
+  Leerraumfolgen einfach), auch wo erst der Dienst oder eine Zusatzregel prüft (nie
+  `trim().length`). Der Akteursname der Bestätigung (`nam`) folgt `einzeilig(1, 200)`
   (`AkteurNameSchema`, auch in `normalisiereAkteur`). Scheitert trotzdem ein Text an der Datenbank (22021, 22P05,
   22P02, `eingabeFehlercode` aus `@tcms/db`), antworten Dienst (`fehlerAntwort`) und
   Dienstkern (`imDienst`, `imSystemdienst`) `UNGUELTIG`; ins Log nur der Code (`dbFehler`).

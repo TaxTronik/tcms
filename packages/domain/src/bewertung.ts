@@ -208,9 +208,8 @@ export function bewerte(
   };
 }
 
-/** Mindestlänge einer Begründung (Übersteuerung, Zurückweisung, Verwerfen). */
+/**
+ * Mindestlänge einer Begründung (Übersteuerung, Zurückweisung, Verwerfen) in sichtbaren
+ * Zeichen; gezählt wird nur mit `sichtbareLaenge` aus `@tcms/contract`.
+ */
 export const MIN_BEGRUENDUNG = 30;
-
-export function begruendungGueltig(text: string | null | undefined): boolean {
-  return (text ?? '').trim().length >= MIN_BEGRUENDUNG;
-}

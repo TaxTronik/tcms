@@ -1,4 +1,4 @@
-import { DF_MIN_BEFUND_KOMMENTAR } from '@tcms/contract';
+import { DF_MIN_BEFUND_KOMMENTAR, sichtbareLaenge } from '@tcms/contract';
 import {
   fehlendeWerte,
   toleranzLagen,
@@ -143,6 +143,16 @@ export interface EinreichPruefung {
   maengel: string[];
 }
 
+/** Eine Abweichung gilt nur mit sichtbarer Bemerkung als erklärt (Zeichenregel im Vertrag). */
+function mitSichtbarerErklaerung(werte: Werte): Werte {
+  return Object.fromEntries(
+    Object.entries(werte).map(([key, e]) => [
+      key,
+      { ...e, erklaert: e.erklaert && sichtbareLaenge(e.bemerkung) > 0 },
+    ]),
+  );
+}
+
 /** Voraussetzungen für das Einreichen; `maengel` leer = einreichbar. */
 export function pruefeEinreichung(x: {
   schritte: readonly { erledigt: boolean }[];
@@ -156,11 +166,11 @@ export function pruefeEinreichung(x: {
 }): EinreichPruefung {
   const erledigt = x.schritte.filter((s) => s.erledigt).length;
   const werteFehlend = fehlendeWerte(x.kennzahlen, x.werte);
-  const lagen = toleranzLagen(x.kennzahlen, x.werte, x.toleranzEur);
+  const lagen = toleranzLagen(x.kennzahlen, mitSichtbarerErklaerung(x.werte), x.toleranzEur);
   const ausserhalb = lagen.filter((z) => z.lage === 'AUSSERHALB').map((z) => z.def.label);
   const kommentarFehlt =
     x.ergebnis === 'MIT_BEFUND' &&
-    (x.ergebnisKommentar ?? '').trim().length < DF_MIN_BEFUND_KOMMENTAR;
+    sichtbareLaenge(x.ergebnisKommentar ?? '') < DF_MIN_BEFUND_KOMMENTAR;
   const maengel: string[] = [];
   if (erledigt < x.schritte.length)
     maengel.push(`${x.schritte.length - erledigt} von ${x.schritte.length} Schritten offen`);
