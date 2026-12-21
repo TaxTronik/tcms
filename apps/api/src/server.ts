@@ -91,17 +91,6 @@ async function starte() {
     serverOptions: { ...SERVER_OPTIONEN },
   });
   (server as Server).maxConnections = MAX_VERBINDUNGEN;
-  server.listen(konfiguration.port, konfiguration.host, () => {
-    log.schreibe('info', 'gestartet', {
-      host: konfiguration.host,
-      port: konfiguration.port,
-      version,
-      schluessel: konfiguration.akteurSchluessel.size,
-      tokens: konfiguration.dienstTokens.length,
-      codeSchluessel: konfiguration.codeSchluessel.length,
-    });
-  });
-
   const beende = geordnetBeenden({
     // createAdaptorServer ohne eigenes createServer liefert einen http.Server.
     server: server as Server,
@@ -114,6 +103,25 @@ async function starte() {
   });
   process.once('SIGTERM', () => beende('SIGTERM'));
   process.once('SIGINT', () => beende('SIGINT'));
+
+  // Fehler beim Binden (Port belegt, Adresse nicht vorhanden) meldet der Server
+  // als Ereignis: hier abwarten, damit sie wie jeder Startfehler enden.
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(konfiguration.port, konfiguration.host, () => {
+      server.off('error', reject);
+      server.on('error', (e: unknown) => log.schreibe('error', 'server_fehler', startFehler(e)));
+      resolve();
+    });
+  });
+  log.schreibe('info', 'gestartet', {
+    host: konfiguration.host,
+    port: konfiguration.port,
+    version,
+    schluessel: konfiguration.akteurSchluessel.size,
+    tokens: konfiguration.dienstTokens.length,
+    codeSchluessel: konfiguration.codeSchluessel.length,
+  });
 }
 
 /** Meldung nur für eigene Fehlerklassen (ohne Werte); sonst nur Name und Code. */

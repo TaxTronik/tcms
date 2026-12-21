@@ -127,6 +127,30 @@ describe('server.ts', () => {
       );
     }
 
+    it('belegter Port: start_fehlgeschlagen als JSON-Zeile, Code 1, kein Stack', async () => {
+      const belegt = createServer();
+      await new Promise<void>((resolve) => belegt.listen(0, '127.0.0.1', resolve));
+      try {
+        const lauf = starte({
+          ...basis(),
+          DATABASE_URL: APP_URL!,
+          HOST: '127.0.0.1',
+          PORT: String((belegt.address() as AddressInfo).port),
+        });
+        expect(await lauf.code).toBe(1);
+        const ausgabe = lauf.ausgabe();
+        expect(zeilen(ausgabe).at(-1)).toMatchObject({
+          stufe: 'error',
+          ereignis: 'start_fehlgeschlagen',
+          code: 'EADDRINUSE',
+        });
+        expect(ausgabe).not.toMatch(/^\s+at |Unhandled/m);
+        expect(ausgabe).not.toContain(TOKEN);
+      } finally {
+        await new Promise((resolve) => belegt.close(resolve));
+      }
+    }, 30_000);
+
     // Unter Windows beendet `kill('SIGTERM')` den Prozess hart (kein Signal-Handler,
     // Exit-Code null); das geordnete Beenden lässt sich dort nicht prüfen. Der
     // Dienst läuft nur im Linux-Image, dort und unter macOS läuft der Test.
