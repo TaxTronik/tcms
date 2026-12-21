@@ -78,13 +78,13 @@ const testRouten = (r: Routen<unknown>) => {
       if (params.art === 'prisma') {
         // Wie ein Prisma-Fehler mit adapter-pg: Meldung und Servermeldung
         // tragen Eingabewerte, Codes stehen in strukturierten Feldern.
-        const e = new Error('Database error. Code 22007 Message: "Talwind geheim"');
+        const e = new Error('Database error. Code 22012 Message: "Talwind geheim"');
         e.name = 'PrismaClientKnownRequestError';
         Object.assign(e, {
           code: 'P2039',
           meta: {
             driverAdapterError: {
-              cause: { originalCode: '22007', originalMessage: 'Talwind geheim' },
+              cause: { originalCode: '22012', originalMessage: 'Talwind geheim' },
             },
           },
         });
@@ -929,7 +929,7 @@ describe('Fehlerabbildung', () => {
       fehler: 'INTERN',
       ausnahme: 'PrismaClientKnownRequestError',
       code: 'P2039',
-      sqlstate: '22007',
+      sqlstate: '22012',
     });
     expect(JSON.stringify(t.log)).not.toContain('geheim');
   });
