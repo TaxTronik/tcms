@@ -611,6 +611,68 @@ describe.skipIf(!AKTIV)('Risiken: Fachoperationen', () => {
       ).toMatchObject({ status: 'FREIGEGEBEN', ueberholt: true });
     });
 
+    it('eine neue Freigabe löst die ältere ab; nach dem Aufheben gilt der berechnete Wert (Befund 17)', async () => {
+      const id = risiko([...a.risiken.keys()][6]);
+      const freigeben = async (u: { uebersteuerungId: string }) => {
+        await rufe(akt.bt, (ctx) =>
+          uebersteuerungEntscheiden(ctx, {
+            mandantId: a.mandantId,
+            uebersteuerungId: u.uebersteuerungId,
+            entscheidung: 'FREIGEBEN',
+          }),
+        );
+        return u.uebersteuerungId;
+      };
+      const aufheben = (uebersteuerungId: string) =>
+        rufe(akt.hb, (ctx) =>
+          uebersteuerungAufheben(ctx, {
+            mandantId: a.mandantId,
+            uebersteuerungId,
+            begruendung: BEGRUENDUNG,
+          }),
+        );
+      const sicht = async () => {
+        const { risiko: r } = await rufe(akt.bt, (ctx) =>
+          ladeRisiko(ctx, { mandantId: a.mandantId, risikoId: id }),
+        );
+        return {
+          status: new Map(r.uebersteuerungen.map((u) => [u.id, u.status])),
+          berechnet: r.bewertung.nettoDesign.klasse,
+          wirksam: r.bewertung.wirksamDesign,
+        };
+      };
+      const erste = await freigeben(await beantrage(id));
+      const zweiterAntrag = await beantrage(id);
+      const zweite = await freigeben(zweiterAntrag);
+      const s = await sicht();
+      expect([s.wirksam, s.status.get(erste), s.status.get(zweite)]).toEqual([
+        zweiterAntrag.klasse,
+        'AUFGEHOBEN',
+        'FREIGEGEBEN',
+      ]);
+      const abgeloest = await audit(id, 'tcms.risiko.uebersteuerung_aufgehoben');
+      expect(abgeloest.map((e) => e.detail)).toMatchObject([
+        { uebersteuerungId: erste, abgeloestDurch: zweite },
+      ]);
+      await aufheben(zweite);
+      const danach = await sicht();
+      expect(danach.wirksam).toBe(danach.berechnet);
+
+      // Altbestand: zwei freigegebene derselben Sicht – beide enden mit dem Aufheben.
+      await lies((tx) =>
+        tx.uebersteuerung.updateMany({
+          where: { id: { in: [erste, zweite] } },
+          data: { status: 'FREIGEGEBEN', aufgehobenVon: null, aufgehobenAm: null },
+        }),
+      );
+      expect((await sicht()).wirksam).toBe(zweiterAntrag.klasse);
+      await aufheben(zweite);
+      const zuletzt = await sicht();
+      expect(zuletzt.wirksam).toBe(zuletzt.berechnet);
+      expect([...zuletzt.status.values()]).toEqual(['AUFGEHOBEN', 'AUFGEHOBEN']);
+      expect(await audit(id, 'tcms.risiko.uebersteuerung_aufgehoben')).toHaveLength(4);
+    });
+
     it('aufheben: freigegebene Übersteuerung endet, berechneter Wert gilt, Protokoll (Befund 4)', async () => {
       const id = risiko([...a.risiken.keys()][5]);
       const u = await beantrage(id);
