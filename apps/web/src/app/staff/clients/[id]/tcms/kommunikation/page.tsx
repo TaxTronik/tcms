@@ -8,7 +8,7 @@ import { AktionsForm, SubmitButton } from '@/components/ui/client';
 import { zieleFreigabeAnfordern } from '@/server/actions/ziele';
 import { KEIN_RECHT } from '@/server/aktion';
 import { ladeFreigaben, type FreigabeZeile } from '@/server/kommunikation-daten';
-import { personName, type PersonKurz } from '@/server/kontext';
+import { gesetzlicheVertretungen, personName, type PersonKurz } from '@/server/kontext';
 import { ladeStaffSeite, NUR_AKTUELL } from '@/server/seite';
 
 export const metadata = { title: 'Kommunikation und Richtlinien' };
@@ -83,18 +83,14 @@ export default async function Kommunikation({
   // Freigabe der Ziele nach Version 1 anfordern (z. B. GV erst später erfasst).
   const zieleOffen = ctx.ziele.some((z) => z.freigabe !== 'FREIGEGEBEN');
   const zieleAngefordert = freigaben.some((f) => f.art === 'ZIELE' && f.status === 'OFFEN');
-  const gvListe = [
-    ...new Set(
-      ctx.kontaktRollen.filter((r) => r.rolle === 'GESETZLICHER_VERTRETER').map((r) => r.kontaktId),
-    ),
-  ];
+  const vertretungen = gesetzlicheVertretungen(ctx);
   const zieleSperre = ctx.historisch
     ? NUR_AKTUELL
     : !seite.darfBearbeiten
       ? KEIN_RECHT
       : zieleAngefordert
         ? 'Die Freigabe der Ziele ist bereits angefordert; die Kanzlei kann sie neu adressieren.'
-        : gvListe.length === 0
+        : vertretungen.length === 0
           ? 'Für diesen Mandanten ist keine gesetzliche Vertretung erfasst.'
           : null;
 
@@ -303,12 +299,12 @@ export default async function Kommunikation({
                       aria-label="Gesetzliche Vertretung"
                       disabled={!!zieleSperre}
                       title={zieleSperre ?? undefined}
-                      defaultValue={gvListe[0] ?? ''}
+                      defaultValue={vertretungen[0]?.id ?? ''}
                     >
-                      {gvListe.length === 0 ? <option value="">—</option> : null}
-                      {gvListe.map((gid) => (
-                        <option key={gid} value={gid}>
-                          {personName(ctx, gid)} (gesetzliche Vertretung)
+                      {vertretungen.length === 0 ? <option value="">—</option> : null}
+                      {vertretungen.map((v) => (
+                        <option key={v.id} value={v.id}>
+                          {v.name} (gesetzliche Vertretung)
                         </option>
                       ))}
                     </select>

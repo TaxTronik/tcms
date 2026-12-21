@@ -43,7 +43,12 @@ import {
   uebersteuerungBeantragen,
   uebersteuerungEntscheiden,
 } from '@/server/actions/risiken';
-import { personName, type FeststellungView, type RisikoView } from '@/server/kontext';
+import {
+  gesetzlicheVertretungen,
+  personName,
+  type FeststellungView,
+  type RisikoView,
+} from '@/server/kontext';
 import type { AkzeptanzView, NeuBewertenHinweis, RisikoDetail } from '@/server/risiken-daten';
 import { zweitePerson } from '@tcms/service';
 import type { StaffSeite } from '@/server/seite';
@@ -168,9 +173,7 @@ export function RisikoDrawer({
     (f): f is FeststellungView => !f.maskiert && f.risikoCodes.includes(r.code),
   );
   const offeneAkzeptanz = akzeptanzen.find((a) => a.status === 'OFFEN');
-  const gesetzlicheVertreter = ctx.mandantPersonen.filter(
-    (p) => p.mandantRolle === 'GESETZLICHER_VERTRETER',
-  );
+  const gesetzlicheVertreter = gesetzlicheVertretungen(ctx);
   const beeinflusstVon = ctx.risiken.filter((x) => x.wirktAuf.includes(r.code));
   const schrittIndex = RISIKO_FREIGABE_SCHRITTE.indexOf(r.freigabe);
   const istZweite = zweitePerson(nutzer, r.freigabeEingereichtVon);

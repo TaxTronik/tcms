@@ -137,6 +137,20 @@ export const ladeKontext = cache(
   },
 );
 
+/**
+ * Aktive gesetzliche Vertretungen des Mandanten: die wählbaren Empfänger einer
+ * Freigabe. Aus den Kontaktrollen, denn eine Person kann mehrere Rollen haben
+ * (`mandantPersonen` nennt nur die erste).
+ */
+export function gesetzlicheVertretungen(
+  ctx: Pick<TcmsKontext, 'kontaktRollen' | 'personen'>,
+): PersonKurz[] {
+  const ids = new Set(
+    ctx.kontaktRollen.filter((r) => r.rolle === 'GESETZLICHER_VERTRETER').map((r) => r.kontaktId),
+  );
+  return [...ids].flatMap((id) => ctx.personen.get(id) ?? []);
+}
+
 export function personName(
   ctx: Pick<TcmsKontext, 'personen'>,
   id: string | null | undefined,

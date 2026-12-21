@@ -17,7 +17,7 @@ import {
   type DienstKontext,
 } from '@tcms/service';
 import { aktualisiereMandant, KEIN_RECHT } from '../aktion';
-import { DEMO_PORTS, demoPersonen, kontakteMitRolle, zustaendigkeit } from '../demo';
+import { DEMO_PORTS, demoPersonen, zustaendigkeit } from '../demo';
 import type { Ergebnis } from '../ergebnis';
 import { demoAkteur } from '../sitzung';
 
@@ -207,16 +207,17 @@ export async function freigabeAnfordern(_prev: Ergebnis, fd: FormData): Promise<
   if (!p.success) return { fehler: 'Bitte die Eingaben prüfen.' };
   const { mandantId, versionId } = p.data;
   // Sitzung und Recht zuerst (Befund 70): Ohne Anmeldung, als Mandantenkontakt oder ohne
-  // Bearbeitungsrecht liest die Action keine Kontaktrollen (kein Hinweis auf fremde Mandanten,
-  // keine Tenant-Transaktion). Der Service prüft danach erneut.
+  // Bearbeitungsrecht folgt keine Auskunft über den Mandanten.
   const akteur = await demoAkteur(mandantId);
   if (!akteur) redirect('/anmelden');
   if (akteur.art !== 'KANZLEI' || !kannLesen(akteur, mandantId))
     return { fehler: 'Version nicht gefunden.' };
   if (!kannBearbeiten(akteur, mandantId)) return { fehler: KEIN_RECHT };
-  // Wie die kanzleikonsole: Empfänger (erste gesetzliche Vertretung), Zuständigkeit und Namen.
-  const [gv] = await kontakteMitRolle(mandantId, 'GESETZLICHER_VERTRETER');
-  if (!gv) return { fehler: 'Beim Mandanten ist keine gesetzliche Vertretung erfasst.' };
+  // Die auf der Seite gewählte Person (#66); ob sie eine aktive gesetzliche Vertretung ist,
+  // prüft der Service unter der Sperre der Rollenpflege.
+  const empfaenger = z.uuid().safeParse(fd.get('empfaengerId'));
+  if (!empfaenger.success) return { fehler: 'Bitte eine gesetzliche Vertretung wählen.' };
+  // Zuständigkeit und Namen übergibt die Demo wie die kanzleikonsole.
   const z0 = zustaendigkeit(mandantId);
   const person = (id: string | null) => {
     const x = id ? demoPersonen.person(id) : null;
@@ -226,7 +227,7 @@ export async function freigabeAnfordern(_prev: Ergebnis, fd: FormData): Promise<
     fordereBeschreibungsfreigabeAn(ctx, {
       mandantId,
       versionId,
-      empfaengerId: gv.id,
+      empfaengerId: empfaenger.data,
       verantwortung: {
         berufstraeger: person(z0.berufstraegerId),
         bearbeitung: person(z0.bearbeitungId),
@@ -239,7 +240,8 @@ export async function freigabeAnfordern(_prev: Ergebnis, fd: FormData): Promise<
   const zusatz = r.wert.zurueckgezogen.length
     ? ` Die offene Anforderung für v${r.wert.zurueckgezogen.join(', v')} wurde zurückgezogen.`
     : '';
+  const name = demoPersonen.person(empfaenger.data)?.name ?? 'der gesetzlichen Vertretung';
   return {
-    ok: `Freigabe bei ${gv.name} angefordert; der Bestätigungscode liegt im Postausgang.${zusatz}`,
+    ok: `Freigabe bei ${name} angefordert; der Bestätigungscode liegt im Postausgang.${zusatz}`,
   };
 }

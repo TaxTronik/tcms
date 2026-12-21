@@ -10,6 +10,7 @@
 // =============================================================================
 
 import { randomBytes } from 'node:crypto';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEMO_IDS, DEMO_TENANT_ID } from '@tcms/db/demo';
 import { mitTenant } from '@tcms/db';
@@ -39,6 +40,8 @@ vi.mock('next/navigation', () => ({
     throw new Umleitung('404');
   },
 }));
+// Kopfzeile mit Stichtagsauswahl braucht den Router; für die Formulare der Seite ohne Belang.
+vi.mock('@/components/tcms/kopf', () => ({ TcmsKopf: () => null }));
 
 const { erzeugeCookie } = await import('../sitzung-regeln');
 const { speichereSchritt } = await import('./setup');
@@ -46,6 +49,9 @@ const beschreibung = await import('./beschreibung');
 const freigaben = await import('./freigaben');
 const { ladeEinrichtung } = await import('../setup-daten');
 const { ladeBeschreibungsDaten } = await import('../beschreibung-daten');
+const { default: Beschreibungsseite } = await import(
+  '../../app/staff/clients/[id]/tcms/beschreibung/page'
+);
 
 const als = (personId: string) => {
   sitzung = erzeugeCookie(personId);
@@ -66,17 +72,27 @@ const umleitung = async (p: Promise<unknown>): Promise<string> => {
 };
 const imDemo = <T>(fn: Parameters<typeof mitTenant<T>>[1]) => mitTenant(DEMO_TENANT_ID, fn);
 const M = DEMO_IDS.bergkamm;
+/** Zweite gesetzliche Vertretung für die Auswahl des Empfängers; nicht Teil des Seeds. */
+const ZWEITE_GV = {
+  mandantId: M,
+  kontaktId: DEMO_IDS.clara,
+  rolle: 'GESETZLICHER_VERTRETER',
+} as const;
+const zuruecksetzen = async () => {
+  await setzeMandantOhneTcmsZurueck(M);
+  await imDemo((tx) => tx.mandantKontaktRolle.deleteMany({ where: ZWEITE_GV }));
+};
 
 describe.skipIf(!AKTIV)('Demo-Actions Einrichtung, Beschreibung, Freigaben', () => {
   beforeAll(async () => {
     process.env['SESSION_SECRET'] ??= randomBytes(32).toString('hex');
     // Schlüssel der Bestätigungscodes (H5): zufällig je Lauf, erst beim ersten Code gelesen.
     process.env['TCMS_CODE_SCHLUESSEL'] ??= randomBytes(32).toString('base64url');
-    await setzeMandantOhneTcmsZurueck(M);
+    await zuruecksetzen();
   });
   afterAll(async () => {
     // Seed-Zustand für andere Suiten (Portfolio: Bergkamm ohne Programm).
-    await setzeMandantOhneTcmsZurueck(M);
+    await zuruecksetzen();
   });
   beforeEach(() => {
     sitzung = '';
@@ -189,9 +205,36 @@ describe.skipIf(!AKTIV)('Demo-Actions Einrichtung, Beschreibung, Freigaben', () 
     expect(await beschreibung.reviewAbschliessen(null, form(abschluss))).toEqual({
       ok: 'Kanzlei-Review für v1.0 abgeschlossen.',
     });
-    expect(await beschreibung.freigabeAnfordern(null, form(ids))).toMatchObject({
-      ok: expect.stringContaining('Freigabe bei Lea Berg angefordert'),
+    // Zwei gesetzliche Vertretungen (#66): Die Seite bietet beide an, die Anforderung geht an die
+    // gewählte Person. Clara steht nach Namen vorn, Lea nach Anlagedatum.
+    await imDemo((tx) => tx.mandantKontaktRolle.create({ data: ZWEITE_GV }));
+    const html = renderToStaticMarkup(
+      await Beschreibungsseite({
+        params: Promise.resolve({ id: M }),
+        searchParams: Promise.resolve({}),
+      }),
+    );
+    const auswahl = /<select[^>]*name="empfaengerId"[^>]*>(.*?)<\/select>/.exec(html)?.[1] ?? '';
+    expect([...auswahl.matchAll(/value="([^"]+)"/g)].map((m) => m[1])).toEqual([
+      DEMO_IDS.lea,
+      DEMO_IDS.clara,
+    ]);
+    // Ohne Auswahl oder mit einer anderen Person entsteht keine Anforderung.
+    expect(await beschreibung.freigabeAnfordern(null, form(ids))).toEqual({
+      fehler: 'Bitte eine gesetzliche Vertretung wählen.',
     });
+    expect(
+      await beschreibung.freigabeAnfordern(null, form({ ...ids, empfaengerId: DEMO_IDS.nils })),
+    ).toMatchObject({ fehler: expect.stringContaining('nur eine gesetzliche Vertretung') });
+    expect(
+      await beschreibung.freigabeAnfordern(null, form({ ...ids, empfaengerId: DEMO_IDS.lea })),
+    ).toMatchObject({ ok: expect.stringContaining('Freigabe bei Lea Berg angefordert') });
+    const anforderung = await imDemo((tx) =>
+      tx.freigabe.findFirstOrThrow({
+        where: { art: 'BESCHREIBUNG', status: 'OFFEN', programm: { mandantId: M } },
+      }),
+    );
+    expect(anforderung.empfaengerId).toBe(DEMO_IDS.lea);
     const daten = await ladeBeschreibungsDaten(M, new Date().toISOString().slice(0, 10));
     const v = daten!.versionen.find((x) => x.id === versionId)!;
     expect(v).toMatchObject({

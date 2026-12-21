@@ -14,7 +14,6 @@ import {
   personAkteur,
   type DienstPorts,
   type KontaktRolle,
-  type MandantRolle,
   type NachweisAblage,
   type NachweisVerweis,
   type PersonenVerzeichnis,
@@ -118,23 +117,6 @@ export function zustaendigkeit(mandantId: string): {
 } {
   const m = demoMandant(mandantId);
   return { berufstraegerId: m?.berufstraegerId ?? null, bearbeitungId: m?.bearbeitungId ?? null };
-}
-
-/** Mandantenkontakte mit aktiver Rolle beim Mandanten, nach Name sortiert. */
-export async function kontakteMitRolle(
-  mandantId: string,
-  rolle?: MandantRolle,
-): Promise<{ id: string; name: string; rolle: MandantRolle }[]> {
-  const zeilen = await liesDemo((tx) =>
-    tx.mandantKontaktRolle.findMany({
-      where: { mandantId, aktiv: true, ...(rolle ? { rolle } : {}) },
-      select: { kontaktId: true, rolle: true },
-    }),
-  );
-  return zeilen
-    .map((z) => ({ id: z.kontaktId, name: demoPerson(z.kontaktId)?.name ?? '', rolle: z.rolle }))
-    .filter((z) => z.name)
-    .sort((a, b) => a.name.localeCompare(b.name, 'de'));
 }
 
 /** Statisches Personenverzeichnis der Demo (im Zielbild: kanzleikonsole). */

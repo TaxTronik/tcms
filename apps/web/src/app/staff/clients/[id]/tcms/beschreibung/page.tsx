@@ -36,7 +36,12 @@ import {
   type BeschreibungStatus,
   type VersionRoh,
 } from '@/server/beschreibung-daten';
-import { personKurzname, personName } from '@/server/kontext';
+import {
+  gesetzlicheVertretungen,
+  personKurzname,
+  personName,
+  type PersonKurz,
+} from '@/server/kontext';
 import { NUR_AKTUELL, ladeStaffSeite } from '@/server/seite';
 import { tagesende } from '@/server/zeit';
 
@@ -168,7 +173,7 @@ export default async function BeschreibungSeite({
   );
   const offeneFreigabe =
     daten.freigaben.filter((f) => f.refId === v.id && f.status === 'OFFEN').at(-1) ?? null;
-  const gv = ctx.mandantPersonen.find((p) => p.mandantRolle === 'GESETZLICHER_VERTRETER') ?? null;
+  const vertretungen = gesetzlicheVertretungen(ctx);
 
   const ref = ABSCHNITTE.findIndex((a) => a.key === vorlage.key);
   const naechste = ABSCHNITTE[ref + 1];
@@ -194,7 +199,7 @@ export default async function BeschreibungSeite({
             gesperrt={ctx.historisch ? NUR_AKTUELL : 'Nur zuständige Personen'}
             reviewGrund={reviewGrund}
             andereBeimMandanten={andereBeimMandanten.map((x) => x.nummer)}
-            gvName={gv?.name ?? null}
+            vertretungen={vertretungen}
           />
         </div>
       </div>
@@ -213,7 +218,7 @@ export default async function BeschreibungSeite({
               Zur Freigabe bei{' '}
               {offeneFreigabe
                 ? personName(ctx, offeneFreigabe.empfaengerId)
-                : (gv?.name ?? 'der gesetzlichen Vertretung')}
+                : 'der gesetzlichen Vertretung'}
             </strong>{' '}
             seit {fmtDatumZeit(v.freigabeAngefordertAm)}.{' '}
             {offeneFreigabe?.hatCode && offeneFreigabe.codeAblauf
@@ -562,7 +567,7 @@ function Statusaktionen({
   gesperrt,
   reviewGrund,
   andereBeimMandanten,
-  gvName,
+  vertretungen,
 }: {
   mandantId: string;
   v: VersionRoh & { anzeige: BeschreibungStatus };
@@ -570,7 +575,8 @@ function Statusaktionen({
   gesperrt: string;
   reviewGrund: string | null;
   andereBeimMandanten: string[];
-  gvName: string | null;
+  /** Aktive gesetzliche Vertretungen: wählbare Empfänger der Freigabe. */
+  vertretungen: PersonKurz[];
 }) {
   const anfordernGesperrt = 'Erst nach durchlaufener Kanzlei-Review';
   const id = (
@@ -656,10 +662,13 @@ function Statusaktionen({
         </>
       );
     }
+    const sperre = !darf
+      ? gesperrt
+      : vertretungen.length === 0
+        ? 'Für diesen Mandanten ist keine gesetzliche Vertretung erfasst'
+        : null;
     const hinweis = [
-      gvName
-        ? `Empfänger: ${gvName} (gesetzliche Vertretung), Bestätigung per E-Mail-Code`
-        : 'Keine gesetzliche Vertretung erfasst',
+      'Die gewählte Person bestätigt per E-Mail-Code',
       andereBeimMandanten.length
         ? `Die offene Anforderung für v${andereBeimMandanten.join(', v')} wird zurückgezogen`
         : null,
@@ -676,13 +685,26 @@ function Statusaktionen({
           style={{ alignItems: 'flex-end' }}
         >
           {id}
-          <SubmitButton
-            className="btn-primary"
-            disabled={!darf || !gvName}
-            title={!darf ? gesperrt : hinweis}
-          >
-            <Icon name="Send" className="tx-icon-xs" /> Freigabe beim Mandanten anfordern
-          </SubmitButton>
+          <div className="row-s">
+            <select
+              className="input"
+              name="empfaengerId"
+              aria-label="Empfänger der Freigabe (gesetzliche Vertretung)"
+              disabled={!!sperre}
+              title={sperre ?? 'Empfänger der Freigabe'}
+              defaultValue={vertretungen[0]?.id ?? ''}
+            >
+              {vertretungen.length === 0 ? <option value="">—</option> : null}
+              {vertretungen.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name} (gesetzliche Vertretung)
+                </option>
+              ))}
+            </select>
+            <SubmitButton className="btn-primary" disabled={!!sperre} title={sperre ?? hinweis}>
+              <Icon name="Send" className="tx-icon-xs" /> Freigabe beim Mandanten anfordern
+            </SubmitButton>
+          </div>
           {andereBeimMandanten.length ? (
             <span className="text-11 text-muted mt-1">
               Offene Anforderung v{andereBeimMandanten.join(', v')} wird zurückgezogen.
