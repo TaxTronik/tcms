@@ -11,12 +11,15 @@ export function AbschnittEditor({
   mandantId,
   versionId,
   abschnitt,
+  bisher,
   quelle,
   abbrechenHref,
 }: {
   mandantId: string;
   versionId: string;
   abschnitt: Abschnitt;
+  /** SHA-256 des gezeigten Abschnitts (gesehener Stand, TS-05). */
+  bisher: string;
   quelle: BausteinQuelle;
   abbrechenHref: string;
 }) {
@@ -37,6 +40,7 @@ export function AbschnittEditor({
       <input type="hidden" name="mandantId" value={mandantId} />
       <input type="hidden" name="versionId" value={versionId} />
       <input type="hidden" name="key" value={abschnitt.key} />
+      <input type="hidden" name="bisher" value={bisher} />
       {/* Aufbau des Abschnitts beim Öffnen: ordnet Textfelder und Entfernen-Haken den Blöcken zu. */}
       <input
         type="hidden"

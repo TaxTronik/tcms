@@ -358,6 +358,7 @@ export default async function BeschreibungSeite({
                 mandantId={id}
                 versionId={v.id}
                 abschnitt={abschnitt}
+                bisher={v.abschnittMerkmale?.find((m) => m.key === abschnitt.key)?.sha256 ?? ''}
                 quelle={quelle}
                 abbrechenHref={href({})}
               />

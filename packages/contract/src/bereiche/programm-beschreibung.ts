@@ -879,6 +879,13 @@ export const BeschreibungVersionViewSchema = z
      * Kanzlei-Review nennt ihn als gesehenen Stand (TS-05); im historischen Stand `null`.
      */
     abschnitteSha256: z.string().nullable(),
+    /**
+     * SHA-256 je Abschnitt, wie ihn die Antwort zeigt (kanonisches JSON): `bisher` beim
+     * Speichern dieses Abschnitts (TS-05); im historischen Stand `null`.
+     */
+    abschnittMerkmale: z
+      .array(z.object({ key: BeschreibungAbschnittKeySchema, sha256: z.string() }).strict())
+      .nullable(),
   })
   .strict();
 export type BeschreibungVersionView = z.infer<typeof BeschreibungVersionViewSchema>;
@@ -942,24 +949,41 @@ export const BeschreibungViewSchema = z
 export type BeschreibungView = z.infer<typeof BeschreibungViewSchema>;
 
 const versionPfad = { mandantId: uuid, versionId: objektId };
+/** SHA-256 (hex, klein) eines gesehenen Texts (TS-05). */
+const gesehenSha256 = z.string().regex(/^[0-9a-f]{64}$/);
 
 export const BeschreibungVersionAnlegenEingabeSchema = z.object({ mandantId: uuid }).strict();
 export const BeschreibungVersionAnlegenErgebnisSchema = z
   .object({ versionId: z.string(), nummer: z.string(), basis: z.string().nullable() })
   .strict();
 
+/**
+ * Abschnitt eines Entwurfs speichern (ersetzt ihn vollständig): `bisher` ist der SHA-256 des
+ * Abschnitts, auf dem die Eingabe beruht (`abschnittMerkmale` aus dem Lesen bzw. `sha256` des
+ * letzten Speicherns). Unter der Sperre der Version verglichen; hat eine andere Person den
+ * Abschnitt inzwischen geändert, antwortet der Dienst `KONFLIKT` statt deren Text zu
+ * überschreiben (TS-05). Änderungen an anderen Abschnitten stören nicht.
+ */
 export const AbschnittSpeichernBodySchema = z
   .object({
     key: BeschreibungAbschnittKeySchema,
     bloecke: z.array(BeschreibungBlockSchema).min(1).max(BESCHREIBUNG_MAX_BLOECKE),
+    bisher: gesehenSha256,
   })
   .strict();
 export const AbschnittSpeichernEingabeSchema =
   AbschnittSpeichernBodySchema.extend(versionPfad).strict();
 export type AbschnittSpeichernEingabe = z.infer<typeof AbschnittSpeichernEingabeSchema>;
 export const AbschnittSpeichernErgebnisSchema = z
-  .object({ versionId: z.string(), nummer: z.string(), geaendert: z.boolean() })
+  .object({
+    versionId: z.string(),
+    nummer: z.string(),
+    geaendert: z.boolean(),
+    /** SHA-256 des nun gespeicherten Abschnitts (`bisher` beim nächsten Speichern). */
+    sha256: z.string(),
+  })
   .strict();
+export type AbschnittSpeichernErgebnis = z.infer<typeof AbschnittSpeichernErgebnisSchema>;
 
 export const BeschreibungVersionAktionEingabeSchema = z.object(versionPfad).strict();
 export type BeschreibungVersionAktionEingabe = z.infer<
@@ -970,9 +994,7 @@ export type BeschreibungVersionAktionEingabe = z.infer<
  * Lesen). Unter der Sperre der Version verglichen; weicht der Text ab (z. B. zurückgewiesen,
  * geändert und erneut zur Review gegeben), antwortet der Dienst `KONFLIKT`.
  */
-export const ReviewAbschliessenBodySchema = z
-  .object({ abschnitteSha256: z.string().regex(/^[0-9a-f]{64}$/) })
-  .strict();
+export const ReviewAbschliessenBodySchema = z.object({ abschnitteSha256: gesehenSha256 }).strict();
 export const ReviewAbschliessenEingabeSchema =
   ReviewAbschliessenBodySchema.extend(versionPfad).strict();
 export type ReviewAbschliessenEingabe = z.infer<typeof ReviewAbschliessenEingabeSchema>;

@@ -35,7 +35,6 @@ import {
   gibBeschreibungZurReview,
   legeBeschreibungsversionAn,
   schliesseBeschreibungsreviewAb,
-  speichereBeschreibungsabschnitt,
 } from '../../bereiche/programm-beschreibung/beschreibung';
 import { ladePortalFreigaben } from '../../bereiche/programm-beschreibung/freigaben';
 import { ladeOffeneNachrichten } from '../../bereiche/programm-beschreibung/nachrichten';
@@ -49,6 +48,7 @@ import {
   imSystem,
   kontakt,
   system,
+  speichereAbschnitt,
   type Welt,
 } from '../../bereiche/programm-beschreibung/testwelt';
 
@@ -128,7 +128,7 @@ describe.skipIf(!AKTIV)('RT4-T-03 Zeichenregel gilt nicht für einzeilige Titel 
     const v = await im(hbA(w), (ctx) => legeBeschreibungsversionAn(ctx, { mandantId: w.mandantA }));
     const ziel = { mandantId: w.mandantA, versionId: v.versionId };
     await im(hbA(w), (ctx) =>
-      speichereBeschreibungsabschnitt(ctx, {
+      speichereAbschnitt(ctx, {
         ...ziel,
         key: 'kultur',
         bloecke: [{ typ: 'text', text: 'Kultur der Steuerehrlichkeit.' }],

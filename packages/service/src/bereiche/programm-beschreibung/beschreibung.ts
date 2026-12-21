@@ -11,6 +11,9 @@
 //     ändert dann bedingt; gleichzeitige Übergänge → genau einer, der andere
 //     `KONFLIKT`. Neue Versionen sperren die Programmzeile; die Nummer ist je
 //     Programm eindeutig.
+//   - Abschnitt speichern nennt den gesehenen Abschnitt (SHA-256), verglichen
+//     unter der Sperre der Version: Zwei Personen am selben Abschnitt
+//     überschreiben sich nicht unbemerkt; verschiedene Abschnitte stören sich nicht.
 //   - Review-Abschluss durch eine zweite Person: Keine Person, die Abschnitte
 //     der Version geändert hat (ohne Änderung: wer sie angelegt hat), schließt
 //     ab; ermittelt unter der Sperre in derselben Transaktion. Der Abschluss
@@ -35,6 +38,7 @@ import {
   ReviewAbschliessenEingabeSchema,
   ReviewZurueckweisenEingabeSchema,
   type AbschnittSpeichernEingabe,
+  type AbschnittSpeichernErgebnis,
   type BeschreibungFreigabeAnfordernEingabe,
   type BeschreibungFreigabeAnfordernErgebnis,
   type BeschreibungLesenEingabe,
@@ -124,6 +128,11 @@ async function bearbeitendeVon(
 /** SHA-256 der Abschnitte (kanonisches JSON, wie der Snapshot): gesehener Text der Review. */
 export function abschnitteSha256(abschnitte: readonly Abschnitt[]): string {
   return snapshotHash(abschnitte);
+}
+
+/** SHA-256 eines Abschnitts: gesehener Stand beim Speichern (TS-05). */
+export function abschnittSha256(abschnitt: Abschnitt): string {
+  return snapshotHash(abschnitt);
 }
 
 const ergebnis = (
@@ -236,6 +245,9 @@ export async function ladeBeschreibung(
       letzteBearbeitung: b.letzte,
       bearbeitende: b.alle,
       abschnitteSha256: h ? null : abschnitteSha256(abschnitte),
+      abschnittMerkmale: h
+        ? null
+        : abschnitte.map((a) => ({ key: a.key, sha256: abschnittSha256(a) })),
     };
   };
 
@@ -370,10 +382,15 @@ export async function legeBeschreibungsversionAn(
 // Abschnitt im Entwurf speichern
 // ---------------------------------------------------------------------------
 
+/**
+ * Ersetzt einen Abschnitt des Entwurfs, aber nur auf dem gesehenen Stand (`bisher`, unter
+ * der Sperre der Version verglichen, TS-05); sonst `KONFLIKT`. Steht der gesendete Inhalt
+ * schon dort (z. B. Wiederholung derselben Anfrage), ist nichts zu tun.
+ */
 export async function speichereBeschreibungsabschnitt(
   ctx: DienstKontext,
   eingabe: AbschnittSpeichernEingabe,
-): Promise<{ versionId: string; nummer: string; geaendert: boolean }> {
+): Promise<AbschnittSpeichernErgebnis> {
   const e = pruefeEingabe(AbschnittSpeichernEingabeSchema, eingabe);
   const mandantId = e.mandantId.toLowerCase();
   await kanzleiZugriff(ctx, mandantId, true);
@@ -397,12 +414,21 @@ export async function speichereBeschreibungsabschnitt(
   const abschnitte = normalisiereAbschnitte(v.abschnitte);
   const idx = abschnitte.findIndex((a) => a.key === e.key);
   const alt = abschnitte[idx]!;
-  if (JSON.stringify(bloecke) === JSON.stringify(alt.bloecke)) {
-    return { versionId: v.id, nummer: v.nummer, geaendert: false };
+  const neu: Abschnitt = { key: alt.key, bloecke };
+  const altSha256 = abschnittSha256(alt);
+  const sha256 = abschnittSha256(neu);
+  if (sha256 === altSha256) {
+    return { versionId: v.id, nummer: v.nummer, geaendert: false, sha256 };
+  }
+  if (altSha256 !== e.bisher) {
+    throw new DienstFehler(
+      'KONFLIKT',
+      'Dieser Abschnitt wurde seit dem Laden von einer anderen Person geändert. Bitte neu laden und die Änderung erneut vornehmen.',
+    );
   }
   const zeichen = (bl: Abschnitt['bloecke']) =>
     bl.reduce((s, b) => s + (b.typ === 'text' ? b.text.trim().length : 0), 0);
-  abschnitte[idx] = { key: alt.key, bloecke };
+  abschnitte[idx] = neu;
   return mitAudit(ctx, async (tx) => {
     const r = await tx.beschreibungVersion.updateMany({
       where: { id: v.id, status: 'ENTWURF' },
@@ -410,7 +436,7 @@ export async function speichereBeschreibungsabschnitt(
     });
     if (r.count !== 1) throw new DienstFehler('KONFLIKT', 'Die Version ist kein Entwurf mehr.');
     return {
-      wert: { versionId: v.id, nummer: v.nummer, geaendert: true },
+      wert: { versionId: v.id, nummer: v.nummer, geaendert: true, sha256 },
       protokoll: {
         aktion: AKTION_ABSCHNITT,
         objektTyp: 'BeschreibungVersion',

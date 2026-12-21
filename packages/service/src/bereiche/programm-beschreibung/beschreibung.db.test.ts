@@ -48,6 +48,7 @@ import {
   TEST_PORTS,
   warteAufSperrwartende,
   zweiteVerbindung,
+  speichereAbschnitt,
   type Welt,
 } from './testwelt';
 import { personen, richteEin, SCHRITT1 } from './testprogramm';
@@ -86,9 +87,7 @@ describe.skipIf(!AKTIV)('CMS-Beschreibung (Service, PostgreSQL)', () => {
   const neueVersion = (a = hbA(w), mandantId = w.mandantA) =>
     im(a, (ctx) => legeBeschreibungsversionAn(ctx, { mandantId }));
   const abschnitt = (versionId: string, t: string, a = hbA(w)) =>
-    im(a, (ctx) =>
-      speichereBeschreibungsabschnitt(ctx, { ...v(versionId), key: 'kultur', bloecke: text(t) }),
-    );
+    im(a, (ctx) => speichereAbschnitt(ctx, { ...v(versionId), key: 'kultur', bloecke: text(t) }));
 
   /** Version bis „Review abgeschlossen" (Text von hb, Review durch bt). */
   async function bisReview(): Promise<string> {
@@ -138,14 +137,14 @@ describe.skipIf(!AKTIV)('CMS-Beschreibung (Service, PostgreSQL)', () => {
     ]) {
       const f = await fehlerVon(
         im(hbA(w), (ctx) =>
-          speichereBeschreibungsabschnitt(ctx, { ...v(erste), key: 'kultur', bloecke } as never),
+          speichereAbschnitt(ctx, { ...v(erste), key: 'kultur', bloecke } as never),
         ),
       );
       expect(f.code).toBe('UNGUELTIG');
     }
     const k = await fehlerVon(
       im(hbA(w), (ctx) =>
-        speichereBeschreibungsabschnitt(ctx, {
+        speichereAbschnitt(ctx, {
           ...v(erste),
           key: 'fremd',
           bloecke: text('x'),
@@ -548,7 +547,7 @@ describe.skipIf(!AKTIV)('CMS-Beschreibung (Service, PostgreSQL)', () => {
     const n = await im(m.hb, (ctx) => legeBeschreibungsversionAn(ctx, { mandantId: m.mandantId }));
     const ab = (t: string, a: Parameters<typeof im>[0]) =>
       im(a, (ctx) =>
-        speichereBeschreibungsabschnitt(ctx, {
+        speichereAbschnitt(ctx, {
           ...vom(m.mandantId, n.versionId),
           key: 'kultur',
           bloecke: text(t),
@@ -584,9 +583,7 @@ describe.skipIf(!AKTIV)('CMS-Beschreibung (Service, PostgreSQL)', () => {
     const n = await im(m.hb, (ctx) => legeBeschreibungsversionAn(ctx, { mandantId: m.mandantId }));
     const id = vom(m.mandantId, n.versionId);
     const ab = (t: string) =>
-      im(m.hb, (ctx) =>
-        speichereBeschreibungsabschnitt(ctx, { ...id, key: 'kultur', bloecke: text(t) }),
-      );
+      im(m.hb, (ctx) => speichereAbschnitt(ctx, { ...id, key: 'kultur', bloecke: text(t) }));
     await ab('Erster Text zur Review.');
     await im(m.hb, (ctx) => gibBeschreibungZurReview(ctx, id));
     // B lädt die Version (gesehener Text) …
@@ -615,6 +612,80 @@ describe.skipIf(!AKTIV)('CMS-Beschreibung (Service, PostgreSQL)', () => {
       schliesseBeschreibungsreviewAb(ctx, { ...id, abschnitteSha256: neu }),
     );
     expect(r.status).toBe('KANZLEI_REVIEW');
+  });
+
+  it('Abschnitt speichern nur auf dem gesehenen Stand: kein stilles Überschreiben (TS-05)', async () => {
+    const m = await eigenerMandant();
+    const n = await im(m.hb, (ctx) => legeBeschreibungsversionAn(ctx, { mandantId: m.mandantId }));
+    const id = vom(m.mandantId, n.versionId);
+    const sichern = (a: Parameters<typeof im>[0], key: 'kultur' | 'ziele', t: string, b: string) =>
+      im(a, (ctx) =>
+        speichereBeschreibungsabschnitt(ctx, { ...id, key, bloecke: text(t), bisher: b }),
+      );
+    const lade = async (a: Parameters<typeof im>[0]) => {
+      const v0 = (
+        await im(a, (ctx) => ladeBeschreibung(ctx, { mandantId: m.mandantId }))
+      ).versionen.at(-1)!;
+      return {
+        text: (key: string) => v0.abschnitte.find((x) => x.key === key)!.bloecke,
+        merkmal: (key: string) => v0.abschnittMerkmale!.find((x) => x.key === key)!.sha256,
+      };
+    };
+    // Beide laden denselben Entwurf; die Hauptbearbeitung speichert zuerst.
+    const [seiteA, seiteB] = [await lade(m.a), await lade(m.hb)];
+    const b1 = await sichern(
+      m.hb,
+      'kultur',
+      'Langer Text der Bearbeitung.',
+      seiteB.merkmal('kultur'),
+    );
+    expect(b1.geaendert).toBe(true);
+    const f = await fehlerVon(
+      sichern(m.a, 'kultur', 'Kleine Korrektur vom alten Stand.', seiteA.merkmal('kultur')),
+    );
+    expect(f.code).toBe('KONFLIKT');
+    expect(f.message).toContain('neu laden');
+    const danach = await lade(m.a);
+    expect(danach.text('kultur')).toEqual(text('Langer Text der Bearbeitung.'));
+    // Das Ergebnis des Speicherns ist das Merkmal der nächsten Änderung (ohne neues Laden).
+    expect(b1.sha256).toBe(danach.merkmal('kultur'));
+    const b2 = await sichern(m.hb, 'kultur', 'Noch ein Satz.', b1.sha256);
+    expect(b2.geaendert).toBe(true);
+    // Verschiedene Abschnitte stören sich nicht: A speichert einen anderen vom alten Stand.
+    const z = await sichern(m.a, 'ziele', 'Ziele der Berufsträgerin.', seiteA.merkmal('ziele'));
+    expect(z.geaendert).toBe(true);
+    // Wiederholung derselben Anfrage: Der Inhalt steht schon dort, kein Konflikt, kein Audit.
+    const nochmal = await sichern(m.hb, 'kultur', 'Noch ein Satz.', b1.sha256);
+    expect(nochmal).toMatchObject({ geaendert: false, sha256: b2.sha256 });
+    const ende = await lade(m.a);
+    expect(ende.text('kultur')).toEqual(text('Noch ein Satz.'));
+    expect(ende.text('ziele')).toEqual(text('Ziele der Berufsträgerin.'));
+    // Nur die drei angenommenen Änderungen stehen im Audit.
+    const audit = (await auditZu(w, n.versionId)).filter(
+      (x) => x.aktion === 'tcms.beschreibung.abschnitt_geaendert',
+    );
+    expect(audit.map((x) => x.actorId)).toEqual([w.hb, w.hb, w.bt]);
+  });
+
+  it('zwei gleichzeitige Speicherungen desselben Abschnitts: genau eine gilt', async () => {
+    const m = await eigenerMandant();
+    const n = await im(m.hb, (ctx) => legeBeschreibungsversionAn(ctx, { mandantId: m.mandantId }));
+    const id = vom(m.mandantId, n.versionId);
+    const v0 = (
+      await im(m.a, (ctx) => ladeBeschreibung(ctx, { mandantId: m.mandantId }))
+    ).versionen.at(-1)!;
+    const bisher = v0.abschnittMerkmale!.find((x) => x.key === 'kultur')!.sha256;
+    const lauf = (a: Parameters<typeof im>[0], t: string, client?: PrismaClient) => () =>
+      im(
+        a,
+        (ctx) =>
+          speichereBeschreibungsabschnitt(ctx, { ...id, key: 'kultur', bloecke: text(t), bisher }),
+        client,
+      );
+    const r = nurEinErfolg(
+      await gleichzeitig(w, [lauf(m.a, 'Text eins.'), lauf(m.hb, 'Text zwei.', zweite)]),
+    );
+    expect(r.fehlerCode).toBe('KONFLIKT');
   });
 
   it('neue Version und Freigabe nur für ein eingerichtetes Programm (Befund 59)', async () => {
@@ -650,7 +721,7 @@ describe.skipIf(!AKTIV)('CMS-Beschreibung (Service, PostgreSQL)', () => {
       );
       const id = vom(m.mandantId, n.versionId);
       await im(m.hb, (ctx) =>
-        speichereBeschreibungsabschnitt(ctx, { ...id, key: 'kultur', bloecke: text(randomUUID()) }),
+        speichereAbschnitt(ctx, { ...id, key: 'kultur', bloecke: text(randomUUID()) }),
       );
       await im(m.hb, (ctx) => gibBeschreibungZurReview(ctx, id));
       await im(m.a, async (ctx) => schliesseBeschreibungsreviewAb(ctx, await gesehen(ctx.tx, id)));
@@ -726,7 +797,7 @@ describe.skipIf(!AKTIV)('CMS-Beschreibung (Service, PostgreSQL)', () => {
     );
     const id = vom(m.mandantId, n.versionId);
     await im(hb, (ctx) =>
-      speichereBeschreibungsabschnitt(ctx, { ...id, key: 'kultur', bloecke: text('Kultur') }),
+      speichereAbschnitt(ctx, { ...id, key: 'kultur', bloecke: text('Kultur') }),
     );
     await imUhr(hb, '2026-10-25', (ctx) => gibBeschreibungZurReview(ctx, id));
     await imUhr(a, '2026-10-25', async (ctx) =>

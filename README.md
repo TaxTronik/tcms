@@ -592,6 +592,11 @@ Rechte prüft `packages/service`, Eingaben und Antworten in
 | POST    | `…/portal/freigaben/:freigabeId/code` bzw. `freigeben` | adressierte gesetzliche Vertretung; Code höchstens 5-mal je Stunde; `409` mit `konflikt`                 |
 | POST    | `…/portal/freigaben/:freigabeId/kenntnisnahme`         | adressierte Person                                                                                       |
 
+Abschnitt speichern (`…/versionen/:id/abschnitte`) verlangt `bisher`: den SHA-256 des gesehenen
+Abschnitts (`abschnittMerkmale` je Version aus dem Lesen bzw. `sha256` des letzten Speicherns). Hat
+eine andere Person denselben Abschnitt inzwischen geändert, antwortet der Dienst `409`, statt deren
+Text zu überschreiben; Änderungen an anderen Abschnitten stören nicht.
+
 Die lebenden Bausteine der Beschreibung (`bausteine`, Portal `live`) sind streng (`BausteinSatzSchema`:
 jedes Feld Pflicht, keine Zusatzfelder); neue Snapshots friert der Dienst nur in dieser Form ein.
 Eingefrorene Inhalte liest der Vertrag tolerant (`BausteinSatzSnapshotSchema`), weil ihr SHA-256 sie

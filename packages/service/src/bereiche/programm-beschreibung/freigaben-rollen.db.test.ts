@@ -18,7 +18,6 @@ import {
   gibBeschreibungZurReview,
   legeBeschreibungsversionAn,
   schliesseBeschreibungsreviewAb,
-  speichereBeschreibungsabschnitt,
 } from './beschreibung';
 import { legeProgrammAn } from './einrichtung';
 import { adressiereFreigabeNeu, erteileFreigabe, fordereFreigabeCodeAn } from './freigaben';
@@ -32,6 +31,7 @@ import {
   kontakt,
   neuerMandant,
   zweiteVerbindung,
+  speichereAbschnitt,
   type Welt,
 } from './testwelt';
 
@@ -78,7 +78,7 @@ describe.skipIf(!AKTIV)('Freigaben: Rollen unter der Sperre der Rollenpflege', (
     const v = await im(bt, (ctx) => legeBeschreibungsversionAn(ctx, { mandantId }));
     const ziel = { mandantId, versionId: v.versionId };
     await im(bt, (ctx) =>
-      speichereBeschreibungsabschnitt(ctx, {
+      speichereAbschnitt(ctx, {
         ...ziel,
         key: 'kultur',
         bloecke: [{ typ: 'text', text: 'Kultur der Steuerehrlichkeit.' }],

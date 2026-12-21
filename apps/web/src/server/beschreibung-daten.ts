@@ -49,6 +49,8 @@ export interface VersionRoh {
   bearbeitende: string[];
   /** SHA-256 der gezeigten Abschnitte (gesehener Text beim Review-Abschluss). */
   abschnitteSha256: string | null;
+  /** SHA-256 je Abschnitt (gesehener Stand beim Speichern); historisch null. */
+  abschnittMerkmale: { key: string; sha256: string }[] | null;
   /** Historischer Stand: Abschnitte nach dem Stichtag geändert (heutiger Text). */
   abschnitteSpaeterGeaendert: boolean;
 }
