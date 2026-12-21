@@ -35,6 +35,20 @@ describe('Dockerfile und Build-Kontext', () => {
     expect(pruefe(DOCKERFILE, KONTEXT)).toEqual([]);
   });
 
+  it('das Node-Basisimage trägt die Node-Version aus .nvmrc', () => {
+    const nvmrc = readFileSync(new URL('../../../../.nvmrc', import.meta.url), 'utf8').trim();
+    expect(BASIS.NODE_IMAGE).toMatch(/^node:\d+\.\d+\.\d+-alpine[0-9.]+@sha256:[0-9a-f]{64}$/);
+    expect(BASIS.NODE_IMAGE.slice('node:'.length).split('-')[0]).toBe(nvmrc);
+  });
+
+  it('Entwicklung und CI verwenden dasselbe PostgreSQL-Image wie das Migrationsimage', () => {
+    for (const datei of ['docker-compose.yml', '.forgejo/workflows/ci.yml']) {
+      const text = readFileSync(new URL(`../../../../${datei}`, import.meta.url), 'utf8');
+      const images = [...text.matchAll(/^\s*image:\s*(postgres\S*)\s*$/gm)].map((m) => m[1]);
+      expect(images, datei).toEqual([BASIS.POSTGRES_IMAGE]);
+    }
+  });
+
   it('der Kontext enthält keine .env, Tests, Seeds, Demo-Quellen und keine Doku', () => {
     expect(KONTEXT).toContain('apps/api/src/server.ts');
     expect(KONTEXT).toContain('packages/db/prisma/migrations/20261019000000_init/migration.sql');

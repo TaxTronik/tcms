@@ -17,16 +17,62 @@ export const EINGABE_FEHLERCODES = ['22P05', '22021', '22P02'] as const;
 export type EingabeFehlercode = (typeof EINGABE_FEHLERCODES)[number];
 
 /**
- * Zeitlimits der Transaktion (`mitTenant`, Befund 33):
+ * Zeitlimits der Transaktion (`mitTenant`, Befund 33). SQLSTATE der Datenbank:
  *
  *   55P03  lock_not_available   `lock_timeout`: zu lange auf eine Sperre gewartet
  *   57014  query_canceled       `statement_timeout`: Anweisung zu lange gelaufen
  *
- * Dienst und Dienstkern antworten darauf `503 ZEITLIMIT` (wiederholbar) statt
- * `500 INTERN`; ins Log nur der Code.
+ * und die Zeitlimits von Prisma, die `mitTenant` als `ZeitlimitFehler` meldet:
+ *
+ *   POOL_WARTEZEIT           keine Verbindung innerhalb von `maxWaitMs` frei
+ *                            (Überlast); die Transaktion hat nie begonnen
+ *   TRANSAKTION_ABGELAUFEN   `timeoutMs` überschritten; Prisma hat zurückgerollt
+ *
+ * In allen Fällen ist nichts geändert. Dienst und Dienstkern antworten darauf
+ * `503 ZEITLIMIT` (wiederholbar) statt `500 INTERN`; ins Log nur der Code.
  */
-export const ZEITLIMIT_FEHLERCODES = ['55P03', '57014'] as const;
+export const ZEITLIMIT_FEHLERCODES = [
+  '55P03',
+  '57014',
+  'POOL_WARTEZEIT',
+  'TRANSAKTION_ABGELAUFEN',
+] as const;
 export type ZeitlimitFehlercode = (typeof ZEITLIMIT_FEHLERCODES)[number];
+
+/** Zeitlimit von Prisma, von `mitTenant` aus P2028 abgeleitet (`transaktionsZeitlimit`). */
+export class ZeitlimitFehler extends Error {
+  constructor(
+    readonly code: Extract<ZeitlimitFehlercode, 'POOL_WARTEZEIT' | 'TRANSAKTION_ABGELAUFEN'>,
+    ursache: unknown,
+  ) {
+    super(`[db] ${code}`, { cause: ursache });
+    this.name = 'ZeitlimitFehler';
+  }
+}
+
+/**
+ * Prisma meldet jeden Fehler seiner Transaktionsverwaltung als P2028: das
+ * vergebliche Warten auf eine Verbindung, das abgelaufene Transaktionslimit,
+ * aber auch Programmierfehler (etwa `tx` nach dem Ende der Transaktion). Nur
+ * die ersten beiden sind Zeitlimits; alles andere bleibt unverändert (`null`).
+ *
+ * `laeuftSeitMs`: Zeit seit dem Start des Callbacks, `null` = nie gestartet. Bei
+ * Ablauf nennt Prisma Limit und Dauer in `meta`; kennt es die Transaktion nicht
+ * mehr (es merkt sich nur die letzten 100), entscheidet die eigene Messung.
+ */
+export function transaktionsZeitlimit(
+  e: unknown,
+  laeuftSeitMs: number | null,
+  limitMs: number,
+): ZeitlimitFehler | null {
+  const f = e as { code?: unknown; meta?: { timeout?: unknown } } | null | undefined;
+  if (f?.code !== 'P2028') return null;
+  if (laeuftSeitMs === null) return new ZeitlimitFehler('POOL_WARTEZEIT', e);
+  if (typeof f.meta?.timeout === 'number' || laeuftSeitMs >= limitMs) {
+    return new ZeitlimitFehler('TRANSAKTION_ABGELAUFEN', e);
+  }
+  return null;
+}
 
 /**
  * Erster Code aus `codes` in `code`/`originalCode` des Fehlers und seiner
@@ -55,7 +101,7 @@ export function eingabeFehlercode(e: unknown): EingabeFehlercode | null {
   return sucheCode(e, EINGABE_FEHLERCODES);
 }
 
-/** Code eines Zeitlimits der Datenbank (Sperre, Anweisung), sonst `null`. */
+/** Code eines Zeitlimits (Sperre, Anweisung, Verbindung, Transaktion), sonst `null`. */
 export function zeitlimitFehlercode(e: unknown): ZeitlimitFehlercode | null {
   return sucheCode(e, ZEITLIMIT_FEHLERCODES);
 }

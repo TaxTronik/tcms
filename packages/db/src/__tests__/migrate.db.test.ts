@@ -577,7 +577,8 @@ describe.skipIf(!AKTIV || !SUPER)('tcms-migrate (packages/db/betrieb/migrate.sh)
     const inhalt =
       'CREATE TABLE "einmal" (tenant_id uuid);\nALTER TABLE "einmal" ENABLE ROW LEVEL SECURITY;\n' +
       'ALTER TABLE "einmal" FORCE ROW LEVEL SECURITY;\nCREATE POLICY tcms_tenant ON "einmal" ' +
-      'USING (tenant_id = tcms_aktueller_tenant()) WITH CHECK (tenant_id = tcms_aktueller_tenant());\n';
+      'USING (tenant_id = (SELECT tcms_aktueller_tenant())) ' +
+      'WITH CHECK (tenant_id = (SELECT tcms_aktueller_tenant()));\n';
     const m = mitMigration('29990101000000_einmal', inhalt);
     const ordner = mkdtempSync(join(tmpdir(), 'tcms-psql-lesen-'));
     const echt = (await starte('sh', ['-c', 'command -v psql'], {})).stdout.trim();

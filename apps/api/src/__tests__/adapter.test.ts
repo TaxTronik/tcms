@@ -3,7 +3,7 @@
 // Absolute-Form, doppelte Header, Framing, Verbindung nach 413).
 
 import { connect } from 'node:net';
-import type { AddressInfo } from 'node:net';
+import type { AddressInfo, Socket } from 'node:net';
 import { createAdaptorServer } from '@hono/node-server';
 import { AKTEUR_HEADER, MAX_BODY_BYTES } from '@tcms/contract';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -201,6 +201,37 @@ describe('über @hono/node-server', () => {
       expect(letzte()?.bodyUsed).toBe(true);
     });
   });
+
+  // Neustart oder Zeitlimit des Aufrufers: Weder Dienst noch Datenbank haben einen
+  // Fehler, eine Alarmierung auf `error` bzw. 500 darf nicht anschlagen.
+  for (const [fall, trenne] of [
+    ['schließt', (s: Socket) => s.destroy()],
+    ['bricht hart ab (RST)', (s: Socket) => s.resetAndDestroy()],
+  ] as const) {
+    it(`Client ${fall} mitten im Body: Grund CLIENT_ABBRUCH, kein interner Fehler`, async () => {
+      const ziel = `/v1/mandanten/${MANDANT}/eingang`;
+      const body = '{"text":"Lieferschwelle"}';
+      const { headers } = bestaetigung({ methode: 'POST', ziel, body });
+      const vorher = t.log.length;
+      const socket = connect(port, '127.0.0.1');
+      socket.on('error', () => undefined);
+      socket.write(
+        `POST ${ziel} HTTP/1.1\r\nHost: 127.0.0.1\r\n${kopfzeilen(headers)}` +
+          `Content-Length: ${body.length}\r\n\r\n${body.slice(0, 7)}`,
+      );
+      await new Promise((r) => setTimeout(r, 200));
+      trenne(socket);
+      await expect.poll(() => t.log.length).toBe(vorher + 1);
+      expect(t.log.at(-1)).toMatchObject({
+        stufe: 'info',
+        ereignis: 'anfrage',
+        route: '/v1/mandanten/:mandantId/eingang',
+        fehler: 'UNGUELTIG',
+        grund: 'CLIENT_ABBRUCH',
+        status: 400,
+      });
+    });
+  }
 
   it('Node weist Content-Length zusammen mit Transfer-Encoding ab (Request Smuggling)', async () => {
     const r = await roh(

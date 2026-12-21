@@ -15,9 +15,12 @@ export type * from '@prisma/client';
 
 export {
   aktuellerTenant,
+  ANWEISUNG_MAX_MS,
   erzeugeClient,
   KONTEXT_VERAENDERT,
+  LaufzeitpoolFehler,
   mitTenant,
+  pruefeLaufzeitpool,
   pruefeLaufzeitRolle,
   pruefeLaufzeitverbindung,
   pruefeTenantId,
@@ -27,6 +30,7 @@ export {
   TRANSAKTION_MS,
   TenantFehler,
   tenantSperre,
+  VERBINDUNG_WARTEZEIT_MS,
   type TenantOptionen,
   type Tx,
 } from './tenant';
@@ -37,6 +41,7 @@ export {
   KONFLIKT_FEHLERCODES,
   konfliktFehlercode,
   ZEITLIMIT_FEHLERCODES,
+  ZeitlimitFehler,
   zeitlimitFehlercode,
   type EingabeFehlercode,
   type KonfliktFehlercode,

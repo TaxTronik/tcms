@@ -9,6 +9,17 @@
 
 import { DienstFehler } from '@tcms/contract';
 
+/**
+ * Der Aufrufer hat die Verbindung beendet oder nicht rechtzeitig weitergesendet,
+ * bevor der Body vollständig war. Die Antwort (400) erreicht ihn nicht mehr; im
+ * Log steht der Grund `CLIENT_ABBRUCH` statt eines internen Fehlers.
+ */
+export class ClientAbbruch extends DienstFehler {
+  constructor() {
+    super('UNGUELTIG');
+  }
+}
+
 const DEZIMAL = /^(?:0|[1-9][0-9]{0,15})$/;
 
 /** Prüft nur den Header `Content-Length`; liefert die angegebene Länge oder `null`. */
@@ -38,7 +49,9 @@ export async function leseBodyRoh(anfrage: Request, maxBytes: number): Promise<U
   const teile: Uint8Array[] = [];
   let gelesen = 0;
   for (;;) {
-    const { done, value } = await leser.read();
+    const { done, value } = await leser.read().catch(() => {
+      throw new ClientAbbruch(); // der Strom scheitert nur mit der Verbindung (ECONNRESET)
+    });
     if (done) break;
     gelesen += value.byteLength;
     if (gelesen > maxBytes) {

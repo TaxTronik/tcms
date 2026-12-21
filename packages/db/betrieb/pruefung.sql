@@ -35,7 +35,9 @@ DECLARE
   app oid;
   owner oid;
   r record;
-  tenant_ausdruck CONSTANT text := '(tenant_id = tcms_aktueller_tenant())';
+  -- Unterabfrage: PostgreSQL ermittelt den Tenant einmal je Abfrage, nicht je Zeile.
+  tenant_ausdruck CONSTANT text :=
+    '(tenant_id = ( SELECT tcms_aktueller_tenant() AS tcms_aktueller_tenant))';
 BEGIN
   SELECT oid INTO app FROM pg_catalog.pg_roles WHERE rolname = 'tcms_app';
   SELECT oid INTO owner FROM pg_catalog.pg_roles WHERE rolname = 'tcms_owner';

@@ -217,15 +217,15 @@ export function alsEingabefehler(e: unknown): unknown {
   return eingabeFehlercode(e) ? new DienstFehler('UNGUELTIG', EINGABE_NICHT_SPEICHERBAR) : e;
 }
 
-/** Meldung, wenn die Datenbank die Anfrage nach ihrem Zeitlimit abbricht (Befund 33). */
+/** Meldung, wenn die Anfrage an einem Zeitlimit der Datenbank endet (Befund 33). */
 export const ZEITLIMIT_MELDUNG =
   'Die Anfrage konnte nicht rechtzeitig bearbeitet werden. Bitte erneut versuchen.';
 
 /**
- * Zeitlimit der Datenbank (`zeitlimitFehlercode`: 55P03 Sperre, 57014
- * Anweisung, gesetzt von `mitTenant`) als `ZEITLIMIT` statt als roher Fehler
- * (sonst `500 INTERN`); alle anderen Fehler unverändert. Die Transaktion ist
- * zurückgerollt; die Meldung nennt keine Interna.
+ * Zeitlimit der Datenbank (`zeitlimitFehlercode`: Sperre, Anweisung, Verbindung,
+ * Transaktion; alle aus `mitTenant`) als `ZEITLIMIT` statt als roher Fehler
+ * (sonst `500 INTERN`); alle anderen Fehler unverändert. Die Transaktion hat
+ * nie begonnen oder ist zurückgerollt; die Meldung nennt keine Interna.
  */
 export function alsZeitlimit(e: unknown): unknown {
   if (e instanceof DienstFehler) return e;

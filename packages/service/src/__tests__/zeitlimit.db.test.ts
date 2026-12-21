@@ -15,9 +15,10 @@ import {
   im,
   imSystem,
   system,
+  TEST_PORTS,
   type Welt,
 } from '../bereiche/programm-beschreibung/testwelt';
-import { ZEITLIMIT_MELDUNG, type DienstKontext } from '../kontext';
+import { imDienst, ZEITLIMIT_MELDUNG, type DienstKontext } from '../kontext';
 
 const AKTIV = process.env['DB_TESTS'] === '1';
 
@@ -80,6 +81,16 @@ describe.skipIf(!AKTIV)('Dienstkern: Zeitlimits der Datenbank', () => {
       loslassen();
       await halter;
     }
+  });
+
+  it('Person: Transaktionslimit abgelaufen → ZEITLIMIT', async () => {
+    const lauf = async (ctx: DienstKontext) => {
+      await new Promise((r) => setTimeout(r, 300));
+      return ctx.tx.mandant.count();
+    };
+    expect(await ausgang(imDienst(btA(w), TEST_PORTS, lauf, { timeoutMs: 150 }))).toBe(
+      'DienstFehler ZEITLIMIT',
+    );
   });
 
   it('Gegenprobe: ein anderer Abbruch (Division durch null) bleibt unverändert', async () => {

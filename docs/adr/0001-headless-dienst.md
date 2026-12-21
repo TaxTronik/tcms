@@ -152,7 +152,9 @@ nummer)`). Ereignisnummern laufen je Programm, nicht je Kanzlei:
 - Rollen: `tcms_owner` (Eigentümer der Tabellen, nur Migrationen),
   `tcms_app` (Laufzeit, `NOBYPASSRLS`, kein Superuser, nur DML).
   `ALTER TABLE … ENABLE/FORCE ROW LEVEL SECURITY` auf allen Tabellen; Policy
-  `tenant_id = current_setting('tcms.tenant_id', true)::uuid` für alle Befehle.
+  `tenant_id = (SELECT tcms_aktueller_tenant())` für alle Befehle; die Funktion
+  liest `current_setting('tcms.tenant_id', true)::uuid`. Die Unterabfrage lässt
+  PostgreSQL den Tenant einmal je Abfrage statt je gelesener Zeile ermitteln.
 - `mitTenant(tenantId, fn)` öffnet eine Transaktion und setzt
   `set_config('tcms.tenant_id', tenantId, true)`. Ohne gesetzten Tenant sieht
   die App-Rolle nichts. Jede API-Anfrage läuft vollständig in genau einer
@@ -165,12 +167,27 @@ nummer)`). Ereignisnummern laufen je Programm, nicht je Kanzlei:
   transaktionslokal `lock_timeout` = 5 s (Sperren werden sonst nur Millisekunden
   gehalten, die Transaktion ruft kein Netz auf; wer länger wartet, steht hinter
   einer hängenden oder fremden Transaktion, z. B. einer Migration) und
-  `statement_timeout` = halbes Transaktionslimit (15 s; eine einzelne Anweisung
-  endet in der Datenbank, die Verbindung wird frei). Beide sind je Aufruf
+  `statement_timeout` = halbes Transaktionslimit (15 s, höchstens 30 s; eine
+  einzelne Anweisung endet in der Datenbank, die Verbindung wird frei). Beide sind je Aufruf
   einstellbar (`sperrWartezeitMs`, `anweisungsdauerMs`). Die Abbrüche (55P03, 57014) beantworten Dienst und Dienstkern mit `503 ZEITLIMIT` und fester
-  Meldung, ins Log nur der Code. Nicht gesetzt: `idle_in_transaction_session_timeout`
+  Meldung, ins Log nur der Code. Ebenso die beiden Zeitlimits von Prisma, die `mitTenant`
+  aus dessen Sammelcode P2028 ableitet (`ZeitlimitFehler`): keine Verbindung frei, bevor
+  die Transaktion begann (`POOL_WARTEZEIT`, Überlast), und abgelaufenes
+  Transaktionslimit (`TRANSAKTION_ABGELAUFEN`, zurückgerollt). Jedes andere P2028 ist ein
+  Programmierfehler (etwa `tx` nach dem Ende der Transaktion) und bleibt `500`. Nicht gesetzt: `idle_in_transaction_session_timeout`
   (zwischen zwei Anweisungen begrenzt das Prisma-Limit, dessen ROLLBACK dann
   sofort läuft); Poolgröße bleibt der Standard von `pg` (10 je Prozess).
+- Stiller Ausfall der Datenbank (Host, Failover, Netz): Die Zeitlimits oben wirken
+  nur, wenn die Datenbank noch antwortet. Die Verbindungen nutzen deshalb TCP-Keepalive
+  (nach 10 s Stille; das Image bricht eine tote Verbindung nach rund 20 s ab) und 15 s
+  Zeitlimit für den Verbindungsaufbau; der Laufzeitpool gibt eine Anweisung zusätzlich
+  nach 35 s auf (`query_timeout`, über dem höchsten `statement_timeout`). Eine
+  Verbindung, auf der danach noch eine Anweisung offen ist, kommt nie in den Pool
+  zurück: Ihre Transaktion könnte noch offen sein, und die nächste Anfrage bestätigte
+  deren Änderungen mit. `GET /v1/health` prüft neben dem Pool für `akteur_jti` auch den
+  Laufzeitpool (`pruefeLaufzeitpool`): Wird dort keine Verbindung frei, meldet es erst
+  dann `fehler`, wenn seit 60 s (Transaktionslimit plus längste Anweisung) keine Antwort
+  der Datenbank mehr kam – unter bloßer Überlast bleibt es `ok`.
 - Tabelle `akteur_jti (jti PK, exp)`: nicht mandantengebunden, nur INSERT und
   Löschen abgelaufener Einträge.
 - Audit: Kette **je Tenant**; Advisory-Lock je Tenant (nicht global); der Hash
@@ -331,7 +348,8 @@ Routentabelle weisen mehrdeutige Muster ab).
   `404 NICHT_GEFUNDEN` (auch fremder Tenant/Mandant), `409 KONFLIKT`
   (Status hat sich geändert, Doppelentscheidung), `413 ZU_GROSS`,
   `503 ZEITLIMIT` (Zeitlimit der Datenbank – Sperre oder Anweisung, 55P03 bzw.
-  57014, Abschnitt 4 –, nichts geändert, wiederholbar). Wo der
+  57014, keine Verbindung frei oder Transaktionslimit abgelaufen, Abschnitt 4 –,
+  nichts geändert, wiederholbar). Wo der
   Aufrufer den gesehenen Status mitschickt (Feststellung weiterschalten,
   `von`), ist ein auf diesem Stand fachlich gesperrter Schritt `400` mit
   Feldfehler, `409` nur die gleichzeitige Änderung.
@@ -577,6 +595,10 @@ PUBLIC`); ob `tcms_app` andere Datenbanken desselben Clusters erreicht, regelt
   ohne CONNECT; ENABLE+FORCE RLS mit Policy auf allen Tabellen außer Ledger und
   `akteur_jti`. Kein Passwort steht je in einer Kommandozeile (URLs werden in der
   Shell zerlegt und als `PG*`-Umgebung übergeben) oder in der Ausgabe. Kein Seed.
+- Sicherung nur mit einer Rolle, die RLS umgeht (Superuser oder eigene Rolle nur
+  für Sicherungen), nie mit `pg_dump --enable-row-security`: Das endet ohne
+  Fehler, sichert wegen `FORCE` aber keine Zeile der Mandanten. Nach jeder
+  Rücksicherung läuft `tcms-migrate` (README „Sicherung und Rücksicherung“).
 
 **Pflichtvariable `TCMS_CODE_SCHLUESSEL` (nur `tcms-api`, Hinweis H5 aus
 RT4).** Schlüssel der Bestätigungscodes: Gespeichert wird je Code nur ein an

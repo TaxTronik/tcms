@@ -14,7 +14,7 @@ Freigabe per E-Mail-Code und ein Mandantenportal.
 
 ## Voraussetzungen
 
-- Node.js 24 (`.nvmrc`; mindestens 22.12)
+- Node.js 24 (`.nvmrc`; mindestens 24.11)
 - pnpm 12.14.0 – `corepack enable` oder `npm install -g pnpm@12.14.0`
 - Docker Desktop (für PostgreSQL 18, dasselbe Image per Digest wie CI und Betrieb)
 
@@ -104,13 +104,20 @@ schreibgeschützt ansehen.
 | `pnpm api`            | Dienst in der Entwicklung (tsx); Produktion: Image `tcms-api`             |
 | `pnpm typecheck`      | TypeScript in allen Paketen                                               |
 | `pnpm test`           | Fachlogik- und Rechtetests (Vitest)                                       |
-| `pnpm db:migrate`     | neue Migration aus Schemaänderung (Entwicklung)                           |
+| `pnpm db:diff`        | SQL einer Schemaänderung ausgeben (Vorlage einer neuen Migration)²        |
 | `pnpm db:deploy`      | Migrationen einspielen                                                    |
 | `pnpm db:seed`        | Datenbank leeren und Demodaten laden                                      |
 | `pnpm image:pruefen`  | Dockerfile und Build-Kontext statisch prüfen                              |
 | `pnpm vertrag:export` | Commit und SHA-256 der Vertrags- bzw. Domain-Dateien (`VENDOR.json`)      |
 
 ¹ Unter Windows ohne Modus; dort schützen die NTFS-Rechte des Verzeichnisses.
+
+² Vergleicht `schema.prisma` mit der migrierten Datenbank aus `DATABASE_OWNER_URL` und endet bei
+Unterschieden mit Exit 2 (CI verlangt nach den Migrationen einen leeren Abgleich). Neue Migrationen
+entstehen von Hand: Ausgabe in `packages/db/prisma/migrations/<Zeitstempel>_<name>/migration.sql`
+übernehmen, für neue Tabellen Eigentümer, RLS, Policy und Rechte ergänzen, dann `pnpm db:deploy`.
+`prisma migrate dev` ist hier nicht vorgesehen: Es braucht eine Schattendatenbank, die `tcms_owner`
+nicht anlegen darf (P3014), und spielt den Entwurf ohne diese Ergänzungen sofort ein.
 
 ## Datenbank
 
@@ -164,6 +171,10 @@ auf ein Objekt eines anderen Tenants scheitert also schon in der Datenbank.
   Ereignisnummern je Programm eindeutig (`(tenant_id, programmId, nummer)`; bestehende Nummern bleiben). `20261117050000_durchfuehrung_zurueckgewiesen_am` ergänzt `zurueckgewiesenAm` (letzte
   Zurückweisung, fachliche Zeit), damit historische Stichtage zwischen Einreichung und Zurückweisung
   „zur Gegenzeichnung" zeigen (Bestandszeilen bleiben NULL und behalten die frühere Ableitung).
+  `20261221050000_rls_tenant_je_abfrage` formuliert alle Policies als
+  `tenant_id = (SELECT tcms_aktueller_tenant())`: gleiche Wirkung, aber PostgreSQL ermittelt den Tenant
+  einmal je Abfrage statt je Zeile; neue Tabellen verwenden dieselbe Form (Prüfung und DB-Test
+  verlangen sie).
 
 DB-Tests (RLS je Tabelle aus dem Katalog, Rechte, Tenantgrenzen, Audit-Kette bei parallelen
 Schreibern) laufen gegen eine migrierte Datenbank:
@@ -246,7 +257,10 @@ Der Dienst prüft die Konfiguration beim Start und startet nicht bei fehlenden W
 nicht mit bekannten Standardpasswörtern. Danach prüft er mit `pruefeLaufzeitverbindung()` aus
 `@tcms/db`, dass `DATABASE_URL` weder Superuser noch `BYPASSRLS` noch Tabelleneigentümer ist. Den
 Mandantenkontext setzt nur `mitTenant` aus `@tcms/db`; der Dienst nutzt `pg` direkt nur für
-`akteur_jti` und den Ping von `/v1/health` (ohne Tenant). `TCMS_DEMO_TODAY` wirkt im Dienst nicht.
+`akteur_jti` und den Ping von `/v1/health` (ohne Tenant). `/v1/health` meldet `datenbank: "fehler"`
+auch, wenn der Pool der Fachanfragen blockiert ist (seit 60 s keine Antwort der Datenbank,
+`pruefeLaufzeitpool` aus `@tcms/db`); bloße Überlast meldet es nicht. `TCMS_DEMO_TODAY` wirkt im
+Dienst nicht.
 
 Start fehlgeschlagen heißt Exit 1 mit einer JSON-Zeile ohne Werte. Auf `SIGTERM` nimmt der Dienst
 keine Verbindungen mehr an, lässt laufende Anfragen höchstens 20 s zu Ende laufen und endet dann
@@ -671,6 +685,41 @@ TCMS_DB_SUPERUSER_URL=postgresql://postgres@localhost:5433/tcms \
   TCMS_DB_OWNER_URL=postgresql://tcms_owner@localhost:5433/tcms \
   TCMS_DB_OWNER_PASSWORD=… TCMS_DB_APP_PASSWORD=… bash packages/db/betrieb/migrate.sh
 ```
+
+### Sicherung und Rücksicherung
+
+RLS gilt auch für `tcms_owner` (`FORCE`). Gesichert wird deshalb mit einer Rolle, die RLS umgeht: dem
+Superuser oder einer eigenen Rolle nur für Sicherungen (`LOGIN BYPASSRLS`, Mitglied von
+`pg_read_all_data`, `CONNECT` auf die Datenbank; nie `tcms_app` oder `tcms_owner` so erweitern).
+
+```bash
+pg_dump -U <sicherungsrolle> -Fc -f tcms.dump tcms
+pg_restore --data-only --table=AuditEvent -f - tcms.dump | grep -c '^[0-9]'   # > 0, sonst leer
+```
+
+> **Nie `pg_dump --enable-row-security`.** Als `tcms_owner` bricht `pg_dump` ab. Mit diesem Schalter
+> endet es mit Exit 0, die Sicherung enthält aber keine einzige Zeile der Mandanten. Auch der Hinweis
+> in der Fehlermeldung (`NO FORCE ROW LEVEL SECURITY`) ist kein Ausweg: Er schaltet die
+> Mandantentrennung für `tcms_owner` ab.
+
+Rücksicherung immer vollständig in eine leere Datenbank, bei angehaltenem Dienst. Nur die Daten in
+eine migrierte Datenbank zu laden scheitert (Trigger der CMS-Beschreibung, Fremdschlüssel). In einem
+neuen Cluster fehlen die beiden Rollen, ohne sie bricht `pg_restore` ab:
+
+```bash
+psql -U postgres -c 'CREATE ROLE tcms_owner' -c 'CREATE ROLE tcms_app'   # nur im neuen Cluster
+psql -U postgres -c 'CREATE DATABASE tcms TEMPLATE template0'
+pg_restore -U postgres -d tcms --exit-on-error --single-transaction tcms.dump
+```
+
+Danach `tcms-migrate` ausführen: Es richtet Attribute und Passwörter der Rollen und die
+Datenbankrechte ein (beides steht nicht im Dump), spielt neuere Migrationen nach und prüft RLS und
+Rechte. Zuletzt den Dienst starten und je Kanzlei die Audit-Kette prüfen (`POST /v1/audit/pruefen`).
+Die Sicherung enthält offene Nachrichten mit Bestätigungscodes im Klartext und ist so zu schützen wie
+die Datenbank. Nicht enthalten sind `TCMS_CODE_SCHLUESSEL` (ohne ihn gelten offene Codes als
+abgelaufen) und die Dokumente, die bei der kanzleikonsole liegen.
+
+### Prüfung ohne Docker, CI
 
 Ohne Docker prüfbar: `pnpm image:pruefen` (Regeln für Dockerfile und `.dockerignore`: je Basisimage
 genau eine globale, per Digest gepinnte `ARG`, keine Parser-Direktive, kein `ADD`/Heredoc,

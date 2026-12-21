@@ -43,17 +43,26 @@ overrides:
   # pinnt effect 3.20.0. 3.22.4 bleibt im 3.x-Zweig; `prisma generate` und
   # `prisma validate` laden die Konfiguration damit weiter (geprüft).
   effect: '3.22.4'
-  # GHSA-3f6p-5ww8-9rcr (Auth-Plugin-Downgrade) und DoS über komprimierte
-  # Protokolldaten; transitiv über die Prisma-CLI.
-  mysql2: '3.23.1'
+  # GHSA-3f6p-5ww8-9rcr (Auth-Plugin-Downgrade), DoS über komprimierte
+  # Protokolldaten und GHSA-f763-mv98-7rv9 (SQL-Injektion unter
+  # NO_BACKSLASH_ESCAPES, behoben ab 3.25.0); transitiv über die Prisma-CLI.
+  mysql2: '3.26.6'
   # GHSA-w74x-v6f9-j3xg, GHSA-wjr9-j795-jxcr, GHSA-xhq7-xmqj-769h,
   # GHSA-333x-w4r6-6crp (Scheme-Spoofing, Host-Verwechslung, Pfadäquivalenz,
   # Scheme-Injektion); transitiv über ajv unter der Prisma-CLI.
   fast-uri: '3.1.9'
-  # GHSA-g3hv-75wg-m249 (DoS über globparts amplification); transitiv nur über
-  # eslint/typescript-eslint (devDependencies, Lint). 11.x behält die API von
-  # minimatch 10 (geprüft: `pnpm lint` und die Fehlerprobe).
-  minimatch: '11.0.5'
+  # GHSA-g3hv-75wg-m249 (DoS über globparts amplification), GHSA-cf2h-pxjq-68xw,
+  # GHSA-c859-jr93-m5j4, GHSA-hqmv-qgp3-jx75 (ReDoS bzw. quadratische
+  # Kompilierzeit bis 11.0.7); transitiv nur über eslint/typescript-eslint
+  # (devDependencies, Lint). 11.x behält die API von minimatch 10 (geprüft:
+  # `pnpm lint` und die Fehlerprobe).
+  minimatch: '11.0.13'
+  # GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f (Befehls- und
+  # Argumentinjektion unter Windows, behoben ab 7.1.1); transitiv über eslint
+  # und über foreground-child unter @prisma/dev der Prisma-CLI (prisma hängt an
+  # @prisma/client, daher im blockierenden `pnpm audit --prod`). 7.1.2 bleibt im
+  # 7.x-Zweig, den beide verlangen (^7.0.x).
+  cross-spawn: '7.1.2'
 
 # Install-Skripte, die laufen dürfen (alle anderen sind gesperrt):
 #   @prisma/engines  lädt die Schema-Engine für `prisma migrate` (Entwicklung);

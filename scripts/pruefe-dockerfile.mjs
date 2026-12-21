@@ -26,11 +26,16 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { kontextDateien, WURZEL } from './docker-kontext.mjs';
 
+/**
+ * Dieselben Basisimages wie fibu und kanzleikonsole (Digest). Das Node-Tag
+ * nennt die volle Version aus .nvmrc (Test in apps/api/src/__tests__/image.test.ts).
+ */
 export const BASIS = {
   NODE_IMAGE:
-    'node:24-alpine3.23@sha256:3946fb783fdce8a2812136ea694bc95c698c4f4096f3fd18568dc27a8ac389dc',
+    'node:24.24.0-alpine3.24@sha256:0a86784c21bbebb1d901d01fcfb06659da580c0d7e81a712d93e4fa2fb3a89f0',
+  // Gleich in docker-compose.yml und .forgejo/workflows/ci.yml (derselbe Test).
   POSTGRES_IMAGE:
-    'postgres:18-alpine@sha256:ff64c9e3bdf8e2120107d3559de8db314e8305f7e38c5105903c6295876738ff',
+    'postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5',
 };
 
 /** Pflichtdateien im Kontext (der Build braucht sie). */

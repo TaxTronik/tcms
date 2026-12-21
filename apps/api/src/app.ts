@@ -38,7 +38,7 @@ import {
 import { eingabeFehlercode, zeitlimitFehlercode } from '@tcms/db';
 import { Hono, type Context } from 'hono';
 import { ZodError } from 'zod';
-import { kuendigtBodyAn, leseBodyRoh, pruefeContentLength } from './body';
+import { ClientAbbruch, kuendigtBodyAn, leseBodyRoh, pruefeContentLength } from './body';
 import { erzeugeTokenPruefung } from './dienst-token';
 import type { JtiSpeicher } from './jti';
 import { jsonLogger, type Logger, type LogWert } from './log';
@@ -57,8 +57,8 @@ import { pruefeZiel, roheAnfrage } from './ziel';
 /**
  * Datenzugriff (ADR §4). `mitTenant` ist die einzige Implementierung des
  * Mandantenkontexts aus `@tcms/db`; der Dienst setzt nie selbst
- * `tcms.tenant_id`. `ping` prüft nur die Erreichbarkeit (Health) und braucht
- * keinen Tenant.
+ * `tcms.tenant_id`. `ping` prüft nur, ob die Datenbank antwortet (Health), und
+ * braucht keinen Tenant.
  */
 export interface Datenzugriff<Tx = unknown> {
   mitTenant<T>(tenantId: string, fn: (tx: Tx) => Promise<T>): Promise<T>;
@@ -339,6 +339,7 @@ function fehlerAntwort(
       f.konflikt = e.konflikt;
       felder.konflikt = e.konflikt;
     }
+    if (e instanceof ClientAbbruch) felder.grund = 'CLIENT_ABBRUCH';
     felder.fehler = e.code;
     // Nach 413 immer schließen, auch ohne angekündigte Länge (gestreamter Body).
     return fehler(FEHLER_STATUS[e.code], f, requestId, e.code === 'ZU_GROSS' ? SCHLIESSEN : zusatz);
@@ -362,8 +363,9 @@ function fehlerAntwort(
     );
   }
   // Befund 33: Die Datenbank hat nach lock_timeout (55P03) bzw. statement_timeout
-  // (57014) abgebrochen (`mitTenant`), die Transaktion ist zurückgerollt.
-  // Wiederholbar; ins Log nur der feste Code, keine Meldung und kein SQL.
+  // (57014) abgebrochen, keine Poolverbindung wurde frei (POOL_WARTEZEIT) oder das
+  // Transaktionslimit lief ab (TRANSAKTION_ABGELAUFEN); `mitTenant` hat nichts
+  // geändert. Wiederholbar; ins Log nur der feste Code, keine Meldung und kein SQL.
   const zeitCode = zeitlimitFehlercode(e);
   if (zeitCode !== null) {
     felder.fehler = 'ZEITLIMIT';

@@ -6,7 +6,8 @@
 //
 // Mandantenkontext: ausschließlich `mitTenant` aus @tcms/db (eine einzige
 // Implementierung). Der `pg`-Pool derselben Laufzeitverbindung dient nur dem
-// nicht mandantengebundenen `akteur_jti` und dem Ping des Health-Checks.
+// nicht mandantengebundenen `akteur_jti` und dem Ping des Health-Checks; der
+// Ping prüft zusätzlich den Pool der Fachanfragen (`pruefeLaufzeitpool`).
 //
 // Produktion startet das Bundle `dist/server.mjs` mit `node` (scripts/build.mjs,
 // ADR 0001 §8); `pnpm api` startet in der Entwicklung über tsx.
@@ -15,7 +16,7 @@
 import { readFileSync } from 'node:fs';
 import type { Server } from 'node:http';
 import { createAdaptorServer } from '@hono/node-server';
-import { mitTenant, pruefeLaufzeitverbindung, TenantFehler } from '@tcms/db';
+import { mitTenant, pruefeLaufzeitpool, pruefeLaufzeitverbindung, TenantFehler } from '@tcms/db';
 import { erzeugeCodeSchluessel } from '@tcms/service';
 import pg from 'pg';
 import { geordnetBeenden } from './beenden';
@@ -56,6 +57,9 @@ async function starte() {
     // ihre Verbindung nach 10 s zurück, statt `pool.end()` beim Beenden
     // unbegrenzt aufzuhalten (Befund 44; das Beenden hat zusätzlich eine Frist).
     query_timeout: 10_000,
+    // Tote Verbindungen erkennen, bevor eine Anfrage sie bekommt (wie @tcms/db).
+    keepAlive: true,
+    keepAliveInitialDelayMillis: 10_000,
   });
   pool.on('error', (e) => log.schreibe('error', 'db_pool_fehler', { fehler: e.name }));
 
@@ -74,8 +78,10 @@ async function starte() {
     jti,
     daten: {
       mitTenant: (tenantId, fn) => mitTenant(tenantId, fn),
+      // Beide Pools: Dieser meldet „ok", sobald die Datenbank neue Verbindungen
+      // annimmt, auch wenn der Pool der Fachanfragen blockiert ist.
       ping: async () => {
-        await pool.query('SELECT 1');
+        await Promise.all([pool.query('SELECT 1'), pruefeLaufzeitpool()]);
       },
     },
     log,
@@ -88,17 +94,6 @@ async function starte() {
     serverOptions: { ...SERVER_OPTIONEN },
   });
   (server as Server).maxConnections = MAX_VERBINDUNGEN;
-  server.listen(konfiguration.port, konfiguration.host, () => {
-    log.schreibe('info', 'gestartet', {
-      host: konfiguration.host,
-      port: konfiguration.port,
-      version,
-      schluessel: konfiguration.akteurSchluessel.size,
-      tokens: konfiguration.dienstTokens.length,
-      codeSchluessel: konfiguration.codeSchluessel.length,
-    });
-  });
-
   const beende = geordnetBeenden({
     // createAdaptorServer ohne eigenes createServer liefert einen http.Server.
     server: server as Server,
@@ -111,6 +106,25 @@ async function starte() {
   });
   process.once('SIGTERM', () => beende('SIGTERM'));
   process.once('SIGINT', () => beende('SIGINT'));
+
+  // Fehler beim Binden (Port belegt, Adresse nicht vorhanden) meldet der Server
+  // als Ereignis: hier abwarten, damit sie wie jeder Startfehler enden.
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(konfiguration.port, konfiguration.host, () => {
+      server.off('error', reject);
+      server.on('error', (e: unknown) => log.schreibe('error', 'server_fehler', startFehler(e)));
+      resolve();
+    });
+  });
+  log.schreibe('info', 'gestartet', {
+    host: konfiguration.host,
+    port: konfiguration.port,
+    version,
+    schluessel: konfiguration.akteurSchluessel.size,
+    tokens: konfiguration.dienstTokens.length,
+    codeSchluessel: konfiguration.codeSchluessel.length,
+  });
 }
 
 /** Meldung nur für eigene Fehlerklassen (ohne Werte); sonst nur Name und Code. */

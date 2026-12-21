@@ -15,7 +15,8 @@ für KI-Werkzeuge.
 - `packages/db` – Prisma-Schema, Migrationen (Init mit RLS je Tabelle, danach
   Nachträge von Hand im Prisma-Format; ohne jeden Backslash – auch nicht in
   Literalen, dort `chr(92)` – und ohne eigene Transaktionssteuerung, der Läufer
-  `betrieb/migrate.sh` weist sie ab),
+  `betrieb/migrate.sh` weist sie ab; danach ist `pnpm db:diff` leer, das Prisma-Schema nennt also
+  auch Spalten, die nur Raw-SQL liest, mit `@ignore`),
   Rollen-Bootstrap (Attribute und Rechte nur in `prisma/init/rollen.psql`, eingebunden
   von `01_bootstrap.sql` und vom Produktions-Bootstrap `betrieb/bootstrap.sql`),
   Migrationsläufer des Images `tcms-migrate` (`betrieb/`, psql, ADR 0001 §8),
@@ -23,7 +24,8 @@ für KI-Werkzeuge.
   Audit-Hashkette je Tenant (`schreibeAudit`/`schreibeAuditFolge`, Position `pos` je Tenant lückenlos;
   der globale Schlüssel `seq` verlässt den Dienst nie – RT-03), Seed. Jeder Laufzeitzugriff läuft in
   `mitTenant`; einen ungebundenen Client gibt es nicht. Neue Tabellen brauchen
-  `tenant_id`, RLS, die Policy `tcms_tenant`, Grants für `tcms_app` und einen
+  `tenant_id`, RLS, die Policy `tcms_tenant` (Ausdruck mit Unterabfrage wie in
+  `20261221050000_rls_tenant_je_abfrage`), Grants für `tcms_app` und einen
   Eintrag in der Tabellenliste der Migration – der generische DB-Test
   (`rls.db.test.ts`) prüft das für jede Tabelle des Katalogs.
 - `packages/service` – Kern der Fachoperationen (ADR 0001 §2): `DienstKontext`
@@ -165,7 +167,8 @@ für KI-Werkzeuge.
 - Genau eine Implementierung des Mandantenkontexts: `mitTenant` aus
   `@tcms/db`. Kein anderer Code setzt `tcms.tenant_id` oder öffnet eigene
   Tenant-Transaktionen. Ausnahmen ohne Tenant sind nur `akteur_jti` (ohne
-  RLS, `tcms_app` nur SELECT/INSERT/DELETE) und der Ping von `/v1/health`.
+  RLS, `tcms_app` nur SELECT/INSERT/DELETE) und der Ping von `/v1/health` (beide Pools; den der
+  Fachanfragen nur über `pruefeLaufzeitpool` aus `@tcms/db`, das keinen Client herausgibt).
   `mitTenant` rollt zurück, wenn der Kontext bis zum Commit umgesetzt wurde.
 - RLS schützt nicht gegen beliebiges SQL derselben Rolle (ADR 0001 §10, RT-02):
   Raw-SQL nur als parametrisiertes Tagged Template (`$queryRaw`/`$executeRaw`),
@@ -357,8 +360,10 @@ für KI-Werkzeuge.
   22P02, `eingabeFehlercode` aus `@tcms/db`), antworten Dienst (`fehlerAntwort`) und
   Dienstkern (`imDienst`, `imSystemdienst`) `UNGUELTIG`; ins Log nur der Code (`dbFehler`).
   Ebenso antworten beide auf ein Zeitlimit der Datenbank (55P03 `lock_timeout` 5 s, 57014
-  `statement_timeout` = halbes Transaktionslimit, beide setzt `mitTenant` transaktionslokal;
-  `zeitlimitFehlercode` aus `@tcms/db`) mit `503 ZEITLIMIT`.
+  `statement_timeout` = halbes Transaktionslimit, höchstens 30 s, beide setzt `mitTenant` transaktionslokal;
+  `zeitlimitFehlercode` aus `@tcms/db`) mit `503 ZEITLIMIT`; dazu zählen die Zeitlimits von Prisma,
+  die `mitTenant` aus P2028 ableitet (`ZeitlimitFehler`: `POOL_WARTEZEIT` vor Beginn der
+  Transaktion, `TRANSAKTION_ABGELAUFEN`), nie P2028 selbst (sonst auch Programmierfehler).
 - Logs: JSON-Zeilen ohne Header-Werte, Bodys, Namen und rohe Pfade, nur IDs
   und Codes; unbekannte Fehler (`500`) nur mit Name, Code und SQLSTATE aus den
   strukturierten Feldern, nie mit Meldung oder Stack. Keine Secrets in Logs,

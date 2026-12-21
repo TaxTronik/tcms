@@ -22,6 +22,7 @@
 import { createHash } from 'node:crypto';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { Prisma, PrismaClient } from '@prisma/client';
+import { transaktionsZeitlimit } from './fehler';
 
 export type Tx = Omit<
   PrismaClient,
@@ -52,9 +53,65 @@ export function pruefeTenantId(tenantId: unknown): string {
   return kanonisch;
 }
 
-export function erzeugeClient(url: string | undefined): PrismaClient {
+/** Einstellungen des Pools, die vom Standard von `pg` abweichen (Namen wie dort). */
+export interface PoolOptionen {
+  /** Höchstzahl der Verbindungen (Standard 10). */
+  max?: number;
+  /**
+   * Zeitlimit des Clients je Anweisung in ms (Standard: keines). Nur für
+   * Verbindungen, deren Anweisungen die Datenbank vorher abbricht (`mitTenant`).
+   */
+  query_timeout?: number;
+}
+
+/**
+ * Netz und Verbindungsaufbau: Fällt die Datenbank ohne Abschied aus (Host,
+ * Failover, Netz), wartet eine laufende Anweisung sonst für immer. Keepalive
+ * erkennt das nach 10 s Stille (unter Linux nach weiteren 10 s, libuv); ohne
+ * `keepAliveInitialDelayMillis` gälte die Vorgabe des Systems, meist 2 Stunden.
+ * Das Zeitlimit für den Verbindungsaufbau liegt über `VERBINDUNG_WARTEZEIT_MS`,
+ * damit zuerst Prisma das Warten beendet (`POOL_WARTEZEIT`).
+ */
+const VERBINDUNG = {
+  keepAlive: true,
+  keepAliveInitialDelayMillis: 10_000,
+  connectionTimeoutMillis: 15_000,
+} as const;
+
+/** Zeitpunkt der letzten Antwort der Datenbank je Client (`performance.now()`). */
+const letzteAntwort = new WeakMap<PrismaClient, () => number>();
+
+/**
+ * Adapter, der eine Verbindung mit offener Anweisung nie in den Pool
+ * zurückgibt. Nach `query_timeout` verwirft `pg` auch das eingereihte ROLLBACK,
+ * Prisma gibt die Verbindung aber trotzdem frei: Meldete sich die Datenbank
+ * danach wieder, liefe die nächste Anfrage in der noch offenen Transaktion und
+ * bestätigte deren Änderungen mit.
+ */
+class PoolAdapter extends PrismaPg {
+  /** Letzte vollständige Antwort: Eine Verbindung kam arbeitsfähig zurück. */
+  letzteAntwort = -Infinity;
+
+  override async connect() {
+    const adapter = await super.connect();
+    adapter.underlyingDriver().on('release', (_fehler, verbindung) => {
+      // `readyForQuery` (pg) ist erst nach der letzten Antwort der Datenbank wahr.
+      if ((verbindung as { readyForQuery?: boolean }).readyForQuery === true) {
+        this.letzteAntwort = performance.now();
+      } else {
+        void verbindung.end(); // schließt den Socket; der Pool entfernt sie danach
+      }
+    });
+    return adapter;
+  }
+}
+
+export function erzeugeClient(url: string | undefined, pool: PoolOptionen = {}): PrismaClient {
   if (!url) throw new TenantFehler('Verbindungs-URL fehlt. Siehe .env.example.');
-  return new PrismaClient({ adapter: new PrismaPg({ connectionString: url }) });
+  const adapter = new PoolAdapter({ ...VERBINDUNG, ...pool, connectionString: url });
+  const client = new PrismaClient({ adapter });
+  letzteAntwort.set(client, () => adapter.letzteAntwort);
+  return client;
 }
 
 declare global {
@@ -68,7 +125,11 @@ declare global {
  */
 function laufzeitClient(): PrismaClient {
   if (!globalThis.__tcmsLaufzeit) {
-    globalThis.__tcmsLaufzeit = erzeugeClient(process.env['DATABASE_URL']);
+    globalThis.__tcmsLaufzeit = erzeugeClient(process.env['DATABASE_URL'], {
+      // Über dem höchsten `statement_timeout`: Greift nur, wenn die Datenbank
+      // gar nicht mehr antwortet (Keepalive bestätigt dann womöglich weiter).
+      query_timeout: ANWEISUNG_MAX_MS + 5_000,
+    });
   }
   return globalThis.__tcmsLaufzeit;
 }
@@ -129,6 +190,49 @@ export async function pruefeLaufzeitverbindung(): Promise<void> {
   await stelleLaufzeitRolleSicher(laufzeitClient());
 }
 
+/** Der Laufzeitpool ist blockiert: Seit Langem kam keine Antwort der Datenbank. */
+export class LaufzeitpoolFehler extends Error {
+  constructor() {
+    super('[db] Laufzeitpool ohne Antwort der Datenbank.');
+    this.name = 'LaufzeitpoolFehler';
+  }
+}
+
+/**
+ * Prüft den Laufzeitpool mit `SELECT 1` (Health, ohne Tenant und ohne einen
+ * Client herauszugeben). Wird keine Verbindung rechtzeitig frei, zählt die
+ * letzte Antwort der Datenbank: Unter bloßer Überlast kommen Verbindungen
+ * laufend zurück, spätestens nach dem Transaktionslimit und einer letzten
+ * Anweisung; bleibt das länger aus, ist der Pool blockiert (`LaufzeitpoolFehler`).
+ */
+export async function pruefeLaufzeitpool(
+  opts: {
+    /** Wartezeit auf die Antwort in ms (Standard 1 000). */
+    wartezeitMs?: number;
+    /** So lange darf die letzte Antwort zurückliegen, in ms. */
+    hoechsteStilleMs?: number;
+    /** Nur für Tests: andere Verbindung als `DATABASE_URL`. */
+    client?: PrismaClient;
+  } = {},
+): Promise<void> {
+  const client = opts.client ?? laufzeitClient();
+  const antwort = client.$queryRaw`SELECT 1`.then(() => true);
+  let timer: NodeJS.Timeout | undefined;
+  const frist = new Promise<false>((r) => {
+    timer = setTimeout(() => r(false), opts.wartezeitMs ?? 1_000);
+  });
+  try {
+    if (await Promise.race([antwort, frist])) return;
+  } finally {
+    clearTimeout(timer);
+  }
+  antwort.catch(() => undefined); // endet später, das Ergebnis zählt nicht mehr
+  const stille = performance.now() - (letzteAntwort.get(client)?.() ?? -Infinity);
+  if (stille > (opts.hoechsteStilleMs ?? TRANSAKTION_MS + ANWEISUNG_MAX_MS)) {
+    throw new LaufzeitpoolFehler();
+  }
+}
+
 export interface TenantOptionen {
   /** Höchstdauer der Transaktion in ms (Standard 30 000). */
   timeoutMs?: number;
@@ -140,8 +244,9 @@ export interface TenantOptionen {
    */
   sperrWartezeitMs?: number;
   /**
-   * Höchstdauer einer Anweisung in ms (`statement_timeout`, transaktionslokal).
-   * Standard: die Hälfte von `timeoutMs` (15 000 bei 30 000).
+   * Höchstdauer einer Anweisung in ms (`statement_timeout`, transaktionslokal),
+   * höchstens `ANWEISUNG_MAX_MS`. Standard: die Hälfte von `timeoutMs` (15 000
+   * bei 30 000).
    */
   anweisungsdauerMs?: number;
   isolationLevel?: Prisma.TransactionIsolationLevel;
@@ -179,6 +284,14 @@ async function pruefeKontextUnveraendert(tx: Tx, tenant: string): Promise<void> 
 
 /** Standard der Transaktionsdauer (Prisma `timeout`) in ms. */
 export const TRANSAKTION_MS = 30_000;
+/**
+ * Obergrenze einer einzelnen Anweisung (`statement_timeout`) in ms, auch bei
+ * längeren Transaktionen: Das Zeitlimit des Clients (`query_timeout` des
+ * Laufzeitpools) liegt fest darüber und darf nie zuerst greifen.
+ */
+export const ANWEISUNG_MAX_MS = 30_000;
+/** Standard der Wartezeit auf eine Poolverbindung (Prisma `maxWait`) in ms. */
+export const VERBINDUNG_WARTEZEIT_MS = 10_000;
 /** Standard der Wartezeit auf eine Sperre (`lock_timeout`) in ms. */
 export const SPERR_WARTEZEIT_MS = 5_000;
 
@@ -199,19 +312,27 @@ const positiveMs = (wert: number | undefined, standard: number): number => {
  *                      (keine Netzaufrufe in der Transaktion); wer länger
  *                      wartet, steht hinter einer hängenden oder fremden
  *                      Transaktion (z. B. einer Migration). Abbruch mit 55P03.
- *   statement_timeout  halbes Transaktionslimit (15 s): Eine einzelne Anweisung
- *                      endet in der Datenbank spätestens dann, die Verbindung
- *                      wird frei, auch wenn Prisma die Transaktion schon
+ *   statement_timeout  halbes Transaktionslimit (15 s, höchstens
+ *                      `ANWEISUNG_MAX_MS`): Eine einzelne Anweisung endet in
+ *                      der Datenbank spätestens dann, die Verbindung wird
+ *                      frei, auch wenn Prisma die Transaktion schon
  *                      aufgegeben hat. Abbruch mit 57014.
  *
  * Beide Abbrüche beantworten Dienst und Dienstkern mit `503 ZEITLIMIT`
- * (`zeitlimitFehlercode`), ohne Interna.
+ * (`zeitlimitFehlercode`), ohne Interna; ebenso das vergebliche Warten auf eine
+ * Verbindung (`maxWaitMs`) und das abgelaufene Transaktionslimit selbst
+ * (`transaktionsZeitlimit`).
  */
 function zeitlimits(opts: TenantOptionen) {
   const transaktion = positiveMs(opts.timeoutMs, TRANSAKTION_MS);
-  const anweisung = positiveMs(opts.anweisungsdauerMs, Math.ceil(transaktion / 2));
+  const anweisung = positiveMs(
+    opts.anweisungsdauerMs,
+    Math.min(Math.ceil(transaktion / 2), ANWEISUNG_MAX_MS),
+  );
+  if (anweisung > ANWEISUNG_MAX_MS) throw new TenantFehler('Ungültiges Zeitlimit.');
   const sperre = positiveMs(opts.sperrWartezeitMs, Math.min(SPERR_WARTEZEIT_MS, anweisung));
-  return { transaktion, anweisung, sperre };
+  const verbindung = positiveMs(opts.maxWaitMs, VERBINDUNG_WARTEZEIT_MS);
+  return { transaktion, anweisung, sperre, verbindung };
 }
 
 /**
@@ -220,7 +341,8 @@ function zeitlimits(opts: TenantOptionen) {
  * Transaktion (ADR 0001 §4). `fn` darf `tx` nicht über das Ende hinaus halten.
  * Hat `fn` den Tenant-Kontext umgesetzt, wird zurückgerollt (`TenantFehler`).
  * Wartet eine Anweisung zu lange auf eine Sperre oder dauert zu lange, bricht
- * die Datenbank sie ab (`zeitlimits`).
+ * die Datenbank sie ab (`zeitlimits`); wird keine Verbindung frei oder läuft das
+ * Transaktionslimit ab, wirft `mitTenant` `ZeitlimitFehler`.
  */
 export async function mitTenant<T>(
   tenantId: string,
@@ -231,25 +353,32 @@ export async function mitTenant<T>(
   const grenzen = zeitlimits(opts);
   const client = opts.client ?? laufzeitClient();
   await stelleLaufzeitRolleSicher(client);
-  return client.$transaction(
-    async (tx) => {
-      // is_local = true: gilt nur bis zum Ende dieser Transaktion, nie für die
-      // Poolverbindung danach.
-      await tx.$executeRaw`
-        SELECT pg_catalog.set_config(${TENANT_EINSTELLUNG}, ${tenant}, true),
-               pg_catalog.set_config('lock_timeout', ${`${grenzen.sperre}ms`}, true),
-               pg_catalog.set_config('statement_timeout', ${`${grenzen.anweisung}ms`}, true)`;
-      const ergebnis = await fn(tx);
-      // RT-02: vor dem Commit, im selben Zug wie die Änderungen von `fn`.
-      await pruefeKontextUnveraendert(tx, tenant);
-      return ergebnis;
-    },
-    {
-      timeout: grenzen.transaktion,
-      maxWait: opts.maxWaitMs ?? 10_000,
-      ...(opts.isolationLevel ? { isolationLevel: opts.isolationLevel } : {}),
-    },
-  );
+  let begonnen: number | null = null;
+  try {
+    return await client.$transaction(
+      async (tx) => {
+        begonnen = performance.now();
+        // is_local = true: gilt nur bis zum Ende dieser Transaktion, nie für die
+        // Poolverbindung danach.
+        await tx.$executeRaw`
+          SELECT pg_catalog.set_config(${TENANT_EINSTELLUNG}, ${tenant}, true),
+                 pg_catalog.set_config('lock_timeout', ${`${grenzen.sperre}ms`}, true),
+                 pg_catalog.set_config('statement_timeout', ${`${grenzen.anweisung}ms`}, true)`;
+        const ergebnis = await fn(tx);
+        // RT-02: vor dem Commit, im selben Zug wie die Änderungen von `fn`.
+        await pruefeKontextUnveraendert(tx, tenant);
+        return ergebnis;
+      },
+      {
+        timeout: grenzen.transaktion,
+        maxWait: grenzen.verbindung,
+        ...(opts.isolationLevel ? { isolationLevel: opts.isolationLevel } : {}),
+      },
+    );
+  } catch (e) {
+    const laeuftSeitMs = begonnen === null ? null : performance.now() - begonnen;
+    throw transaktionsZeitlimit(e, laeuftSeitMs, grenzen.transaktion) ?? e;
+  }
 }
 
 /**
