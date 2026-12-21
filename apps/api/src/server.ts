@@ -57,6 +57,9 @@ async function starte() {
     // ihre Verbindung nach 10 s zurück, statt `pool.end()` beim Beenden
     // unbegrenzt aufzuhalten (Befund 44; das Beenden hat zusätzlich eine Frist).
     query_timeout: 10_000,
+    // Tote Verbindungen erkennen, bevor eine Anfrage sie bekommt (wie @tcms/db).
+    keepAlive: true,
+    keepAliveInitialDelayMillis: 10_000,
   });
   pool.on('error', (e) => log.schreibe('error', 'db_pool_fehler', { fehler: e.name }));
 
