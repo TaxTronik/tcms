@@ -838,5 +838,9 @@ Die Ergebnisse der technischen und fachlichen Prüfung vom 20. November 2026 ste
   Berufsträger zu kalibrieren.
 - **Prio-B-Bereiche schlank:** Kontrollkalender, Kommunikation, Prüfungsvorbereitung und Katalog nur
   lesend; Kontrolle bearbeiten (S7), Nachweispaket-Export sowie PDF/DOCX-Export der Beschreibung fehlen.
+- **Risiken deaktivieren:** Weder Dienst noch Demo können ein aufgenommenes Risiko deaktivieren oder
+  reaktivieren. Schlägt das Profil es nicht mehr vor, bleibt es aktiv (Hinweis im Geschäftsprofil).
+- **Freigaben in der Demo:** Eine offene Freigabe neu adressieren und den Zustellstatus ihrer
+  Nachricht (`zustellung`) bietet nur der Dienst für die kanzleikonsole; die Demo zeigt beides nicht.
 
 Eine Lizenz ist noch nicht festgelegt.

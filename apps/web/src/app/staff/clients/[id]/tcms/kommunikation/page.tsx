@@ -82,14 +82,14 @@ export default async function Kommunikation({
 
   // Freigabe der Ziele nach Version 1 anfordern (z. B. GV erst später erfasst).
   const zieleOffen = ctx.ziele.some((z) => z.freigabe !== 'FREIGEGEBEN');
-  const zieleAngefordert = freigaben.some((f) => f.art === 'ZIELE' && f.status === 'OFFEN');
+  const zieleAngefordert = freigaben.find((f) => f.art === 'ZIELE' && f.status === 'OFFEN');
   const vertretungen = gesetzlicheVertretungen(ctx);
   const zieleSperre = ctx.historisch
     ? NUR_AKTUELL
     : !seite.darfBearbeiten
       ? KEIN_RECHT
       : zieleAngefordert
-        ? 'Die Freigabe der Ziele ist bereits angefordert; die Kanzlei kann sie neu adressieren.'
+        ? `Die Freigabe der Ziele ist bereits angefordert und wartet auf ${personName(ctx, zieleAngefordert.empfaengerId)}.`
         : vertretungen.length === 0
           ? 'Für diesen Mandanten ist keine gesetzliche Vertretung erfasst.'
           : null;

@@ -564,7 +564,7 @@ export default async function ProfilSeite({
           <Abschnitt
             titel="Deaktiviert, erneut vorgeschlagen"
             anzahl={deaktiviert.length}
-            hinweis="Die Reaktivierung erfolgt im Risikoinventar."
+            hinweis="Diese Risiken sind im Inventar inaktiv, obwohl das Profil sie vorschlägt. Reaktivieren lassen sie sich in dieser Ausbaustufe nicht."
           >
             {deaktiviert.map((v) => (
               <div key={v.code} className="list-row" style={{ paddingLeft: 24, paddingRight: 24 }}>
@@ -581,7 +581,7 @@ export default async function ProfilSeite({
           <Abschnitt
             titel="Nicht mehr vorgeschlagen"
             anzahl={nichtMehr.length}
-            hinweis="Das Risiko bleibt aktiv, bis es im Risikoinventar bewusst deaktiviert wird."
+            hinweis="Das Risiko bleibt im Inventar aktiv; deaktivieren lässt es sich in dieser Ausbaustufe nicht. Passt die Bewertung nicht mehr, im Risikoinventar neu bewerten."
           >
             {nichtMehr.map((r) => (
               <div key={r.id} className="list-row" style={{ paddingLeft: 24, paddingRight: 24 }}>

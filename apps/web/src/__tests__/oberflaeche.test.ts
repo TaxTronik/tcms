@@ -104,6 +104,19 @@ describe('UI-Sprache (AGENTS.md)', () => {
     expect(treffer).toEqual([]);
   });
 
+  // #61: Weder Dienst noch Demo können ein Risiko deaktivieren oder reaktivieren, und
+  // Neuadressieren bietet nur der Dienst an; kein Hinweis verspricht es.
+  it('kein Hinweis verweist auf eine Bedienung, die es nicht gibt', () => {
+    const FEHLT = /reaktivierung erfolgt|deaktiviert wird|neu adressieren/i;
+    expect(
+      QUELLEN.flatMap(({ pfad, quelle }) =>
+        texte(quelle)
+          .filter(({ text }) => FEHLT.test(text.replace(/\s+/g, ' ')))
+          .map(({ zeile, text }) => `${pfad}:${zeile} ${text.trim()}`),
+      ),
+    ).toEqual([]);
+  });
+
   it('der Wächter erkennt verbotene Texte (Selbsttest)', () => {
     const probe = ts.createSourceFile(
       'probe.tsx',
