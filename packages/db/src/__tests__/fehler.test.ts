@@ -5,13 +5,8 @@
 // =============================================================================
 
 import { describe, expect, it } from 'vitest';
-import {
-  eingabeFehlercode,
-  konfliktFehlercode,
-  transaktionsZeitlimit,
-  ZeitlimitFehler,
-  zeitlimitFehlercode,
-} from '../fehler';
+import { eingabeFehlercode, konfliktFehlercode, zeitlimitFehlercode } from '../fehler';
+import { transaktionsZeitlimit, ZeitlimitFehler } from '../kontext';
 
 /** Form eines Prisma-Fehlers mit Treiberadapter (wie gemessen, Meldungen gekürzt). */
 const prisma = (code: string, originalCode: string, kind = 'postgres') => ({

@@ -53,7 +53,7 @@ describe.skipIf(!AKTIV)('Portal-Meldung mit Idempotenzschlüssel (Service, Postg
         },
       ],
       zusageAenderungen: true,
-      benachrichtigen: { id: w.p.hb, name: 'Leon Brandt' },
+      benachrichtigen: { id: w.p.hb, name: 'Leon Mustermann' },
       ...(schluessel ? { idempotenzSchluessel: schluessel } : {}),
       ...x,
     };
@@ -273,11 +273,11 @@ describe.skipIf(!AKTIV)('Portal-Meldung mit Idempotenzschlüssel (Service, Postg
     const k = randomUUID();
     const erst = await melde(A.gv, meldung(k, { titel }));
     // Dieselbe Person anders aufgelöst bzw. ohne Namen: dieselbe Meldung.
-    const umbenannt = meldung(k, { titel, benachrichtigen: { id: w.p.hb, name: 'L. Brandt' } });
+    const umbenannt = meldung(k, { titel, benachrichtigen: { id: w.p.hb, name: 'L. Mustermann' } });
     expect(await melde(A.gv, umbenannt)).toEqual(erst);
     expect(await melde(A.gv, meldung(k, { titel, benachrichtigen: { id: w.p.hb } }))).toEqual(erst);
     // Eine andere Person bleibt eine Abweichung.
-    const andere = meldung(k, { titel, benachrichtigen: { id: w.p.zbt, name: 'Leon Brandt' } });
+    const andere = meldung(k, { titel, benachrichtigen: { id: w.p.zbt, name: 'Leon Mustermann' } });
     expect((await fehlerVon(melde(A.gv, andere))).konflikt).toBe('IDEMPOTENZ_ABWEICHUNG');
   });
 

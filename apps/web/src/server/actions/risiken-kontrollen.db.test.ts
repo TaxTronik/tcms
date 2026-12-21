@@ -59,7 +59,7 @@ const form = (felder: Record<string, string | string[]>) => {
 };
 const imDemo = <T>(fn: Parameters<typeof mitTenant<T>>[1]) => mitTenant(DEMO_TENANT_ID, fn);
 const B = 'Begründung mit ausreichend vielen Zeichen für die Demo.';
-const T = DEMO_IDS.talwind;
+const T = DEMO_IDS.outdoor;
 
 describe.skipIf(!AKTIV)('Demo risiken-kontrollen gegen PostgreSQL', () => {
   let programmId = '';
@@ -104,9 +104,9 @@ describe.skipIf(!AKTIV)('Demo risiken-kontrollen gegen PostgreSQL', () => {
       gt: s.gt,
       begruendung: B,
     };
-    // Mandant im Formular manipuliert: Risiko gehört nicht zu Seestern.
+    // Mandant im Formular manipuliert: Risiko gehört nicht zu Beispiel Wohnen.
     expect(
-      await R.risikoNeuBewerten(null, form({ ...felder, mandantId: DEMO_IDS.seestern })),
+      await R.risikoNeuBewerten(null, form({ ...felder, mandantId: DEMO_IDS.wohnen })),
     ).toEqual({ fehler: 'Risiko nicht gefunden.' });
     expect(await R.risikoNeuBewerten(null, form({ ...felder, stand: '2026-01-01' }))).toEqual({
       fehler: 'Änderungen nur im aktuellen Stand möglich',
@@ -239,7 +239,7 @@ describe.skipIf(!AKTIV)('Demo risiken-kontrollen gegen PostgreSQL', () => {
       k.id,
     );
     expect(zusatz.detail?.staende[0]?.aenderungen).toContain('Designbeurteilung');
-    expect(zusatz.detail?.audit[0]?.actorName).toBe('Leon Brandt');
+    expect(zusatz.detail?.audit[0]?.actorName).toBe('Leon Mustermann');
   });
 
   it('Profil und Risikoaufnahme über die Demo; Mandantenkontakt wird umgeleitet', async () => {

@@ -68,7 +68,7 @@ describe.skipIf(!AKTIV)('Demo-Actions gegen PostgreSQL', () => {
     process.env['TCMS_CODE_SCHLUESSEL'] ??= randomBytes(32).toString('base64url');
     // Eigene Fixtures je Lauf (an Jana bzw. Murat adressiert, offene §-153-Würdigung).
     const programm = await imDemo((tx) =>
-      tx.tcmsProgramm.findFirstOrThrow({ where: { mandantId: DEMO_IDS.talwind } }),
+      tx.tcmsProgramm.findFirstOrThrow({ where: { mandantId: DEMO_IDS.outdoor } }),
     );
     const [f1, f2, f] = await imDemo(async (tx) => [
       await tx.freigabe.create({
@@ -111,19 +111,19 @@ describe.skipIf(!AKTIV)('Demo-Actions gegen PostgreSQL', () => {
     beschreibungsFreigabe = f1.id;
     kenntnisnahme = f2.id;
     p153Feststellung = f.id;
-    // Zweite gesetzliche Vertretung bei Talwind (Murat), um TS-06 zu prüfen.
+    // Zweite gesetzliche Vertretung bei Beispiel Outdoor (Murat), um TS-06 zu prüfen.
     await imDemo((tx) =>
       tx.mandantKontaktRolle.upsert({
         where: {
           tenantId_mandantId_kontaktId_rolle: {
             tenantId: DEMO_TENANT_ID,
-            mandantId: DEMO_IDS.talwind,
+            mandantId: DEMO_IDS.outdoor,
             kontaktId: DEMO_IDS.murat,
             rolle: 'GESETZLICHER_VERTRETER',
           },
         },
         create: {
-          mandantId: DEMO_IDS.talwind,
+          mandantId: DEMO_IDS.outdoor,
           kontaktId: DEMO_IDS.murat,
           rolle: 'GESETZLICHER_VERTRETER',
         },
@@ -162,7 +162,7 @@ describe.skipIf(!AKTIV)('Demo-Actions gegen PostgreSQL', () => {
     await imDemo((tx) =>
       tx.mandantKontaktRolle.updateMany({
         where: {
-          mandantId: DEMO_IDS.talwind,
+          mandantId: DEMO_IDS.outdoor,
           kontaktId: DEMO_IDS.murat,
           rolle: 'GESETZLICHER_VERTRETER',
         },
@@ -191,13 +191,18 @@ describe.skipIf(!AKTIV)('Demo-Actions gegen PostgreSQL', () => {
     const r = await codeAnfordern(null, form({ freigabeId: beschreibungsFreigabe }));
     expect(r).toMatchObject({ ok: expect.stringContaining('Bestätigungscode') });
     const [letzter, kette] = await imDemo(async (tx) => [
-      await tx.auditEvent.findFirstOrThrow({ orderBy: { pos: 'desc' } }),
+      // Nur Einträge dieser Freigabe: Die übrigen DB-Testdateien von apps/web laufen parallel
+      // und schreiben in denselben Demo-Tenant (sonst ist „der letzte Eintrag“ ein fremder).
+      await tx.auditEvent.findFirstOrThrow({
+        where: { objektTyp: 'Freigabe', objektId: beschreibungsFreigabe },
+        orderBy: { pos: 'desc' },
+      }),
       await pruefeAuditKette(tx),
     ]);
     expect(letzter).toMatchObject({
       tenantId: DEMO_TENANT_ID,
       actorId: DEMO_IDS.jana,
-      actorName: 'Jana Weller',
+      actorName: 'Jana Beispiel',
       aktion: 'tcms.freigabe.code_angefordert',
     });
     expect(kette.gueltig).toBe(true);
@@ -212,7 +217,7 @@ describe.skipIf(!AKTIV)('Demo-Actions gegen PostgreSQL', () => {
 
   it('§-153: Berufsträger ohne Zuständigkeit und Bearbeitung abgewiesen, zuständige BT entscheidet', async () => {
     const felder = {
-      mandantId: DEMO_IDS.talwind,
+      mandantId: DEMO_IDS.outdoor,
       id: p153Feststellung,
       bisher: '',
       entscheidung: 'WEITERE_KLAERUNG',
@@ -247,7 +252,7 @@ describe.skipIf(!AKTIV)('Demo-Actions gegen PostgreSQL', () => {
       aktualisiereWuerdigung(
         null,
         form({
-          mandantId: DEMO_IDS.talwind,
+          mandantId: DEMO_IDS.outdoor,
           id: p153Feststellung,
           schwere,
           auswirkung: 'JA',
@@ -273,7 +278,7 @@ describe.skipIf(!AKTIV)('Demo-Actions gegen PostgreSQL', () => {
   it('TS-04: „keine Auswirkung" setzt nur eine Berufsträgerin; sonst „unklar"', async () => {
     const eingabe = (titel: string) =>
       form({
-        mandantId: DEMO_IDS.talwind,
+        mandantId: DEMO_IDS.outdoor,
         titel,
         sachverhalt: 'Rundungsdifferenz in der OSS-Meldung, Betrag unter Toleranz.',
         quelle: 'STICHPROBE',

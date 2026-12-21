@@ -22,7 +22,7 @@ const voll: PhasenFakten = {
 };
 
 describe('Phasen', () => {
-  it('Talwind steht im Wirksamkeitszeitraum (Phase 6)', () => {
+  it('Beispiel Outdoor steht im Wirksamkeitszeitraum (Phase 6)', () => {
     const r = bewertePhasen(voll);
     expect(r.aktiv).toBe(6);
     expect(r.phasen[5]!.bedingungen.filter((b) => b.erfuellt)).toHaveLength(2);

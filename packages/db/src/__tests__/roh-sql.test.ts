@@ -22,8 +22,9 @@
 //   pg-text     `.query(…)` (Treiber `pg`) mit einem SQL-Text, der kein festes
 //               String-Literal ist (Verkettung, Template mit `${…}`, Variable)
 //   tenant-guc  `set_config` oder `tcms.tenant_id` in einem String – außer in
-//               `packages/db/src/tenant.ts`, der einzigen Implementierung des
-//               Mandantenkontexts (AGENTS.md)
+//               `packages/db/src/kontext.ts`, der einzigen Implementierung des
+//               Mandantenkontexts, und `packages/db/src/tenant.ts`, die sie an
+//               den Namen `tcms.tenant_id` bindet (AGENTS.md)
 //
 // Ausnahmen gibt es nur für Tests und den Seed, je Datei und Regel mit
 // Begründung. Laufzeitcode kann nie freigestellt werden; eine Ausnahme, die
@@ -59,12 +60,22 @@ const VERZEICHNISSE = [
 const ENDUNGEN = /\.(?:[cm]?ts|tsx|[cm]?js)$/;
 const NIE = new Set(['node_modules', '.next', 'generated', 'dist']);
 
-/** Einzige Datei, die den Tenant-Kontext setzen darf (AGENTS.md, ADR 0001 §4). */
-const TENANT_DATEI = 'packages/db/src/tenant.ts';
+/**
+ * Einzige Dateien, die den Tenant-Kontext setzen dürfen (AGENTS.md, ADR 0001 §4):
+ * die Implementierung und ihre Bindung an `tcms.tenant_id`.
+ */
+const TENANT_DATEIEN: readonly string[] = [
+  'packages/db/src/kontext.ts',
+  'packages/db/src/tenant.ts',
+];
 
-/** Nur Tests und Seed dürfen Ausnahmen haben. */
+/**
+ * Nur Tests und Seed dürfen Ausnahmen haben. `packages/db/src/testing/` hält
+ * Testsuiten, die fibu als vendorte Kopie übernimmt (dort sind Testordner und
+ * -endungen in Kopien ausgeschlossen).
+ */
 const TEST_ODER_SEED =
-  /(?:\.test\.[cm]?[tj]sx?$)|(?:\/__tests__\/)|(?:^apps\/web\/src\/test\/)|(?:\/seeds\/)|(?:\/testwelt\.ts$)/;
+  /(?:\.test\.[cm]?[tj]sx?$)|(?:\/__tests__\/)|(?:^apps\/web\/src\/test\/)|(?:^packages\/db\/src\/testing\/)|(?:\/seeds\/)|(?:\/testwelt\.ts$)/;
 
 /** Ausnahmen: Datei → Regeln mit Begründung. */
 const AUSNAHMEN: Record<string, { regeln: Regel[]; begruendung: string }> = {
@@ -80,11 +91,12 @@ const AUSNAHMEN: Record<string, { regeln: Regel[]; begruendung: string }> = {
       'RLS-Test: prüft jede Tabelle des Katalogs mit generiertem SQL (feste Tabellenliste) und ' +
       'setzt den Kontext auf einer rohen Verbindung, um RLS ohne mitTenant nachzuweisen.',
   },
-  'packages/db/src/__tests__/migrate.db.test.ts': {
+  'packages/db/src/testing/laeufer-pruefung.ts': {
     regeln: ['pg-text'],
     begruendung:
-      'Test des Migrationsläufers (nur mit TCMS_MIGRATE_TESTS=1, Superuser einer Testinstanz): ' +
-      'CREATE/DROP/ALTER DATABASE mit vom Test erzeugten Namen (Hex), keine Eingabewerte.',
+      'Testsuite des Migrationsläufers (nur mit TCMS_MIGRATE_TESTS=1, Superuser einer ' +
+      'Testinstanz): CREATE/DROP/ALTER DATABASE mit vom Test erzeugten Namen (Hex), GRANT/REVOKE ' +
+      'und ALTER mit Rollen- und Tabellennamen aus dienst.conf und dem Aufrufer, keine Eingabewerte.',
   },
   'packages/db/src/__tests__/redteam/migrate-metabefehl.db.test.ts': {
     regeln: ['pg-text'],
@@ -276,7 +288,7 @@ export function pruefeQuelltext(text: string, datei = 'x.ts', tenantErlaubt = fa
     ) {
       melde('pg-text', n);
     }
-    // tenant-guc: den Tenant-Kontext setzt nur tenant.ts.
+    // tenant-guc: den Tenant-Kontext setzen nur kontext.ts und tenant.ts.
     if (!tenantErlaubt) {
       const texte: string[] = [];
       if (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)) texte.push(n.text);
@@ -421,7 +433,7 @@ describe('RT-02: keine SQL-Injection-Bausteine (statisch)', () => {
       expect(regeln('await pool.query(sql, [a]);')).toEqual(['pg-text']);
     });
 
-    it('meldet das Setzen des Tenant-Kontexts außerhalb von tenant.ts', () => {
+    it('meldet das Setzen des Tenant-Kontexts außerhalb von kontext.ts und tenant.ts', () => {
       expect(
         regeln("await tx.$executeRaw`SELECT set_config('tcms.tenant_id', ${t}, true)`;"),
       ).toEqual(['tenant-guc']);
@@ -440,13 +452,13 @@ describe('RT-02: keine SQL-Injection-Bausteine (statisch)', () => {
       const b = pruefeQuelltext(
         readFileSync(join(WURZEL, datei), 'utf8'),
         datei,
-        datei === TENANT_DATEI,
+        TENANT_DATEIEN.includes(datei),
       );
       if (b.length) befundeJe.set(datei, b);
     }
 
     it('findet die Quelltexte (Prüfer läuft wirklich)', () => {
-      expect(alle).toContain(TENANT_DATEI);
+      for (const d of TENANT_DATEIEN) expect(alle).toContain(d);
       expect(alle).toContain('packages/service/src/kern/tcms-kontext.ts');
       expect(alle).toContain('apps/api/src/jti.ts');
       expect(alle.length).toBeGreaterThan(200);

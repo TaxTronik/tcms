@@ -51,6 +51,7 @@ const PFLICHT = [
   'packages/db/prisma/schema.prisma',
   'packages/db/prisma/init/rollen.psql',
   'packages/db/betrieb/migrate.sh',
+  'packages/db/dienst.conf',
 ];
 /** Was nie im Kontext liegen darf. */
 const VERBOTEN = [
@@ -61,6 +62,7 @@ const VERBOTEN = [
     /(^|\/)(testwelt|testfall|testhilfen|testprogramm)\.ts$|\.(testhilfe|testapp)\.ts$/,
     'Testhilfen',
   ],
+  [/^packages\/db\/src\/testing\//, 'Testhilfen'],
   [/^packages\/db\/seeds\//, 'Seeds'],
   [/^apps\/web\/(?!package\.json$)/, 'Demo apps/web'],
   [/^docs\//, 'Doku'],

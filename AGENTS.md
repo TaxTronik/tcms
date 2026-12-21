@@ -20,7 +20,8 @@ für KI-Werkzeuge.
   Rollen-Bootstrap (Attribute und Rechte nur in `prisma/init/rollen.psql`, eingebunden
   von `01_bootstrap.sql` und vom Produktions-Bootstrap `betrieb/bootstrap.sql`),
   Migrationsläufer des Images `tcms-migrate` (`betrieb/`, psql, ADR 0001 §8),
-  `mitTenant` (Prisma 7 mit `@prisma/adapter-pg`),
+  `mitTenant` (Prisma 7 mit `@prisma/adapter-pg`; Implementierung `src/kontext.ts`,
+  gebunden an die Werte von tcms in `src/tenant.ts`),
   Audit-Hashkette je Tenant (`schreibeAudit`/`schreibeAuditFolge`, Position `pos` je Tenant lückenlos;
   der globale Schlüssel `seq` verlässt den Dienst nie – RT-03), Seed. Jeder Laufzeitzugriff läuft in
   `mitTenant`; einen ungebundenen Client gibt es nicht. Neue Tabellen brauchen
@@ -105,6 +106,13 @@ für KI-Werkzeuge.
   Pfadparameter, Query, Body und Antwort, Status). Beide
   Seiten nutzen denselben Code; Änderungen hier brauchen Positiv- und
   Negativtests (`pnpm --filter @tcms/contract test`).
+  Dienstunabhängig sind `akteur-jws.ts` (Signieren und Prüfen über ein Profil:
+  `akteurProfil`, `signiereMitProfil`, `pruefeMitProfil`; `signatur.ts` bindet
+  nur das Profil des Tax-CMS), `fehler-basis.ts` (Statuscodes, Fehlerobjekt und
+  Umschlag über zwei Grundlisten, `DienstFehlerBasis`; `fehler.ts` bindet die
+  Listen des Tax-CMS), `json.ts` und `zeichen.ts`. Der fibu-Dienst übernimmt sie
+  als vendorte Kopie; sie importieren deshalb nichts aus diesem Paket außer
+  `./json` (`__tests__/akteur-jws.test.ts` prüft das).
 - `apps/api` – interner HTTP-Dienst (Hono auf Node 24) für die kanzleikonsole:
   `erzeugeApp(deps)` mit Authentifizierungskette, Routentabelle
   (`routen.ts`, Mandantenbindung, Abgleich mit dem Endpunktregister),
@@ -177,10 +185,18 @@ für KI-Werkzeuge.
 
 ## Mandantentrennung und Akteur (verbindlich, ADR 0001)
 
+- Eine Quelle mit fibu: `packages/db/betrieb/`, `packages/db/prisma/init/rollen.psql`,
+  `packages/db/src/kontext.ts` und die Testsuiten in `packages/db/src/testing/`
+  übernimmt fibu als vendorte Kopie. Sie nennen außerhalb von Kommentaren keinen
+  Dienst (`bootstrap-pruefung.ts` prüft das); die Werte von tcms stehen nur in
+  `packages/db/dienst.conf`, `01_bootstrap.sql` und `src/tenant.ts`. Änderungen an
+  diesen Dateien gelten für beide Dienste: fibu danach mit `hole.mjs` nachziehen.
+
 - Jeder Datenbankzugriff zur Laufzeit läuft in `mitTenant` (bzw. `imDienst`);
   der Tenant kommt aus dem Akteur, nie aus der Eingabe. Kein Code umgeht RLS.
 - Genau eine Implementierung des Mandantenkontexts: `mitTenant` aus
-  `@tcms/db`. Kein anderer Code setzt `tcms.tenant_id` oder öffnet eigene
+  `@tcms/db` (`src/kontext.ts`, gebunden in `src/tenant.ts`). Kein anderer Code
+  setzt `tcms.tenant_id` oder öffnet eigene
   Tenant-Transaktionen. Ausnahmen ohne Tenant sind nur `akteur_jti` (ohne
   RLS, `tcms_app` nur SELECT/INSERT/DELETE) und der Ping von `/v1/health` (beide Pools; den der
   Fachanfragen nur über `pruefeLaufzeitpool` aus `@tcms/db`, das keinen Client herausgibt).
@@ -430,6 +446,15 @@ Keine eigene Designsprache: ausschließlich die TaxTronik-Klassen aus
 `apps/web/src/app/taxtronik.css` (aus dem abgestimmten Mockup übernommen) und
 die Bausteine unter `src/components`. Neue Muster nur, wenn sie auf den
 vorhandenen Tokens aufsetzen.
+
+## Demodaten nur mit Platzhalternamen (verbindlich)
+
+Personen, Kanzleien und Mandanten im Demo-Verzeichnis (`packages/db/seeds/demo.ts`), im Seed, in
+Fixtures, Tests, README- und Doku-Beispielen tragen erkennbare Platzhalter (Muster, Mustermann,
+Musterfrau, Beispiel, Probe; „Beispiel Outdoor GmbH“), nie realistische Namen wie „Anna Roth“ oder
+erfundene Firmennamen wie „Talwind“. Ein Vorname allein ist in Ordnung („Anna Muster“). Kürzel,
+E-Mail-Adressen und Domains folgen dem Platzhalter (nur `.example`), Zeichenproben bauen auf ihm auf
+(`'Anna\u0000Muster'`).
 
 ## Betrieb und Lieferkette (verbindlich, ADR 0001 §8)
 

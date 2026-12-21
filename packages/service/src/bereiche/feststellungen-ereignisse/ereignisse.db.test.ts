@@ -1192,7 +1192,7 @@ describe.skipIf(!AKTIV)('Ereignisse gegen PostgreSQL', () => {
     datum: '2026-10-12',
     anlagen: [anlage()],
     zusageAenderungen: true,
-    benachrichtigen: { id: w.p.hb, name: 'Leon Brandt' },
+    benachrichtigen: { id: w.p.hb, name: 'Leon Mustermann' },
     ...x,
   });
 
@@ -1238,7 +1238,7 @@ describe.skipIf(!AKTIV)('Ereignisse gegen PostgreSQL', () => {
           gemeldetVonId: a.id,
         },
       });
-      expect(JSON.stringify(n)).not.toContain('Leon Brandt');
+      expect(JSON.stringify(n)).not.toContain('Leon Mustermann');
     }
     // Ohne genannte Person entsteht keine Nachricht (das Ereignis steht im Eingang).
     const ohne = await im(A.gv, (ctx) =>

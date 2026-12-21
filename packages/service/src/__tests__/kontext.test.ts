@@ -37,7 +37,7 @@ const AKTEUR: Akteur = {
   art: 'KANZLEI',
   tenantId: '11111111-1111-4111-8111-111111111111',
   id: 'bbbbbbbb-0000-4000-8000-000000000001',
-  name: 'StB Dr. Anna Roth',
+  name: 'StB Dr. Anna Muster',
   istAdmin: true,
   istBerufstraeger: true,
   mandant: {
@@ -113,9 +113,9 @@ describe('normalisiereAkteur', () => {
     ['System: Name leer', { ...SYSTEM, name: ' ' }],
     // Dieselbe Zeichenregel wie der Claim `nam` (Befunde 12, 57, 89).
     ['Name mit einzelnem Surrogat', { ...AKTEUR, name: 'Anna \ud83d' }],
-    ['Name mit RLO', { ...AKTEUR, name: 'Jana \u202e RELLEW' }],
+    ['Name mit RLO', { ...AKTEUR, name: 'Jana \u202e LEIPSIEB' }],
     ['Name mit Zeilenumbruch', { ...AKTEUR, name: 'Jana\nBcc: x' }],
-    ['Name mit NUL', { ...AKTEUR, name: 'Anna\u0000Roth' }],
+    ['Name mit NUL', { ...AKTEUR, name: 'Anna\u0000Muster' }],
     ['System: Name mit einzelnem Surrogat', { ...SYSTEM, name: 'Worker \ude00' }],
   ])('weist ab: %s', (_n, a) => {
     expect(() => normalisiereAkteur(a as Akteur)).toThrow(DienstFehler);
@@ -186,7 +186,7 @@ describe('personAkteur und systemAkteur', () => {
       art: 'MANDANT',
       tenantId: AKTEUR.tenantId,
       id: 'dddddddd-0000-4000-8000-000000000001',
-      name: 'Jana Weller',
+      name: 'Jana Beispiel',
       mandantId: 'aaaaaaaa-0000-4000-8000-000000000001',
     };
     expect(personAkteur(kontakt)).toEqual(kontakt);

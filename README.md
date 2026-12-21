@@ -65,14 +65,14 @@ Anmeldung kein Passwort kennt, lauschen `pnpm dev` und `pnpm start` nur auf `127
 Datenbank, TS-11); die Demo nicht über `--hostname 0.0.0.0` im Netz freigeben. Sitzungen gelten nur im
 laufenden Prozess: Abmelden beendet die Sitzung serverseitig, ein Neustart beendet alle.
 
-| Person            | Rolle                                                | gut für                                                                |
-| ----------------- | ---------------------------------------------------- | ---------------------------------------------------------------------- |
-| Leon Brandt       | Kanzlei, Bearbeitung (alle Mandanten)                | Durchführen, Einreichen, Triage – §-153 ist für ihn gesperrt           |
-| StB Dr. Anna Roth | Berufsträgerin, Admin (Talwind, Kleinwerk, Bergkamm) | Gegenzeichnen, §-153-Würdigung, Freigaben als zweite Person, Audit-Log |
-| StB Thomas Kern   | Berufsträger (Seestern, Pixelhafen)                  | Kanzlei-Review der Seestern-Beschreibung                               |
-| Jana Weller       | Talwind, Geschäftsführerin                           | Freigaben mit E-Mail-Code im Portal                                    |
-| Murat Aydin       | Talwind, Tax-Compliance-Beauftragter                 | Kontrollaufgaben, Ereignis melden, Kenntnisnahme                       |
-| Sabine Kraus      | Talwind, Buchhaltung                                 | Bestätigung als zweite Person beim Mandanten                           |
+| Person              | Rolle                                                                                  | gut für                                                                |
+| ------------------- | -------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| Leon Mustermann     | Kanzlei, Bearbeitung (alle Mandanten)                                                  | Durchführen, Einreichen, Triage – §-153 ist für ihn gesperrt           |
+| StB Dr. Anna Muster | Berufsträgerin, Admin (Beispiel Outdoor, Beispiel Manufaktur, Beispiel Kaffeerösterei) | Gegenzeichnen, §-153-Würdigung, Freigaben als zweite Person, Audit-Log |
+| StB Thomas Probe    | Berufsträger (Beispiel Wohnen, Beispiel Elektronik)                                    | Kanzlei-Review der Beispiel-Wohnen-Beschreibung                        |
+| Jana Beispiel       | Beispiel Outdoor, Geschäftsführerin                                                    | Freigaben mit E-Mail-Code im Portal                                    |
+| Murat Beispiel      | Beispiel Outdoor, Tax-Compliance-Beauftragter                                          | Kontrollaufgaben, Ereignis melden, Kenntnisnahme                       |
+| Sabine Musterfrau   | Beispiel Outdoor, Buchhaltung                                                          | Bestätigung als zweite Person beim Mandanten                           |
 
 Bestätigungscodes landen im **Postausgang (Entwicklung)** unter Administration; im Portal zeigt
 die Freigaben-Seite im Entwicklungsmodus zusätzlich die letzte Nachricht an die angemeldete Person.
@@ -82,11 +82,11 @@ Eine Freigabe erteilt nur die adressierte Person (TS-06); Codefristen laufen auf
 
 | Mandant                      | Zustand                                                                                                                                                                               |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Talwind Outdoor GmbH         | Phase 6, Wirksamkeitszeitraum Monat 4 von 6: Gegenzeichnungen offen, zwei überfällige Kontrollen, §-153-Würdigung F-2026-007 offen, neue Ereignisse, Beschreibung v1.2 beim Mandanten |
-| Seestern Home & Living GmbH  | Phase 4: Beschreibung v1.0 im Kanzlei-Review                                                                                                                                          |
-| Kleinwerk Manufaktur UG      | Phase 3: Kontrollen ohne Designbeurteilung, Lieferschwelle bei 84 %                                                                                                                   |
-| Pixelhafen Electronics KG    | Phase 7: Wirksamkeitszeitraum 2025 abgeschlossen                                                                                                                                      |
-| Bergkamm Kaffeerösterei GmbH | noch kein Tax-CMS – Einrichtungsassistent starten                                                                                                                                     |
+| Beispiel Outdoor GmbH        | Phase 6, Wirksamkeitszeitraum Monat 4 von 6: Gegenzeichnungen offen, zwei überfällige Kontrollen, §-153-Würdigung F-2026-007 offen, neue Ereignisse, Beschreibung v1.2 beim Mandanten |
+| Beispiel Wohnen GmbH         | Phase 4: Beschreibung v1.0 im Kanzlei-Review                                                                                                                                          |
+| Beispiel Manufaktur UG       | Phase 3: Kontrollen ohne Designbeurteilung, Lieferschwelle bei 84 %                                                                                                                   |
+| Beispiel Elektronik KG       | Phase 7: Wirksamkeitszeitraum 2025 abgeschlossen                                                                                                                                      |
+| Beispiel Kaffeerösterei GmbH | noch kein Tax-CMS – Einrichtungsassistent starten                                                                                                                                     |
 
 `TCMS_DEMO_TODAY=2026-10-16` legt das fachliche „Heute" der Demo-Uhr fest (nur `apps/web`; der
 Dienst nutzt immer die echte Uhr). Audit-Zeitstempel sind immer echte Zeit. Leer lassen, damit die
@@ -144,7 +144,8 @@ auf ein Objekt eines anderen Tenants scheitert also schon in der Datenbank.
 - RLS schützt nicht gegen beliebiges SQL der Laufzeitrolle (bekanntes Restrisiko, ADR 0001 §10).
   Raw-SQL daher nur als parametrisiertes Tagged Template; der statische Test
   `packages/db/src/__tests__/roh-sql.test.ts` verbietet `…RawUnsafe`, `Prisma.raw`, zusammengesetzte
-  SQL-Texte und `set_config` außerhalb von `tenant.ts`.
+  SQL-Texte und `set_config` außerhalb von `kontext.ts` (Implementierung) und `tenant.ts` (Bindung an
+  `tcms.tenant_id`). Beide Dateien sind mit fibu geteilt bzw. dort nachgebildet (AGENTS.md).
 - Audit: Hashkette je Tenant (Kettenversion 2), Advisory-Lock je Tenant, `(tenant_id, prevHash)`
   eindeutig. `schreibeAudit(tx, …)` nimmt den Tenant aus dem Kontext und vergibt unter der Sperre
   die Position `pos` (je Tenant lückenlos 1, 2, 3, …, `(tenant_id, pos)` eindeutig);
@@ -204,7 +205,7 @@ auch, wenn das Muster nur dort steht oder eine andere Regel abweist. Der statisc
 
 Die Web-DB-Tests (`DB_TESTS=1 pnpm --filter @tcms/web test`) laufen gegen eine geseedete Datenbank
 mit `DATABASE_URL` und `DATABASE_OWNER_URL`. Sie legen ihre Fixtures selbst an bzw. räumen
-verbrauchte Demodaten ab (Bergkamm wird vor dem Einrichtungstest über die Eigentümerrolle auf „ohne
+verbrauchte Demodaten ab (Beispiel Kaffeerösterei wird vor dem Einrichtungstest über die Eigentümerrolle auf „ohne
 Tax-CMS" zurückgesetzt) und sind damit wiederholbar.
 
 ## Aufbau
@@ -709,11 +710,15 @@ docker build --target migrate -t <praefix>/tcms-migrate:1.2.3 .
 | `tcms-api`     | Node 24 Alpine, `dist/server.mjs`, Produktionsabhängigkeiten, erzeugter Prisma-Client; kein pnpm/npm/tsx/esbuild, keine Prisma-CLI, keine Seeds/Demo/Tests. UID/GID 10001, Port 3200, Healthcheck `node /app/healthcheck.mjs`. Umgebung wie unter „Dienst (headless)". |
 | `tcms-migrate` | PostgreSQL 18 Alpine (psql), ohne Node. Ohne Argumente: Bootstrap der Rollen, Migrationen mit Ledger `_prisma_migrations` (SHA-256), Prüfung von Rollen und RLS. UID 70.                                                                                               |
 
+Die Werte des Dienstes (Präfix `TCMS` der Umgebung, Rollen, Sperre der Migrationen, Policy, Tabellen
+ohne Tenant oder nur zum Anhängen) liest der Läufer aus `packages/db/dienst.conf` (im Image
+`/opt/tcms/dienst.conf`; nur `NAME=WERT`, nie als Shell ausgeführt, jeder Wert gegen ein festes Muster).
+Läufer, Bootstrap, Prüfung und `rollen.psql` sind so für tcms und fibu dieselben Dateien.
 `tcms-migrate` (`packages/db/betrieb/migrate.sh`) braucht `TCMS_DB_SUPERUSER_URL`, `TCMS_DB_OWNER_URL`
 (Rolle `tcms_owner`, Passwort darf fehlen), `TCMS_DB_OWNER_PASSWORD` und `TCMS_DB_APP_PASSWORD`. Er ist
 idempotent und bricht ab, wenn eine angewandte Migration eine andere Prüfsumme hat, eine Migration
 unvollständig ist, die Datenbank Migrationen kennt, die das Image nicht kennt, oder die Prüfung scheitert
-(Exit 64 Konfiguration, 65 unzulässige Migration, 69 psql fehlt oder ist älter als 15, 2 Bootstrap,
+(Exit 64 Konfiguration, 65 unzulässige Migration oder `dienst.conf`, 69 psql fehlt oder ist älter als 15, 2 Bootstrap,
 3 Migration, 4 Prüfung). Jede `migration.sql` liest er genau einmal und prüft, hasht und führt dieselben
 Bytes aus; vor jeder Verbindung weist er Backslashes (psql-Metabefehle), NUL, `CONCURRENTLY`, offene
 Literale oder Kommentare am Dateiende und jede Transaktionssteuerung auf oberster Ebene ab (`BEGIN`,

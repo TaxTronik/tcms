@@ -9,15 +9,15 @@ const person = (id: string) => demoPerson(id)!;
 
 describe('Demo-Akteur', () => {
   it('Kanzleiperson: Bezug und Zuständigkeit je Mandant', () => {
-    const anna = akteurFuer(person(DEMO_IDS.anna), DEMO_IDS.talwind) as KanzleiAkteur;
+    const anna = akteurFuer(person(DEMO_IDS.anna), DEMO_IDS.outdoor) as KanzleiAkteur;
     expect(anna).toMatchObject({
       art: 'KANZLEI',
       tenantId: DEMO_TENANT_ID,
       istAdmin: true,
       istBerufstraeger: true,
-      mandant: { id: DEMO_IDS.talwind, zustaendigBerufstraeger: true, hauptbearbeitung: false },
+      mandant: { id: DEMO_IDS.outdoor, zustaendigBerufstraeger: true, hauptbearbeitung: false },
     });
-    const leon = akteurFuer(person(DEMO_IDS.leon), DEMO_IDS.seestern) as KanzleiAkteur;
+    const leon = akteurFuer(person(DEMO_IDS.leon), DEMO_IDS.wohnen) as KanzleiAkteur;
     expect(leon.mandant).toMatchObject({ zustaendigBerufstraeger: false, hauptbearbeitung: true });
   });
 
@@ -30,22 +30,22 @@ describe('Demo-Akteur', () => {
   });
 
   it('Mandantenkontakt: immer der eigene Mandant, nie ein angefragter', () => {
-    const jana = akteurFuer(person(DEMO_IDS.jana), DEMO_IDS.seestern);
-    expect(jana).toMatchObject({ art: 'MANDANT', mandantId: DEMO_IDS.talwind });
-    expect(() => fuerMandant(jana as unknown as KanzleiAkteur, DEMO_IDS.talwind)).toThrow();
+    const jana = akteurFuer(person(DEMO_IDS.jana), DEMO_IDS.wohnen);
+    expect(jana).toMatchObject({ art: 'MANDANT', mandantId: DEMO_IDS.outdoor });
+    expect(() => fuerMandant(jana as unknown as KanzleiAkteur, DEMO_IDS.outdoor)).toThrow();
   });
 
   it('Rechte wie im Prototyp: Bearbeitung ja, §-153 nur zuständige BT oder Admin-BT', () => {
     const leon = akteurFuer(person(DEMO_IDS.leon), null);
     const thomas = akteurFuer(person(DEMO_IDS.thomas), null);
     const anna = akteurFuer(person(DEMO_IDS.anna), null);
-    const talwind = { id: DEMO_IDS.talwind };
-    expect(kannBearbeiten(leon, talwind)).toBe(true);
-    expect(kannWuerdigen(leon, talwind)).toBe(false);
-    expect(kannBearbeiten(thomas, talwind)).toBe(false);
-    expect(kannWuerdigen(thomas, talwind)).toBe(false);
-    expect(kannWuerdigen(thomas, { id: DEMO_IDS.seestern })).toBe(true);
-    expect(kannWuerdigen(anna, { id: DEMO_IDS.seestern })).toBe(true);
+    const outdoor = { id: DEMO_IDS.outdoor };
+    expect(kannBearbeiten(leon, outdoor)).toBe(true);
+    expect(kannWuerdigen(leon, outdoor)).toBe(false);
+    expect(kannBearbeiten(thomas, outdoor)).toBe(false);
+    expect(kannWuerdigen(thomas, outdoor)).toBe(false);
+    expect(kannWuerdigen(thomas, { id: DEMO_IDS.wohnen })).toBe(true);
+    expect(kannWuerdigen(anna, { id: DEMO_IDS.wohnen })).toBe(true);
   });
 
   it('Gegenzeichnung: die durchführende Person nie selbst', () => {
@@ -57,8 +57,8 @@ describe('Demo-Akteur', () => {
       gegenzeichnungMandant: false,
       partei: 'KANZLEI' as const,
     };
-    const talwind = { id: DEMO_IDS.talwind };
-    expect(kannGegenzeichnen(anna, k, talwind, DEMO_IDS.leon).erlaubt).toBe(true);
-    expect(kannGegenzeichnen(anna, k, talwind, DEMO_IDS.anna).erlaubt).toBe(false);
+    const outdoor = { id: DEMO_IDS.outdoor };
+    expect(kannGegenzeichnen(anna, k, outdoor, DEMO_IDS.leon).erlaubt).toBe(true);
+    expect(kannGegenzeichnen(anna, k, outdoor, DEMO_IDS.anna).erlaubt).toBe(false);
   });
 });

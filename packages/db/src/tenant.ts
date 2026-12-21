@@ -1,395 +1,68 @@
 // =============================================================================
-// Mandantenkontext (ADR 0001 §4). Jeder Datenbankzugriff der Laufzeit läuft
-// in genau einer Transaktion, in der `tcms.tenant_id` transaktionslokal gesetzt
-// ist; RLS filtert damit jede Tabelle auf diesen Tenant. Ohne Kontext sieht die
-// Laufzeitrolle nichts.
+// Mandantenkontext des Tax-CMS (ADR 0001 §4): bindet die gemeinsame
+// Implementierung `kontext.ts` an die Werte von tcms. Jeder Datenbankzugriff
+// der Laufzeit läuft in genau einer Transaktion, in der `tcms.tenant_id`
+// transaktionslokal gesetzt ist; RLS filtert damit jede Tabelle auf diesen
+// Tenant. Ohne Kontext sieht die Laufzeitrolle nichts.
 //
-// Fail closed:
-//   - ungültige Tenant-IDs werden vor jedem Datenbankzugriff abgewiesen;
-//   - eine Verbindung, deren Rolle Superuser ist, BYPASSRLS hat oder Tabellen
-//     besitzt (und damit RLS abschalten könnte), wird nie benutzt;
-//   - ist `tcms.tenant_id` nach dem Callback nicht mehr der gesetzte Tenant,
-//     wird die Transaktion zurückgerollt (RT-02, `TenantFehler`).
-//
-// Bekanntes Restrisiko (ADR 0001 §10): Der GUC ist für jede Rolle setzbar. RLS
-// schützt daher nicht gegen beliebiges SQL derselben Rolle (SQL-Injection).
-// Voraussetzung ist: nur parametrisierte Abfragen (statischer Test
-// `roh-sql.test.ts`). Die Prüfung vor dem Commit fängt ein Umsetzen ab, das
-// bis zum Ende der Transaktion bestehen bleibt – nicht ein Umsetzen und
-// Zurücksetzen innerhalb derselben Transaktion.
+// fibu übernimmt `kontext.ts` als vendorte Kopie und bindet sie dort an seine
+// eigenen Werte (Einstellungen, Rolle, Akteur). Die Schutzregeln (fail closed,
+// RT-02, Zeitlimits, Restrisiko ADR 0001 §10) stehen in `kontext.ts`.
 // =============================================================================
 
-import { createHash } from 'node:crypto';
-import { PrismaPg } from '@prisma/adapter-pg';
-import { Prisma, PrismaClient } from '@prisma/client';
-import { transaktionsZeitlimit } from './fehler';
+import { erzeugeKontext, type TenantOptionen as KontextOptionen, type Tx } from './kontext';
 
-export type Tx = Omit<
-  PrismaClient,
-  '$connect' | '$disconnect' | '$on' | '$transaction' | '$extends'
->;
+export {
+  ANWEISUNG_MAX_MS,
+  KONTEXT_VERAENDERT,
+  LaufzeitpoolFehler,
+  pruefeTenantId,
+  SPERR_WARTEZEIT_MS,
+  TenantFehler,
+  TRANSAKTION_MS,
+  VERBINDUNG_WARTEZEIT_MS,
+  ZeitlimitFehler,
+  type Tx,
+} from './kontext';
 
 /** Name der transaktionslokalen Einstellung, die RLS auswertet. */
 export const TENANT_EINSTELLUNG = 'tcms.tenant_id';
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const NIL_UUID = '00000000-0000-0000-0000-000000000000';
+/** Optionen von `mitTenant`; tcms kennt keinen Akteur in der Datenbank. */
+export type TenantOptionen = Omit<KontextOptionen, 'akteur'>;
 
-/** Fehler des Mandantenkontexts. Meldungen enthalten nie Eingabewerte. */
-export class TenantFehler extends Error {
-  constructor(meldung: string) {
-    super(`[db] ${meldung}`);
-    this.name = 'TenantFehler';
-  }
-}
+const kontext = erzeugeKontext({
+  praefix: 'tcms',
+  tenantEinstellung: TENANT_EINSTELLUNG,
+  laufzeitRolle: 'tcms_app',
+  hinweisUrl: 'Siehe .env.example.',
+  // Wie RLS: `tcms_aktueller_tenant()` ist NULL bei fehlendem oder ungültigem Wert.
+  liesTenant: async (tx) => {
+    const [zeile] = await tx.$queryRaw<{ tenant: string | null }[]>`
+      SELECT tcms_aktueller_tenant()::text AS tenant`;
+    return zeile?.tenant;
+  },
+});
 
-/** Kanonische Tenant-ID (Kleinbuchstaben) oder `TenantFehler`. */
-export function pruefeTenantId(tenantId: unknown): string {
-  if (typeof tenantId !== 'string' || !UUID.test(tenantId)) {
-    throw new TenantFehler('Ungültige Tenant-ID.');
-  }
-  const kanonisch = tenantId.toLowerCase();
-  if (kanonisch === NIL_UUID) throw new TenantFehler('Ungültige Tenant-ID.');
-  return kanonisch;
-}
-
-/** Einstellungen des Pools, die vom Standard von `pg` abweichen (Namen wie dort). */
-export interface PoolOptionen {
-  /** Höchstzahl der Verbindungen (Standard 10). */
-  max?: number;
-  /**
-   * Zeitlimit des Clients je Anweisung in ms (Standard: keines). Nur für
-   * Verbindungen, deren Anweisungen die Datenbank vorher abbricht (`mitTenant`).
-   */
-  query_timeout?: number;
-}
+export const {
+  aktuellerTenant,
+  erzeugeClient,
+  pruefeLaufzeitRolle,
+  pruefeLaufzeitverbindung,
+  pruefeLaufzeitpool,
+} = kontext;
 
 /**
- * Netz und Verbindungsaufbau: Fällt die Datenbank ohne Abschied aus (Host,
- * Failover, Netz), wartet eine laufende Anweisung sonst für immer. Keepalive
- * erkennt das nach 10 s Stille (unter Linux nach weiteren 10 s, libuv); ohne
- * `keepAliveInitialDelayMillis` gälte die Vorgabe des Systems, meist 2 Stunden.
- * Das Zeitlimit für den Verbindungsaufbau liegt über `VERBINDUNG_WARTEZEIT_MS`,
- * damit zuerst Prisma das Warten beendet (`POOL_WARTEZEIT`).
+ * Führt `fn` in einer Transaktion im Kontext des Tenants aus (`kontext.ts`).
+ * Lesen wie Schreiben einer Anfrage laufen vollständig in genau einer solchen
+ * Transaktion (ADR 0001 §4).
  */
-const VERBINDUNG = {
-  keepAlive: true,
-  keepAliveInitialDelayMillis: 10_000,
-  connectionTimeoutMillis: 15_000,
-} as const;
-
-/** Zeitpunkt der letzten Antwort der Datenbank je Client (`performance.now()`). */
-const letzteAntwort = new WeakMap<PrismaClient, () => number>();
-
-/**
- * Adapter, der eine Verbindung mit offener Anweisung nie in den Pool
- * zurückgibt. Nach `query_timeout` verwirft `pg` auch das eingereihte ROLLBACK,
- * Prisma gibt die Verbindung aber trotzdem frei: Meldete sich die Datenbank
- * danach wieder, liefe die nächste Anfrage in der noch offenen Transaktion und
- * bestätigte deren Änderungen mit.
- */
-class PoolAdapter extends PrismaPg {
-  /** Letzte vollständige Antwort: Eine Verbindung kam arbeitsfähig zurück. */
-  letzteAntwort = -Infinity;
-
-  override async connect() {
-    const adapter = await super.connect();
-    adapter.underlyingDriver().on('release', (_fehler, verbindung) => {
-      // `readyForQuery` (pg) ist erst nach der letzten Antwort der Datenbank wahr.
-      if ((verbindung as { readyForQuery?: boolean }).readyForQuery === true) {
-        this.letzteAntwort = performance.now();
-      } else {
-        void verbindung.end(); // schließt den Socket; der Pool entfernt sie danach
-      }
-    });
-    return adapter;
-  }
-}
-
-export function erzeugeClient(url: string | undefined, pool: PoolOptionen = {}): PrismaClient {
-  if (!url) throw new TenantFehler('Verbindungs-URL fehlt. Siehe .env.example.');
-  const adapter = new PoolAdapter({ ...VERBINDUNG, ...pool, connectionString: url });
-  const client = new PrismaClient({ adapter });
-  letzteAntwort.set(client, () => adapter.letzteAntwort);
-  return client;
-}
-
-declare global {
-  // noinspection ES6ConvertVarToLetConst
-  var __tcmsLaufzeit: PrismaClient | undefined;
-}
-
-/**
- * Laufzeitverbindung (`DATABASE_URL`, Rolle `tcms_app`). Hot-Reload-sicherer
- * Singleton; die Verbindung entsteht erst beim ersten Zugriff (Build ohne DB).
- */
-function laufzeitClient(): PrismaClient {
-  if (!globalThis.__tcmsLaufzeit) {
-    globalThis.__tcmsLaufzeit = erzeugeClient(process.env['DATABASE_URL'], {
-      // Über dem höchsten `statement_timeout`: Greift nur, wenn die Datenbank
-      // gar nicht mehr antwortet (Keepalive bestätigt dann womöglich weiter).
-      query_timeout: ANWEISUNG_MAX_MS + 5_000,
-    });
-  }
-  return globalThis.__tcmsLaufzeit;
-}
-
-interface RollenBefund {
-  rolle: string;
-  umgeht: boolean;
-  besitzt: boolean;
-}
-
-/**
- * Prüft, dass die Verbindung RLS nicht umgehen kann: Weder Sitzungs- noch
- * aktuelle Rolle ist Superuser oder hat BYPASSRLS, ist Mitglied einer solchen
- * Rolle (SET ROLE) oder Eigentümer einer Tabelle im Schema `public` (direkt
- * oder über eine Mitgliedschaft; Eigentümer können RLS abschalten). Wirft sonst.
- */
-export async function pruefeLaufzeitRolle(client: PrismaClient | Tx): Promise<void> {
-  const befunde = await client.$queryRaw<RollenBefund[]>`
-    SELECT r.rolname::text AS rolle,
-           EXISTS (
-             SELECT 1 FROM pg_catalog.pg_roles s
-             WHERE (s.rolsuper OR s.rolbypassrls)
-               AND pg_catalog.pg_has_role(r.oid, s.oid, 'MEMBER')
-           ) AS umgeht,
-           EXISTS (
-             SELECT 1 FROM pg_catalog.pg_class c
-             JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
-             WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
-               AND pg_catalog.pg_has_role(r.oid, c.relowner, 'MEMBER')
-           ) AS besitzt
-    FROM pg_catalog.pg_roles r
-    WHERE r.rolname IN (current_user, session_user)`;
-  if (befunde.length === 0) throw new TenantFehler('Laufzeitrolle nicht ermittelbar.');
-  for (const b of befunde) {
-    if (b.umgeht || b.besitzt) {
-      // Rollenname ist kein Geheimnis und hilft beim Betrieb; keine URL, kein Passwort.
-      throw new TenantFehler(
-        `Laufzeitverbindung abgewiesen: Rolle „${b.rolle}" ist Superuser, hat BYPASSRLS oder besitzt Tabellen. DATABASE_URL muss die Rolle tcms_app verwenden.`,
-      );
-    }
-  }
-}
-
-const geprueft = new WeakSet<PrismaClient>();
-
-async function stelleLaufzeitRolleSicher(client: PrismaClient): Promise<void> {
-  if (geprueft.has(client)) return;
-  await pruefeLaufzeitRolle(client); // wirft bei jedem Aufruf erneut, nie zwischengespeichert
-  geprueft.add(client);
-}
-
-/**
- * Prüft die Laufzeitverbindung (`DATABASE_URL`) beim Start des Dienstes, damit
- * er gar nicht erst Anfragen annimmt, wenn die Rolle RLS umgehen könnte
- * (fail closed). `mitTenant` prüft unabhängig davon vor der ersten Nutzung.
- */
-export async function pruefeLaufzeitverbindung(): Promise<void> {
-  await stelleLaufzeitRolleSicher(laufzeitClient());
-}
-
-/** Der Laufzeitpool ist blockiert: Seit Langem kam keine Antwort der Datenbank. */
-export class LaufzeitpoolFehler extends Error {
-  constructor() {
-    super('[db] Laufzeitpool ohne Antwort der Datenbank.');
-    this.name = 'LaufzeitpoolFehler';
-  }
-}
-
-/**
- * Prüft den Laufzeitpool mit `SELECT 1` (Health, ohne Tenant und ohne einen
- * Client herauszugeben). Wird keine Verbindung rechtzeitig frei, zählt die
- * letzte Antwort der Datenbank: Unter bloßer Überlast kommen Verbindungen
- * laufend zurück, spätestens nach dem Transaktionslimit und einer letzten
- * Anweisung; bleibt das länger aus, ist der Pool blockiert (`LaufzeitpoolFehler`).
- */
-export async function pruefeLaufzeitpool(
-  opts: {
-    /** Wartezeit auf die Antwort in ms (Standard 1 000). */
-    wartezeitMs?: number;
-    /** So lange darf die letzte Antwort zurückliegen, in ms. */
-    hoechsteStilleMs?: number;
-    /** Nur für Tests: andere Verbindung als `DATABASE_URL`. */
-    client?: PrismaClient;
-  } = {},
-): Promise<void> {
-  const client = opts.client ?? laufzeitClient();
-  const antwort = client.$queryRaw`SELECT 1`.then(() => true);
-  let timer: NodeJS.Timeout | undefined;
-  const frist = new Promise<false>((r) => {
-    timer = setTimeout(() => r(false), opts.wartezeitMs ?? 1_000);
-  });
-  try {
-    if (await Promise.race([antwort, frist])) return;
-  } finally {
-    clearTimeout(timer);
-  }
-  antwort.catch(() => undefined); // endet später, das Ergebnis zählt nicht mehr
-  const stille = performance.now() - (letzteAntwort.get(client)?.() ?? -Infinity);
-  if (stille > (opts.hoechsteStilleMs ?? TRANSAKTION_MS + ANWEISUNG_MAX_MS)) {
-    throw new LaufzeitpoolFehler();
-  }
-}
-
-export interface TenantOptionen {
-  /** Höchstdauer der Transaktion in ms (Standard 30 000). */
-  timeoutMs?: number;
-  /** Höchste Wartezeit auf eine Verbindung in ms (Standard 10 000). */
-  maxWaitMs?: number;
-  /**
-   * Höchste Wartezeit einer Anweisung auf eine Sperre in ms (`lock_timeout`,
-   * transaktionslokal). Standard 5 000, höchstens die Anweisungsdauer.
-   */
-  sperrWartezeitMs?: number;
-  /**
-   * Höchstdauer einer Anweisung in ms (`statement_timeout`, transaktionslokal),
-   * höchstens `ANWEISUNG_MAX_MS`. Standard: die Hälfte von `timeoutMs` (15 000
-   * bei 30 000).
-   */
-  anweisungsdauerMs?: number;
-  isolationLevel?: Prisma.TransactionIsolationLevel;
-  /** Nur für Tests: andere Verbindung als `DATABASE_URL` (wird ebenso geprüft). */
-  client?: PrismaClient;
-}
-
-/** Ereignis im Log, wenn der Tenant-Kontext in einer Transaktion umgesetzt wurde. */
-export const KONTEXT_VERAENDERT = 'tenant_kontext_veraendert';
-
-/**
- * Meldet ein umgesetztes `tcms.tenant_id` als JSON-Zeile (wie das Log des
- * Dienstes). Bewusst ohne Details: keine Tenant-IDs, keine Werte, kein SQL.
- */
-function meldeKontextVeraendert(): void {
-  process.stdout.write(
-    `${JSON.stringify({ zeit: new Date().toISOString(), stufe: 'error', ereignis: KONTEXT_VERAENDERT })}\n`,
-  );
-}
-
-/**
- * Prüft vor dem Commit, dass `tcms.tenant_id` noch genau der von `mitTenant`
- * gesetzte Tenant ist (RT-02). Sonst Log-Eintrag ohne Details und
- * `TenantFehler` – die Transaktion wird zurückgerollt, das Ergebnis des
- * Callbacks verlässt `mitTenant` nicht.
- */
-async function pruefeKontextUnveraendert(tx: Tx, tenant: string): Promise<void> {
-  const [zeile] = await tx.$queryRaw<{ wert: string | null }[]>`
-    SELECT pg_catalog.current_setting(${TENANT_EINSTELLUNG}, true) AS wert`;
-  if (zeile?.wert !== tenant) {
-    meldeKontextVeraendert();
-    throw new TenantFehler('Tenant-Kontext wurde in der Transaktion verändert.');
-  }
-}
-
-/** Standard der Transaktionsdauer (Prisma `timeout`) in ms. */
-export const TRANSAKTION_MS = 30_000;
-/**
- * Obergrenze einer einzelnen Anweisung (`statement_timeout`) in ms, auch bei
- * längeren Transaktionen: Das Zeitlimit des Clients (`query_timeout` des
- * Laufzeitpools) liegt fest darüber und darf nie zuerst greifen.
- */
-export const ANWEISUNG_MAX_MS = 30_000;
-/** Standard der Wartezeit auf eine Poolverbindung (Prisma `maxWait`) in ms. */
-export const VERBINDUNG_WARTEZEIT_MS = 10_000;
-/** Standard der Wartezeit auf eine Sperre (`lock_timeout`) in ms. */
-export const SPERR_WARTEZEIT_MS = 5_000;
-
-const positiveMs = (wert: number | undefined, standard: number): number => {
-  const ms = wert ?? standard;
-  if (!Number.isSafeInteger(ms) || ms <= 0) throw new TenantFehler('Ungültiges Zeitlimit.');
-  return ms;
-};
-
-/**
- * Zeitlimits einer Transaktion (Befund 33, ADR 0001 §4). Das Prisma-Limit
- * (`timeoutMs`) bricht eine Anweisung, die in der Datenbank wartet, nicht ab:
- * Prisma stellt sein ROLLBACK nur hinter die wartende Anweisung, und die
- * Poolverbindung bleibt belegt, bis der Sperrinhaber endet. Deshalb setzt
- * `mitTenant` die Grenzen auch in der Datenbank, transaktionslokal:
- *
- *   lock_timeout       5 s: Sperren halten Operationen sonst Millisekunden
- *                      (keine Netzaufrufe in der Transaktion); wer länger
- *                      wartet, steht hinter einer hängenden oder fremden
- *                      Transaktion (z. B. einer Migration). Abbruch mit 55P03.
- *   statement_timeout  halbes Transaktionslimit (15 s, höchstens
- *                      `ANWEISUNG_MAX_MS`): Eine einzelne Anweisung endet in
- *                      der Datenbank spätestens dann, die Verbindung wird
- *                      frei, auch wenn Prisma die Transaktion schon
- *                      aufgegeben hat. Abbruch mit 57014.
- *
- * Beide Abbrüche beantworten Dienst und Dienstkern mit `503 ZEITLIMIT`
- * (`zeitlimitFehlercode`), ohne Interna; ebenso das vergebliche Warten auf eine
- * Verbindung (`maxWaitMs`) und das abgelaufene Transaktionslimit selbst
- * (`transaktionsZeitlimit`).
- */
-function zeitlimits(opts: TenantOptionen) {
-  const transaktion = positiveMs(opts.timeoutMs, TRANSAKTION_MS);
-  const anweisung = positiveMs(
-    opts.anweisungsdauerMs,
-    Math.min(Math.ceil(transaktion / 2), ANWEISUNG_MAX_MS),
-  );
-  if (anweisung > ANWEISUNG_MAX_MS) throw new TenantFehler('Ungültiges Zeitlimit.');
-  const sperre = positiveMs(opts.sperrWartezeitMs, Math.min(SPERR_WARTEZEIT_MS, anweisung));
-  const verbindung = positiveMs(opts.maxWaitMs, VERBINDUNG_WARTEZEIT_MS);
-  return { transaktion, anweisung, sperre, verbindung };
-}
-
-/**
- * Führt `fn` in einer Transaktion im Kontext des Tenants aus. Lesen wie
- * Schreiben einer Anfrage laufen vollständig in genau einer solchen
- * Transaktion (ADR 0001 §4). `fn` darf `tx` nicht über das Ende hinaus halten.
- * Hat `fn` den Tenant-Kontext umgesetzt, wird zurückgerollt (`TenantFehler`).
- * Wartet eine Anweisung zu lange auf eine Sperre oder dauert zu lange, bricht
- * die Datenbank sie ab (`zeitlimits`); wird keine Verbindung frei oder läuft das
- * Transaktionslimit ab, wirft `mitTenant` `ZeitlimitFehler`.
- */
-export async function mitTenant<T>(
+export function mitTenant<T>(
   tenantId: string,
   fn: (tx: Tx) => Promise<T>,
   opts: TenantOptionen = {},
 ): Promise<T> {
-  const tenant = pruefeTenantId(tenantId);
-  const grenzen = zeitlimits(opts);
-  const client = opts.client ?? laufzeitClient();
-  await stelleLaufzeitRolleSicher(client);
-  let begonnen: number | null = null;
-  try {
-    return await client.$transaction(
-      async (tx) => {
-        begonnen = performance.now();
-        // is_local = true: gilt nur bis zum Ende dieser Transaktion, nie für die
-        // Poolverbindung danach.
-        await tx.$executeRaw`
-          SELECT pg_catalog.set_config(${TENANT_EINSTELLUNG}, ${tenant}, true),
-                 pg_catalog.set_config('lock_timeout', ${`${grenzen.sperre}ms`}, true),
-                 pg_catalog.set_config('statement_timeout', ${`${grenzen.anweisung}ms`}, true)`;
-        const ergebnis = await fn(tx);
-        // RT-02: vor dem Commit, im selben Zug wie die Änderungen von `fn`.
-        await pruefeKontextUnveraendert(tx, tenant);
-        return ergebnis;
-      },
-      {
-        timeout: grenzen.transaktion,
-        maxWait: grenzen.verbindung,
-        ...(opts.isolationLevel ? { isolationLevel: opts.isolationLevel } : {}),
-      },
-    );
-  } catch (e) {
-    const laeuftSeitMs = begonnen === null ? null : performance.now() - begonnen;
-    throw transaktionsZeitlimit(e, laeuftSeitMs, grenzen.transaktion) ?? e;
-  }
-}
-
-/**
- * Tenant der laufenden Transaktion (kanonisch, aus der Datenbank gelesen).
- * Wirft, wenn kein gültiger Kontext gesetzt ist.
- */
-export async function aktuellerTenant(tx: Tx): Promise<string> {
-  const [zeile] = await tx.$queryRaw<{ tenant: string | null }[]>`
-    SELECT tcms_aktueller_tenant()::text AS tenant`;
-  if (!zeile?.tenant) throw new TenantFehler('Kein Tenant-Kontext gesetzt.');
-  return pruefeTenantId(zeile.tenant);
+  return kontext.mitTenant(tenantId, fn, opts);
 }
 
 /**
@@ -397,19 +70,13 @@ export async function aktuellerTenant(tx: Tx): Promise<string> {
  * TS-08): verschiedene Tenants sperren sich nicht gegenseitig.
  */
 export function sperrSchluessel(bereich: string, tenantId: string): bigint {
-  const digest = createHash('sha256')
-    .update(`tcms|${bereich}|${pruefeTenantId(tenantId)}`)
-    .digest();
-  return digest.readBigInt64BE(0);
+  return kontext.sperrSchluessel(bereich, tenantId);
 }
 
 /**
  * Transaktionsgebundene Sperre je Tenant und Bereich (z. B. `audit`,
  * Nummernkreise). Der Tenant kommt aus dem Kontext, nicht vom Aufrufer.
  */
-export async function tenantSperre(tx: Tx, bereich: string): Promise<string> {
-  const tenant = await aktuellerTenant(tx);
-  const schluessel = sperrSchluessel(bereich, tenant);
-  await tx.$executeRaw`SELECT pg_catalog.pg_advisory_xact_lock(${schluessel}::bigint)`;
-  return tenant;
+export function tenantSperre(tx: Tx, bereich: string): Promise<string> {
+  return kontext.tenantSperre(tx, bereich);
 }

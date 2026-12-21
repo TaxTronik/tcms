@@ -15,7 +15,7 @@ import { ladePortalUebersicht } from './portal';
 import { fehlerVon, im, kanzlei, kontakt } from './testhilfen';
 
 const AKTIV = process.env['DB_TESTS'] === '1';
-const T = DEMO_IDS.talwind;
+const T = DEMO_IDS.outdoor;
 const lade = (a: Parameters<typeof im>[0], mandantId: string = T) =>
   im(a, (ctx) => ladePortalUebersicht(ctx, { mandantId }));
 
@@ -156,8 +156,8 @@ describe.skipIf(!AKTIV)('Portal-Übersicht gegen PostgreSQL', () => {
 
   it('fremder Mandant, ohne Rolle, deaktivierte Rolle, fremder Tenant: NICHT_GEFUNDEN', async () => {
     const faelle: (() => Promise<unknown>)[] = [
-      () => lade(kontakt(DEMO_IDS.jana, T), DEMO_IDS.seestern),
-      () => lade(kontakt(DEMO_IDS.clara, DEMO_IDS.seestern), T),
+      () => lade(kontakt(DEMO_IDS.jana, T), DEMO_IDS.wohnen),
+      () => lade(kontakt(DEMO_IDS.clara, DEMO_IDS.wohnen), T),
       () => lade(kontakt(randomUUID(), T)),
       () => lade(kontakt(DEMO_IDS.jana, T, randomUUID())),
     ];

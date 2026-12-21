@@ -31,6 +31,7 @@ export {
   TenantFehler,
   tenantSperre,
   VERBINDUNG_WARTEZEIT_MS,
+  ZeitlimitFehler,
   type TenantOptionen,
   type Tx,
 } from './tenant';
@@ -41,7 +42,6 @@ export {
   KONFLIKT_FEHLERCODES,
   konfliktFehlercode,
   ZEITLIMIT_FEHLERCODES,
-  ZeitlimitFehler,
   zeitlimitFehlercode,
   type EingabeFehlercode,
   type KonfliktFehlercode,

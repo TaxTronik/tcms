@@ -1,16 +1,19 @@
 #!/usr/bin/env bash
 # =============================================================================
-# tcms-migrate – Bootstrap, Migrationen und Prüfung der Tax-CMS-Datenbank
-# (Betriebsschnittstelle Stufe 2, ADR 0001 §8). Einziger Inhalt des Images
-# tcms-migrate neben psql; kein Node, keine Prisma-CLI, kein Seed.
+# <dienst>-migrate – Bootstrap, Migrationen und Prüfung der Datenbank eines
+# Dienstes (Betriebsschnittstelle Stufe 2, ADR 0001 §8). Einziger Inhalt des
+# Images <dienst>-migrate neben psql; kein Node, keine Prisma-CLI, kein Seed.
+# Gemeinsam für tcms und fibu (fibu übernimmt betrieb/ als vendorte Kopie). Die
+# Werte des Dienstes (Name, Präfix der Umgebung, Rollen, Sperre, Policy) stehen
+# nur in ../dienst.conf; unten heißen sie <UMGEBUNG>, <owner> und <app>.
 #
 # Ohne Argumente, idempotent, jeder Fehler beendet mit Exit != 0:
-#   1. Bootstrap als Superuser (TCMS_DB_SUPERUSER_URL): Rollen tcms_owner und
-#      tcms_app anlegen bzw. angleichen (prisma/init/rollen.psql, dieselbe Quelle
-#      wie 01_bootstrap.sql), Passwörter aus TCMS_DB_OWNER_PASSWORD und
-#      TCMS_DB_APP_PASSWORD (psql liest sie selbst per \getenv), Schema- und
-#      Datenbankrechte.
-#   2. Migrationen als tcms_owner (TCMS_DB_OWNER_URL) in einer psql-Sitzung
+#   1. Bootstrap als Superuser (<UMGEBUNG>_DB_SUPERUSER_URL): Rollen <owner> und
+#      <app> anlegen bzw. angleichen (prisma/init/rollen.psql, dieselbe Quelle
+#      wie 01_bootstrap.sql), Passwörter aus <UMGEBUNG>_DB_OWNER_PASSWORD und
+#      <UMGEBUNG>_DB_APP_PASSWORD (psql liest sie selbst per \getenv), Schema-
+#      und Datenbankrechte.
+#   2. Migrationen als <owner> (<UMGEBUNG>_DB_OWNER_URL) in einer psql-Sitzung
 #      unter Advisory-Lock: Ledger `_prisma_migrations` mit den Spalten von
 #      Prisma, Prüfsumme = SHA-256 der migration.sql (wie `prisma migrate` und
 #      tt-migrate). Eine angewandte Migration mit anderer Prüfsumme, eine
@@ -18,10 +21,10 @@
 #      nicht kennt, bricht ab. Jede Migration läuft in einer Transaktion
 #      zusammen mit ihrem Ledger-Eintrag. Jede Datei wird genau einmal gelesen:
 #      geprüft, gehasht und ausgeführt werden dieselben Bytes.
-#   3. Prüfung als tcms_owner (betrieb/pruefung.sql): Rollen, RLS, Rechte.
+#   3. Prüfung als <owner> (betrieb/pruefung.sql): Rollen, RLS, Rechte.
 #
 # TLS: `?sslmode=…` in beiden URLs; für verify-ca/verify-full nennt
-# TCMS_DB_SSLROOTCERT die CA-Datei (absoluter Pfad) oder `system` (CA-Speicher
+# <UMGEBUNG>_DB_SSLROOTCERT die CA-Datei (absoluter Pfad) oder `system` (CA-Speicher
 # des Systems, nur mit verify-full). psql erhält sie als PGSSLROOTCERT; ohne
 # sie bricht der Läufer bei verify-* vor jeder Verbindung ab.
 #
@@ -39,12 +42,13 @@ BASIS="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
 MIGRATIONEN="$BASIS/prisma/migrations"
 BOOTSTRAP="$BASIS/betrieb/bootstrap.sql"
 PRUEFUNG="$BASIS/betrieb/pruefung.sql"
-# Advisory-Lock der Migrationen: 'tcmsmigr' als int8.
-SPERRE=8386667273618286450
+DIENST_DATEI="$BASIS/dienst.conf"
+# Präfix der Ausgaben; nach dem Lesen von dienst.conf <dienst>-migrate.
+PRAEFIX=migrate
 
-melde() { printf 'tcms-migrate: %s\n' "$*"; }
+melde() { printf '%s: %s\n' "$PRAEFIX" "$*"; }
 abbruch() {
-  printf 'tcms-migrate: FEHLER: %s\n' "$1" >&2
+  printf '%s: FEHLER: %s\n' "$PRAEFIX" "$1" >&2
   exit "${2:-1}"
 }
 
@@ -113,7 +117,7 @@ zerlege_url() {
         sslmode=disable | sslmode=allow | sslmode=prefer | sslmode=require | sslmode=verify-ca | sslmode=verify-full)
           sslmode=${teil#sslmode=}
           ;;
-        *) abbruch "$name: nur der Parameter sslmode ist erlaubt (CA-Datei: TCMS_DB_SSLROOTCERT)" 64 ;;
+        *) abbruch "$name: nur der Parameter sslmode ist erlaubt (CA-Datei: $V_CA)" 64 ;;
       esac
     done
   fi
@@ -132,7 +136,7 @@ zerlege_url() {
 # psql_als <assoziatives-array> [--env NAME]… <psql-argumente…>; liest bei
 # `-f -` von stdin. psql erbt eine geleerte Umgebung (auch ohne Einträge,
 # deren Name kein Shell-Bezeichner ist): nur PATH, Locale, die
-# PG*-Werte der Rolle (dazu PGSSLROOTCERT aus TCMS_DB_SSLROOTCERT) und
+# PG*-Werte der Rolle (dazu PGSSLROOTCERT aus <UMGEBUNG>_DB_SSLROOTCERT) und
 # ausdrücklich genannte Variablen (Bootstrap: die beiden Rollenpasswörter für
 # `\getenv`). Selbst ein Metabefehl, der an der Migrationsprüfung vorbeikäme,
 # sähe so weder die Superuser-URL noch fremde Passwörter (Red Team RT2-T-01,
@@ -157,7 +161,7 @@ psql_als() {
       esac
     done
     export PGHOST="${v[host]}" PGPORT="${v[port]}" PGUSER="${v[user]}" PGDATABASE="${v[db]}"
-    export PGPASSWORD="${v[pass]}" PGPASSFILE=/dev/null PGAPPNAME=tcms-migrate PGCONNECT_TIMEOUT=10
+    export PGPASSWORD="${v[pass]}" PGPASSFILE=/dev/null PGAPPNAME="$PRAEFIX" PGCONNECT_TIMEOUT=10
     if [[ -n ${v[sslmode]} ]]; then export PGSSLMODE="${v[sslmode]}"; fi
     if [[ -n $SSLROOTCERT ]]; then export PGSSLROOTCERT="$SSLROOTCERT"; fi
     for name in "${!extra[@]}"; do
@@ -354,20 +358,80 @@ done
 unset name
 
 [[ $# -eq 0 ]] || abbruch 'keine Argumente erwartet' 64
-for v in TCMS_DB_SUPERUSER_URL TCMS_DB_OWNER_URL TCMS_DB_OWNER_PASSWORD TCMS_DB_APP_PASSWORD; do
+
+# --- Werte des Dienstes (../dienst.conf) -----------------------------------------
+# Nur NAME=WERT, Kommentare und Leerzeilen; jeder Name einmal, jeder Wert gegen
+# ein festes Muster. Die Datei wird nie als Shell ausgeführt.
+unset -v CONF
+declare -A CONF=()
+lies_dienst() {
+  local zeile name wert nr=0 muster
+  local -r BEZEICHNER='^[a-z_][a-z0-9_]{0,62}$'
+  local -r LISTE='^([A-Za-z_][A-Za-z0-9_]{0,62}(,[A-Za-z_][A-Za-z0-9_]{0,62})*)?$'
+  local -r RECHTE='^((SELECT|INSERT|UPDATE|DELETE)(,(SELECT|INSERT|UPDATE|DELETE))*)?$'
+  local -r AUSDRUCK='^[A-Za-z0-9_ ().=]{1,200}$'
+  [[ -f $DIENST_DATEI && ! -L $DIENST_DATEI && -r $DIENST_DATEI ]] || abbruch 'dienst.conf fehlt' 65
+  while IFS= read -r zeile || [[ -n $zeile ]]; do
+    nr=$((nr + 1))
+    [[ $zeile =~ ^[[:space:]]*(#.*)?$ ]] && continue
+    [[ $zeile =~ ^([A-Z_]+)=(.*)$ ]] || abbruch "dienst.conf, Zeile $nr: kein NAME=WERT" 65
+    name=${BASH_REMATCH[1]}
+    wert=${BASH_REMATCH[2]}
+    case $name in
+      DIENST) muster='^[a-z][a-z0-9-]{0,30}$' ;;
+      UMGEBUNG) muster='^[A-Z][A-Z0-9_]{0,30}$' ;;
+      OWNER_ROLLE | APP_ROLLE | POLICY) muster=$BEZEICHNER ;;
+      MIGRATIONS_SPERRE) muster='^-?[0-9]{1,19}$' ;;
+      TENANT_AUSDRUCK) muster=$AUSDRUCK ;;
+      NUR_ANHAENGEN | OHNE_TENANT) muster=$LISTE ;;
+      OHNE_TENANT_RECHTE) muster=$RECHTE ;;
+      ZUSATZ_SCHEMA) muster='^([a-z_][a-z0-9_]{0,62})?$' ;;
+      ENTWICKLUNG_BOOTSTRAP) muster='^[A-Za-z0-9_][A-Za-z0-9_./-]{0,200}$' ;;
+      *) abbruch "dienst.conf, Zeile $nr: unbekannter Name $name" 65 ;;
+    esac
+    [[ $wert =~ $muster && $wert != *..* ]] || abbruch "dienst.conf: $name hat einen ungültigen Wert" 65
+    [[ -z ${CONF[$name]+x} ]] || abbruch "dienst.conf: $name doppelt" 65
+    CONF[$name]=$wert
+  done <"$DIENST_DATEI"
+  for name in DIENST UMGEBUNG OWNER_ROLLE APP_ROLLE MIGRATIONS_SPERRE POLICY TENANT_AUSDRUCK \
+    NUR_ANHAENGEN OHNE_TENANT OHNE_TENANT_RECHTE ZUSATZ_SCHEMA ENTWICKLUNG_BOOTSTRAP; do
+    [[ -n ${CONF[$name]+x} ]] || abbruch "dienst.conf: $name fehlt" 65
+  done
+  for name in DIENST UMGEBUNG OWNER_ROLLE APP_ROLLE MIGRATIONS_SPERRE POLICY TENANT_AUSDRUCK; do
+    [[ -n ${CONF[$name]} ]] || abbruch "dienst.conf: $name ist leer" 65
+  done
+  [[ ${CONF[OWNER_ROLLE]} != "${CONF[APP_ROLLE]}" ]] ||
+    abbruch 'dienst.conf: OWNER_ROLLE und APP_ROLLE müssen verschieden sein' 65
+}
+lies_dienst
+PRAEFIX="${CONF[DIENST]}-migrate"
+OWNER_ROLLE=${CONF[OWNER_ROLLE]}
+APP_ROLLE=${CONF[APP_ROLLE]}
+# Advisory-Lock der Migrationen (int8, je Dienst eigener Wert).
+SPERRE=${CONF[MIGRATIONS_SPERRE]}
+V_SU="${CONF[UMGEBUNG]}_DB_SUPERUSER_URL"
+V_OW="${CONF[UMGEBUNG]}_DB_OWNER_URL"
+V_OPW="${CONF[UMGEBUNG]}_DB_OWNER_PASSWORD"
+V_APW="${CONF[UMGEBUNG]}_DB_APP_PASSWORD"
+V_CA="${CONF[UMGEBUNG]}_DB_SSLROOTCERT"
+
+for v in "$V_SU" "$V_OW" "$V_OPW" "$V_APW"; do
   [[ -n ${!v:-} ]] || abbruch "$v fehlt" 64
 done
 unset v
-pruefe_passwort TCMS_DB_OWNER_PASSWORD
-pruefe_passwort TCMS_DB_APP_PASSWORD
-[[ $TCMS_DB_OWNER_PASSWORD != "$TCMS_DB_APP_PASSWORD" ]] ||
-  abbruch 'TCMS_DB_OWNER_PASSWORD und TCMS_DB_APP_PASSWORD müssen verschieden sein' 64
+pruefe_passwort "$V_OPW"
+pruefe_passwort "$V_APW"
+# Unter festen Namen für den Bootstrap (\getenv in betrieb/bootstrap.sql).
+LAUF_OWNER_PASSWORT=${!V_OPW}
+LAUF_APP_PASSWORT=${!V_APW}
+[[ $LAUF_OWNER_PASSWORT != "$LAUF_APP_PASSWORT" ]] ||
+  abbruch "$V_OPW und $V_APW müssen verschieden sein" 64
 [[ $BASIS != *"'"* ]] || abbruch 'Installationspfad enthält ein Hochkomma' 64
-SSLROOTCERT=${TCMS_DB_SSLROOTCERT:-}
+SSLROOTCERT=${!V_CA:-}
 if [[ -n $SSLROOTCERT && $SSLROOTCERT != system ]]; then
   [[ $SSLROOTCERT == /* && ! $SSLROOTCERT =~ [[:cntrl:]] ]] ||
-    abbruch 'TCMS_DB_SSLROOTCERT: absoluter Pfad der CA-Datei oder system' 64
-  [[ -f $SSLROOTCERT && -r $SSLROOTCERT ]] || abbruch 'TCMS_DB_SSLROOTCERT: keine lesbare Datei' 64
+    abbruch "$V_CA: absoluter Pfad der CA-Datei oder system" 64
+  [[ -f $SSLROOTCERT && -r $SSLROOTCERT ]] || abbruch "$V_CA: keine lesbare Datei" 64
 fi
 command -v psql >/dev/null || abbruch 'psql fehlt' 69
 # bootstrap.sql liest die Rollenpasswörter mit \getenv (psql >= 15). Ein
@@ -379,33 +443,33 @@ PSQL_MAJOR=$(psql_hauptversion)
 
 unset -v SU OW
 declare -A SU OW
-zerlege_url "$TCMS_DB_SUPERUSER_URL" SU TCMS_DB_SUPERUSER_URL
-zerlege_url "$TCMS_DB_OWNER_URL" OW TCMS_DB_OWNER_URL
-[[ ${OW[user]} == tcms_owner ]] || abbruch 'TCMS_DB_OWNER_URL muss die Rolle tcms_owner verwenden' 64
+zerlege_url "${!V_SU}" SU "$V_SU"
+zerlege_url "${!V_OW}" OW "$V_OW"
+[[ ${OW[user]} == "$OWNER_ROLLE" ]] || abbruch "$V_OW muss die Rolle $OWNER_ROLLE verwenden" 64
 if [[ ${SU[host]} != "${OW[host]}" || ${SU[port]} != "${OW[port]}" || ${SU[db]} != "${OW[db]}" ]]; then
-  abbruch 'TCMS_DB_SUPERUSER_URL und TCMS_DB_OWNER_URL müssen dieselbe Datenbank nennen' 64
+  abbruch "$V_SU und $V_OW müssen dieselbe Datenbank nennen" 64
 fi
 # Serverprüfung nur mit Zertifikatsquelle: libpq fände sonst nur den
 # undokumentierten Standardpfad im Heimatverzeichnis (die Umgebung ist
 # geleert) – und der naheliegende Ausweg wäre sslmode=require ohne Prüfung.
 for modus in "${SU[sslmode]}" "${OW[sslmode]}"; do
   if [[ $modus == verify-* && -z $SSLROOTCERT ]]; then
-    abbruch "sslmode=$modus braucht TCMS_DB_SSLROOTCERT (CA-Datei oder system)" 64
+    abbruch "sslmode=$modus braucht $V_CA (CA-Datei oder system)" 64
   fi
   if [[ $SSLROOTCERT == system && -n $modus && $modus != verify-full ]]; then
-    abbruch 'TCMS_DB_SSLROOTCERT=system nur mit sslmode=verify-full' 64
+    abbruch "$V_CA=system nur mit sslmode=verify-full" 64
   fi
 done
 unset modus
 if [[ $SSLROOTCERT == system ]] && ((10#$PSQL_MAJOR < 16)); then
-  abbruch 'TCMS_DB_SSLROOTCERT=system braucht psql >= 16' 69
+  abbruch "$V_CA=system braucht psql >= 16" 69
 fi
 # Eine Quelle für das Eigentümerpasswort: die Variable. Ein abweichendes
 # Passwort in der URL wäre ein Konfigurationsfehler.
-if [[ -n ${OW[pass]} && ${OW[pass]} != "$TCMS_DB_OWNER_PASSWORD" ]]; then
-  abbruch 'TCMS_DB_OWNER_URL und TCMS_DB_OWNER_PASSWORD nennen verschiedene Passwörter' 64
+if [[ -n ${OW[pass]} && ${OW[pass]} != "$LAUF_OWNER_PASSWORT" ]]; then
+  abbruch "$V_OW und $V_OPW nennen verschiedene Passwörter" 64
 fi
-OW[pass]=$TCMS_DB_OWNER_PASSWORD
+OW[pass]=$LAUF_OWNER_PASSWORT
 [[ -d $MIGRATIONEN ]] || abbruch 'Migrationsverzeichnis fehlt' 65
 
 # Migrationen vor jeder Verbindung lesen und prüfen (genau einmal je Datei).
@@ -427,7 +491,9 @@ liste=${liste%,}
 
 # --- 1. Bootstrap ---------------------------------------------------------------
 melde "Bootstrap der Rollen in Datenbank ${SU[db]}"
-psql_als SU --env TCMS_DB_OWNER_PASSWORD --env TCMS_DB_APP_PASSWORD -f "$BOOTSTRAP" ||
+psql_als SU --env LAUF_OWNER_PASSWORT --env LAUF_APP_PASSWORT \
+  -v owner_rolle="$OWNER_ROLLE" -v app_rolle="$APP_ROLLE" -v umgebung="${CONF[UMGEBUNG]}" \
+  -v zusatz_schema="${CONF[ZUSATZ_SCHEMA]}" -f "$BOOTSTRAP" ||
   abbruch "Bootstrap fehlgeschlagen (psql $?)" 2
 
 # --- 2. Migrationen -------------------------------------------------------------
@@ -443,12 +509,12 @@ skript() {
 \\set ON_ERROR_STOP on
 SET client_min_messages = warning;
 SET lock_timeout = '120s';
-SELECT current_user = 'tcms_owner' AS tcms_ist_owner \\gset
-\\if :tcms_ist_owner
+SELECT current_user = '$OWNER_ROLLE' AS lauf_ist_owner \\gset
+\\if :lauf_ist_owner
 \\else
-  DO \$f\$ BEGIN RAISE EXCEPTION 'TCMS_DB_OWNER_URL meldet nicht die Rolle tcms_owner an'; END \$f\$;
+  DO \$f\$ BEGIN RAISE EXCEPTION '$V_OW meldet nicht die Rolle $OWNER_ROLLE an'; END \$f\$;
 \\endif
-SELECT pg_catalog.pg_advisory_lock($SPERRE) AS tcms_sperre \\gset
+SELECT pg_catalog.pg_advisory_lock($SPERRE) AS lauf_sperre \\gset
 CREATE TABLE IF NOT EXISTS "_prisma_migrations" (
   "id" VARCHAR(36) PRIMARY KEY NOT NULL,
   "checksum" VARCHAR(64) NOT NULL,
@@ -460,67 +526,71 @@ CREATE TABLE IF NOT EXISTS "_prisma_migrations" (
   "applied_steps_count" INTEGER NOT NULL DEFAULT 0
 );
 SET default_transaction_read_only = on;
-SELECT count(*) = 0 AS tcms_kein_haengen FROM "_prisma_migrations"
+SELECT count(*) = 0 AS lauf_kein_haengen FROM "_prisma_migrations"
 WHERE finished_at IS NULL AND rolled_back_at IS NULL \\gset
-\\if :tcms_kein_haengen
+\\if :lauf_kein_haengen
 \\else
-  \\warn 'tcms-migrate: FEHLER: unvollständige Migration im Ledger (finished_at leer)'
+  \\warn '$PRAEFIX: FEHLER: unvollständige Migration im Ledger (finished_at leer)'
   DO \$f\$ BEGIN RAISE EXCEPTION 'unvollständige Migration im Ledger'; END \$f\$;
 \\endif
-SELECT count(*) = 0 AS tcms_kein_fremd FROM "_prisma_migrations"
+SELECT count(*) = 0 AS lauf_kein_fremd FROM "_prisma_migrations"
 WHERE rolled_back_at IS NULL AND migration_name NOT IN ($liste) \\gset
-\\if :tcms_kein_fremd
+\\if :lauf_kein_fremd
 \\else
-  \\warn 'tcms-migrate: FEHLER: Datenbank enthält Migrationen, die dieses Image nicht kennt'
+  \\warn '$PRAEFIX: FEHLER: Datenbank enthält Migrationen, die dieses Image nicht kennt'
   DO \$f\$ BEGIN RAISE EXCEPTION 'unbekannte Migration im Ledger'; END \$f\$;
 \\endif
 SQL
   local i
   for i in "${!namen[@]}"; do
     cat <<SQL
-\\set tcms_name '${namen[$i]}'
-\\set tcms_pruefsumme '${summen[$i]}'
-SELECT coalesce(bool_or(checksum = :'tcms_pruefsumme'), false) AS tcms_angewandt,
-       coalesce(bool_or(checksum <> :'tcms_pruefsumme'), false) AS tcms_abweichend
+\\set lauf_name '${namen[$i]}'
+\\set lauf_pruefsumme '${summen[$i]}'
+SELECT coalesce(bool_or(checksum = :'lauf_pruefsumme'), false) AS lauf_angewandt,
+       coalesce(bool_or(checksum <> :'lauf_pruefsumme'), false) AS lauf_abweichend
 FROM "_prisma_migrations"
-WHERE migration_name = :'tcms_name' AND finished_at IS NOT NULL AND rolled_back_at IS NULL \\gset
-\\if :tcms_abweichend
-  \\warn 'tcms-migrate: FEHLER: Prüfsumme weicht vom Ledger ab:' :tcms_name
+WHERE migration_name = :'lauf_name' AND finished_at IS NOT NULL AND rolled_back_at IS NULL \\gset
+\\if :lauf_abweichend
+  \\warn '$PRAEFIX: FEHLER: Prüfsumme weicht vom Ledger ab:' :lauf_name
   DO \$f\$ BEGIN RAISE EXCEPTION 'Prüfsumme einer angewandten Migration weicht ab'; END \$f\$;
-\\elif :tcms_angewandt
-  \\echo 'tcms-migrate: bereits angewandt:' :tcms_name
+\\elif :lauf_angewandt
+  \\echo '$PRAEFIX: bereits angewandt:' :lauf_name
 \\else
 BEGIN READ WRITE;
-SELECT pg_catalog.txid_current() AS tcms_txid \\gset
+SELECT pg_catalog.txid_current() AS lauf_txid \\gset
 SQL
     printf '%s' "${inhalte[$i]}"
     cat <<SQL
 
 ;
-SELECT pg_catalog.txid_current() = :tcms_txid AS tcms_gleiche_tx \\gset
-\\if :tcms_gleiche_tx
+SELECT pg_catalog.txid_current() = :lauf_txid AS lauf_gleiche_tx \\gset
+\\if :lauf_gleiche_tx
 \\else
   DO \$f\$ BEGIN RAISE EXCEPTION 'Migration hat die Transaktion verlassen'; END \$f\$;
 \\endif
 INSERT INTO "_prisma_migrations"
   (id, checksum, migration_name, started_at, finished_at, applied_steps_count)
-VALUES (gen_random_uuid()::text, :'tcms_pruefsumme', :'tcms_name', now(), clock_timestamp(), 1);
+VALUES (gen_random_uuid()::text, :'lauf_pruefsumme', :'lauf_name', now(), clock_timestamp(), 1);
 COMMIT;
-  \\echo 'tcms-migrate: angewandt:' :tcms_name
+  \\echo '$PRAEFIX: angewandt:' :lauf_name
 \\endif
 SQL
   done
   cat <<SQL
-SELECT count(*) AS tcms_anzahl FROM "_prisma_migrations"
+SELECT count(*) AS lauf_anzahl FROM "_prisma_migrations"
 WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL \\gset
-\\echo 'tcms-migrate: Ledger vollständig,' :tcms_anzahl 'Migrationen angewandt'
-SELECT pg_catalog.pg_advisory_unlock($SPERRE) AS tcms_entsperrt \\gset
+\\echo '$PRAEFIX: Ledger vollständig,' :lauf_anzahl 'Migrationen angewandt'
+SELECT pg_catalog.pg_advisory_unlock($SPERRE) AS lauf_entsperrt \\gset
 SQL
 }
 
-melde "Migrationen als tcms_owner (${#namen[@]} im Image)"
+melde "Migrationen als $OWNER_ROLLE (${#namen[@]} im Image)"
 skript | psql_als OW -f - || abbruch "Migration fehlgeschlagen (psql $?)" 3
 
 # --- 3. Prüfung -------------------------------------------------------------------
-psql_als OW -f "$PRUEFUNG" || abbruch "Prüfung fehlgeschlagen (psql $?)" 4
+psql_als OW -v dienst="${CONF[DIENST]}" -v owner_rolle="$OWNER_ROLLE" -v app_rolle="$APP_ROLLE" \
+  -v policy="${CONF[POLICY]}" -v tenant_ausdruck="${CONF[TENANT_AUSDRUCK]}" \
+  -v nur_anhaengen="${CONF[NUR_ANHAENGEN]}" -v ohne_tenant="${CONF[OHNE_TENANT]}" \
+  -v ohne_tenant_rechte="${CONF[OHNE_TENANT_RECHTE]}" -v zusatz_schema="${CONF[ZUSATZ_SCHEMA]}" \
+  -f "$PRUEFUNG" || abbruch "Prüfung fehlgeschlagen (psql $?)" 4
 melde 'fertig'
