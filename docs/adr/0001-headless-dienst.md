@@ -595,6 +595,10 @@ PUBLIC`); ob `tcms_app` andere Datenbanken desselben Clusters erreicht, regelt
   ohne CONNECT; ENABLE+FORCE RLS mit Policy auf allen Tabellen außer Ledger und
   `akteur_jti`. Kein Passwort steht je in einer Kommandozeile (URLs werden in der
   Shell zerlegt und als `PG*`-Umgebung übergeben) oder in der Ausgabe. Kein Seed.
+- Sicherung nur mit einer Rolle, die RLS umgeht (Superuser oder eigene Rolle nur
+  für Sicherungen), nie mit `pg_dump --enable-row-security`: Das endet ohne
+  Fehler, sichert wegen `FORCE` aber keine Zeile der Mandanten. Nach jeder
+  Rücksicherung läuft `tcms-migrate` (README „Sicherung und Rücksicherung“).
 
 **Pflichtvariable `TCMS_CODE_SCHLUESSEL` (nur `tcms-api`, Hinweis H5 aus
 RT4).** Schlüssel der Bestätigungscodes: Gespeichert wird je Code nur ein an

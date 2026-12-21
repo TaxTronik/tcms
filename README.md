@@ -686,6 +686,41 @@ TCMS_DB_SUPERUSER_URL=postgresql://postgres@localhost:5433/tcms \
   TCMS_DB_OWNER_PASSWORD=… TCMS_DB_APP_PASSWORD=… bash packages/db/betrieb/migrate.sh
 ```
 
+### Sicherung und Rücksicherung
+
+RLS gilt auch für `tcms_owner` (`FORCE`). Gesichert wird deshalb mit einer Rolle, die RLS umgeht: dem
+Superuser oder einer eigenen Rolle nur für Sicherungen (`LOGIN BYPASSRLS`, Mitglied von
+`pg_read_all_data`, `CONNECT` auf die Datenbank; nie `tcms_app` oder `tcms_owner` so erweitern).
+
+```bash
+pg_dump -U <sicherungsrolle> -Fc -f tcms.dump tcms
+pg_restore --data-only --table=AuditEvent -f - tcms.dump | grep -c '^[0-9]'   # > 0, sonst leer
+```
+
+> **Nie `pg_dump --enable-row-security`.** Als `tcms_owner` bricht `pg_dump` ab. Mit diesem Schalter
+> endet es mit Exit 0, die Sicherung enthält aber keine einzige Zeile der Mandanten. Auch der Hinweis
+> in der Fehlermeldung (`NO FORCE ROW LEVEL SECURITY`) ist kein Ausweg: Er schaltet die
+> Mandantentrennung für `tcms_owner` ab.
+
+Rücksicherung immer vollständig in eine leere Datenbank, bei angehaltenem Dienst. Nur die Daten in
+eine migrierte Datenbank zu laden scheitert (Trigger der CMS-Beschreibung, Fremdschlüssel). In einem
+neuen Cluster fehlen die beiden Rollen, ohne sie bricht `pg_restore` ab:
+
+```bash
+psql -U postgres -c 'CREATE ROLE tcms_owner' -c 'CREATE ROLE tcms_app'   # nur im neuen Cluster
+psql -U postgres -c 'CREATE DATABASE tcms TEMPLATE template0'
+pg_restore -U postgres -d tcms --exit-on-error --single-transaction tcms.dump
+```
+
+Danach `tcms-migrate` ausführen: Es richtet Attribute und Passwörter der Rollen und die
+Datenbankrechte ein (beides steht nicht im Dump), spielt neuere Migrationen nach und prüft RLS und
+Rechte. Zuletzt den Dienst starten und je Kanzlei die Audit-Kette prüfen (`POST /v1/audit/pruefen`).
+Die Sicherung enthält offene Nachrichten mit Bestätigungscodes im Klartext und ist so zu schützen wie
+die Datenbank. Nicht enthalten sind `TCMS_CODE_SCHLUESSEL` (ohne ihn gelten offene Codes als
+abgelaufen) und die Dokumente, die bei der kanzleikonsole liegen.
+
+### Prüfung ohne Docker, CI
+
 Ohne Docker prüfbar: `pnpm image:pruefen` (Regeln für Dockerfile und `.dockerignore`: je Basisimage
 genau eine globale, per Digest gepinnte `ARG`, keine Parser-Direktive, kein `ADD`/Heredoc,
 `--from=` nur aus einem früheren Stage, in den ausgelieferten Stages genau ein `USER`/`CMD`
