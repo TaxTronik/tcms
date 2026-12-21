@@ -211,14 +211,15 @@ describe.skipIf(!AKTIV)('Demo-Actions gegen PostgreSQL', () => {
   });
 
   it('§-153: Berufsträger ohne Zuständigkeit und Bearbeitung abgewiesen, zuständige BT entscheidet', async () => {
-    const eingabe = form({
+    const felder = {
       mandantId: DEMO_IDS.talwind,
       id: p153Feststellung,
       bisher: '',
       entscheidung: 'WEITERE_KLAERUNG',
       begruendung: 'Sachverhalt mit dem Mandanten klären, Unterlagen zur Lieferschwelle anfordern.',
       frist: '2026-12-31',
-    });
+    };
+    const eingabe = form(felder);
     als(DEMO_IDS.thomas);
     expect(await entscheideP153(null, eingabe)).toEqual({
       fehler: 'Dieser Schritt ist Berufsträger:innen vorbehalten.',
@@ -228,6 +229,11 @@ describe.skipIf(!AKTIV)('Demo-Actions gegen PostgreSQL', () => {
       fehler: 'Dieser Schritt ist Berufsträger:innen vorbehalten.',
     });
     als(DEMO_IDS.anna);
+    // Ein Datum zu einer Entscheidung ohne Frist wird nicht still verworfen (Befund 62).
+    const ohneFrist = form({ ...felder, entscheidung: 'UEBERGABE' });
+    expect(await entscheideP153(null, ohneFrist)).toMatchObject({
+      fehler: expect.stringContaining('Eine Frist gibt es nur'),
+    });
     expect(await entscheideP153(null, eingabe)).toMatchObject({ ok: expect.any(String) });
     const f = await imDemo((tx) =>
       tx.feststellung.findUniqueOrThrow({ where: { id: p153Feststellung } }),

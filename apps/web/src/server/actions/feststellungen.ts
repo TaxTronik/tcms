@@ -68,7 +68,8 @@ export async function entscheideP153(_prev: Ergebnis, fd: FormData): Promise<Erg
     (r) =>
       `Entscheidung dokumentiert: ${P153_LABEL[r.entscheidung].replace(' bis …', '')}${r.wiedervorlageNr ? ` · Wiedervorlage #${r.wiedervorlageNr}` : ''}.`,
     {
-      ungueltig: 'Bitte eine Option wählen und die Entscheidung begründen (mindestens 30 Zeichen).',
+      ungueltig:
+        'Bitte die Entscheidung begründen (mindestens 30 Zeichen). Eine Frist gibt es nur bei Berichtigung und weiterer Klärung.',
     },
   );
 }

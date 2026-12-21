@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { p153HatFrist } from '@tcms/contract';
 import {
   ANZEIGE_LABEL,
   AUSWIRKUNG_BADGE,
@@ -762,6 +763,7 @@ export default async function FeststellungDetailSeite({
                       ? 'Weitere Klärung nötig bis [Datum]'
                       : P153_LABEL[o],
                 text: P153_ERLAEUTERUNG[o],
+                mitFrist: p153HatFrist(o),
               }))}
               darf={p153Sperre === null}
               sperrGrund={p153Sperre}

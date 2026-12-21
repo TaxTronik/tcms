@@ -153,18 +153,36 @@ export const FeststellungWeiterBodySchema = z
 export const FeststellungWeiterSchema = FeststellungWeiterBodySchema.extend(feststellung).strict();
 
 // ---- §-153-Würdigung ----
-export const P153BodySchema = z
-  .object({
-    /** Pflicht, ohne Standardwert (AGENTS.md Regel 5). */
-    entscheidung: P153EntscheidungSchema,
-    begruendung: freitext(30, 4000),
-    /** Pflicht bei Berichtigung und weiterer Klärung; sonst ohne Wirkung. */
-    frist: KalendertagSchema.optional(),
-    /** Bisherige Entscheidung, die der Aufrufer gesehen hat (null = keine); Abweichung → KONFLIKT. */
-    bisher: P153EntscheidungSchema.nullable(),
-  })
-  .strict();
-export const P153Schema = P153BodySchema.extend(feststellung).strict();
+/** Nur Berichtigung und weitere Klärung haben eine Frist (Pflicht, erzeugt eine Wiedervorlage). */
+export function p153HatFrist(entscheidung: z.infer<typeof P153EntscheidungSchema>): boolean {
+  return entscheidung === 'BERICHTIGUNG' || entscheidung === 'WEITERE_KLAERUNG';
+}
+/** Eine Frist ohne Wirkung wird abgewiesen, nicht still verworfen (Befund 62). */
+function fristNurMitWirkung(
+  e: { entscheidung: z.infer<typeof P153EntscheidungSchema>; frist?: string | undefined },
+  ctx: z.RefinementCtx,
+): void {
+  if (e.frist !== undefined && !p153HatFrist(e.entscheidung))
+    ctx.addIssue({
+      code: 'custom',
+      path: ['frist'],
+      message: 'Diese Entscheidung hat keine Frist. Bitte das Datum entfernen.',
+    });
+}
+const p153 = {
+  /** Pflicht, ohne Standardwert (AGENTS.md Regel 5). */
+  entscheidung: P153EntscheidungSchema,
+  begruendung: freitext(30, 4000),
+  /** Pflicht bei Berichtigung und weiterer Klärung, sonst unzulässig (`p153HatFrist`). */
+  frist: KalendertagSchema.optional(),
+  /** Bisherige Entscheidung, die der Aufrufer gesehen hat (null = keine); Abweichung → KONFLIKT. */
+  bisher: P153EntscheidungSchema.nullable(),
+};
+export const P153BodySchema = z.object(p153).strict().superRefine(fristNurMitWirkung);
+export const P153Schema = z
+  .object({ ...p153, ...feststellung })
+  .strict()
+  .superRefine(fristNurMitWirkung);
 
 // ---- Würdigungsangaben ----
 export const WuerdigungBodySchema = z

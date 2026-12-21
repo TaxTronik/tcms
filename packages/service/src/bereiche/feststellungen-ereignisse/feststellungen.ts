@@ -23,6 +23,7 @@ import {
   MassnahmeErledigenSchema,
   MassnahmeSchema,
   NachkontrolleSchema,
+  p153HatFrist,
   P153Schema,
   VertraulichSchema,
   WuerdigungSchema,
@@ -257,15 +258,14 @@ export async function entscheideP153(
   const e = pruefe(P153Schema, eingabe);
   const mandantId = e.mandantId.toLowerCase();
   pruefeKanzleiZugriff(ctx, mandantId);
-  const braucheFrist = e.entscheidung === 'BERICHTIGUNG' || e.entscheidung === 'WEITERE_KLAERUNG';
-  if (braucheFrist && !e.frist) {
+  if (p153HatFrist(e.entscheidung) && !e.frist) {
     const text =
       e.entscheidung === 'BERICHTIGUNG'
         ? 'Bitte eine Frist für die Berichtigung setzen.'
         : 'Bitte das Datum setzen, bis zu dem geklärt wird.';
     throw new DienstFehler('UNGUELTIG', text, { frist: [text] });
   }
-  const frist = braucheFrist && e.frist ? alsTag(e.frist) : null;
+  const frist = e.frist ? alsTag(e.frist) : null;
   if (frist) pruefeFrist(frist, heuteDatum(ctx.uhr), 'frist', FRIST_VERGANGEN);
   return aendere(ctx, async (tx, zeitpunkt) => {
     const f = await ladeGesperrt(ctx, mandantId, e.feststellungId);

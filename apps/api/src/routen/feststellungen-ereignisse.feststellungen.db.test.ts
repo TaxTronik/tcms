@@ -287,6 +287,21 @@ describe.skipIf(!AKTIV)('API Feststellungen gegen PostgreSQL', () => {
     expect(ohne.status).toBe(400);
   });
 
+  it('§ 153 über die API: Frist zu einer Entscheidung ohne Frist → 400 am Feld (Befund 62)', async () => {
+    const f = await feststellung();
+    const r = await rufe(ZBT, 'POST', `${B}/feststellungen/${f.id}/p153`, {
+      entscheidung: 'UEBERGABE',
+      begruendung: 'Der Einzelfall geht an spezialisierte Beratung.',
+      bisher: null,
+      frist: FRIST,
+    });
+    expect(r.status).toBe(400);
+    expect(r.json['fehler']).toMatchObject({
+      code: 'UNGUELTIG',
+      felder: { frist: [expect.any(String)] },
+    });
+  });
+
   it('Verwerfen bei möglicher Steuerwirkung über die API: Bearbeitung → 403 mit Grund, BT → 200', async () => {
     const f = await feststellung({
       verwerfenBeantragtVon: P.zbt,

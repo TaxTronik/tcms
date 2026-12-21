@@ -11,6 +11,8 @@ export interface P153Option {
   wert: Paragraph153Entscheidung;
   titel: string;
   text: string;
+  /** Regel des Vertrags (`p153HatFrist`): Frist Pflicht oder unzulässig. */
+  mitFrist: boolean;
 }
 
 export interface P153Ergebnis {
@@ -21,6 +23,47 @@ export interface P153Ergebnis {
 }
 
 const MIN = 30;
+
+/**
+ * Fristfeld, für alle Optionen gleich benannt. Gesperrt mit Tooltip, sobald
+ * eine Option ohne Frist gewählt ist; ein schon eingetragenes Datum wird dann
+ * nicht gesendet.
+ */
+export function P153Frist({
+  feldId,
+  mitFrist,
+  heuteIso,
+}: {
+  feldId: string;
+  /** `null`: noch keine Option gewählt. */
+  mitFrist: boolean | null;
+  heuteIso: string;
+}) {
+  const [frist, setFrist] = useState('');
+  const ohne = mitFrist === false;
+  return (
+    <div className="gc-4" title={ohne ? 'Die gewählte Entscheidung hat keine Frist.' : undefined}>
+      <label className="label-sm" htmlFor={feldId}>
+        Frist
+      </label>
+      <input
+        id={feldId}
+        type="date"
+        name="frist"
+        className="input"
+        min={heuteIso}
+        value={ohne ? '' : frist}
+        onChange={(e) => setFrist(e.target.value)}
+        disabled={ohne}
+        required={mitFrist === true}
+      />
+      <div className="hint">
+        erforderlich bei „Berichtigung erforderlich“ und „Weitere Klärung“; erzeugt eine
+        Wiedervorlage
+      </div>
+    </div>
+  );
+}
 
 /**
  * §-153-Würdigung: vier gleichrangige Optionen ohne Vorauswahl und ohne
@@ -56,7 +99,7 @@ export function P153Block({
 }) {
   const [wahl, setWahl] = useState<Paragraph153Entscheidung | null>(null);
   const [text, setText] = useState('');
-  const fristNoetig = wahl === 'BERICHTIGUNG' || wahl === 'WEITERE_KLAERUNG';
+  const mitFrist = optionen.find((o) => o.wert === wahl)?.mitFrist ?? null;
   const gesperrt = !darf;
   const rot = { border: '#f3cdc7', bg: '#fbeae8', text: '#b42318' };
 
@@ -211,23 +254,11 @@ export function P153Block({
                       {text.trim().length}/{MIN}
                     </div>
                   </div>
-                  <div className="gc-4">
-                    <label className="label-sm" htmlFor={`p153-frist-${feststellungId}`}>
-                      {wahl === 'WEITERE_KLAERUNG' ? 'Klärung bis' : 'Frist für Berichtigung'}
-                    </label>
-                    <input
-                      id={`p153-frist-${feststellungId}`}
-                      type="date"
-                      name="frist"
-                      className="input"
-                      min={heuteIso}
-                      required={fristNoetig}
-                    />
-                    <div className="hint">
-                      erforderlich bei „Berichtigung erforderlich“ und „Weitere Klärung“; erzeugt
-                      eine Wiedervorlage
-                    </div>
-                  </div>
+                  <P153Frist
+                    feldId={`p153-frist-${feststellungId}`}
+                    mitFrist={mitFrist}
+                    heuteIso={heuteIso}
+                  />
                 </div>
                 <div className="form-actions mt-3">
                   <Gesperrt

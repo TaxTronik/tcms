@@ -504,7 +504,7 @@ Mandantenpfade bleiben an `cli` gebunden; Schreibrechte ändern sich dadurch nic
 | GET     | `feststellungen`, `feststellungen/{id}`                                                      | Kanzlei mit Bezug (`kannLesen`)                                                                 |
 | POST    | `feststellungen` (201), `…/{id}/weiter` (`von`), `…/{id}/wuerdigung` (`bisher`)              | `kannBearbeiten`; „NEIN" nur `kannWuerdigen`                                                    |
 | POST    | `…/{id}/erklaerungen`, `…/{id}/massnahmen`, `…/{id}/nachkontrolle`                           | `kannBearbeiten` (201)                                                                          |
-| POST    | `…/{id}/p153` (`entscheidung`, `bisher`), `…/{id}/vertraulich`                               | `kannWuerdigen`                                                                                 |
+| POST    | `…/{id}/p153` (`entscheidung`, `bisher`, `frist`), `…/{id}/vertraulich`                      | `kannWuerdigen`                                                                                 |
 | POST    | `…/{id}/verwerfen/beantragen` · `bestaetigen` · `ablehnen`                                   | `kannBearbeiten`, Bestätigung zweite Person; bei Auswirkung ≠ „NEIN" zusätzlich `kannWuerdigen` |
 | POST    | `massnahmen/{id}/erledigen`                                                                  | `kannBearbeiten` oder verantwortlich                                                            |
 | GET     | `ereignisse`, `ereignisse/{id}`, `ereignisse/{id}/anlagen/{sha256}`                          | Kanzlei mit Bezug                                                                               |
@@ -533,6 +533,8 @@ Mandanten. Wiedervorlage-Nummern bleiben kanzleiweit.
 
 `…/{id}/wuerdigung` nennt in `bisher` die gesehenen Angaben (`schwere`, `auswirkung`, `ursache` oder
 `null`); hat sie inzwischen jemand geändert, antwortet der Dienst `409` und ändert nichts.
+`…/{id}/p153` verlangt `frist` bei Berichtigung und weiterer Klärung und weist sie bei den anderen beiden
+Entscheidungen ab (`400` mit Feld `frist`).
 
 `…/verwerfen/bestaetigen` nimmt den gesehenen Antrag mit: bei Ereignissen `{ antragId }`
 (`verwerfenAntrag.antragId` im Detail), bei Feststellungen `{ antragId, auswirkung }`

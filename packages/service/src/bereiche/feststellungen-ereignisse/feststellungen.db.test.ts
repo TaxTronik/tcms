@@ -593,6 +593,27 @@ describe.skipIf(!AKTIV)('Feststellungen gegen PostgreSQL', () => {
     }
   });
 
+  it('§ 153: eine Frist ohne Wirkung wird abgewiesen, nicht still verworfen (Befund 62)', async () => {
+    const f = await neueFeststellung(w);
+    for (const entscheidung of ['KEINE_PFLICHT', 'UEBERGABE'] as const) {
+      const e = await fehlerVon(
+        im(A.zbt, (ctx) =>
+          entscheideP153(ctx, {
+            mandantId: w.mandant,
+            feststellungId: f.id,
+            entscheidung,
+            begruendung: BEGRUENDUNG,
+            bisher: null,
+            frist: '2026-12-01',
+          }),
+        ),
+      );
+      expect(e.code).toBe('UNGUELTIG');
+      expect(e.felder?.['frist']).toBeDefined();
+    }
+    expect(await auditZahl(w, f.id, 'tcms.feststellung.p153_entschieden')).toBe(0);
+  });
+
   it('TS-05 § 153: zwei gleichzeitige Entscheidungen → genau eine, die andere KONFLIKT', async () => {
     for (let runde = 0; runde < 3; runde++) {
       const f = await neueFeststellung(w);
@@ -627,7 +648,7 @@ describe.skipIf(!AKTIV)('Feststellungen gegen PostgreSQL', () => {
           feststellungId: f.id,
           entscheidung,
           begruendung: BEGRUENDUNG,
-          frist: '2026-12-01',
+          ...(entscheidung === 'WEITERE_KLAERUNG' ? { frist: '2026-12-01' } : {}),
           bisher,
         }),
       );
