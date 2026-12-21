@@ -20,6 +20,7 @@ import {
   type Auswirkung,
   type FeststellungStatus,
   type Klasse,
+  type MassnahmeZurNachkontrolle,
   type Paragraph153Entscheidung,
 } from '@tcms/domain';
 import { leseKalendertag } from './zeit';
@@ -252,6 +253,19 @@ export function massnahmenZumStand<M extends MassnahmeZeit>(
   const offen = bestand.filter((m) => !massnahmeErledigtAm(m, ende));
   const fristen = offen.map((m) => m.frist.getTime()).sort((a, b) => a - b);
   return { bestand, offen, aeltesteFrist: fristen.length ? new Date(fristen[0]!) : null };
+}
+
+/** Maßnahmen, wie sie eine Nachkontrolle belegen muss (`nachkontrolleLage`), zum Stichtag. */
+export function massnahmenZurNachkontrolle(
+  liste: readonly Omit<MassnahmeZeit, 'frist'>[],
+  ende: Date,
+): MassnahmeZurNachkontrolle[] {
+  return liste
+    .filter((m) => m.createdAt.getTime() <= ende.getTime())
+    .map((m) => ({
+      angelegtAm: m.createdAt,
+      erledigtAm: massnahmeErledigtAm(m, ende) ? m.erledigtAm : null,
+    }));
 }
 
 // ---------------------------------------------------------------------------

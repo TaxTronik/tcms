@@ -84,6 +84,7 @@ import {
   ladeFruehereEintraege,
   ladeSpaetereEintraege,
   massnahmenZumStand,
+  massnahmenZurNachkontrolle,
   p153EntscheidungZumStand,
   wirksamBisZumStand,
   wuerdigungZumStand,
@@ -887,13 +888,17 @@ function berechne(
   }
 
   // Nachkontrollen je Durchführung mit Feststellung (ohne verworfene) für den Betriebsstand.
-  const nachkontrollenJe = new Map<string, (string | null)[]>();
+  const nachkontrollenJe = new Map<string, DurchfuehrungImBetrieb['nachkontrollen'][number][]>();
   for (const f of programm.feststellungen) {
     if (!f.durchfuehrungId || f.erfasstAm.getTime() > ende.getTime()) continue;
     if (feststellungsStatusZumStand(f, nachStand(f.id), ende) === 'VERWORFEN') continue;
+    const nachkontrolle = {
+      id: f.nachkontrolleId,
+      massnahmen: massnahmenZurNachkontrolle(f.massnahmen, ende),
+    };
     const liste = nachkontrollenJe.get(f.durchfuehrungId);
-    if (liste) liste.push(f.nachkontrolleId);
-    else nachkontrollenJe.set(f.durchfuehrungId, [f.nachkontrolleId]);
+    if (liste) liste.push(nachkontrolle);
+    else nachkontrollenJe.set(f.durchfuehrungId, [nachkontrolle]);
   }
   const planUnvollstaendig = new Set<string>();
   const alleDurchf: (DurchfuehrungView & {
@@ -929,6 +934,7 @@ function berechne(
         nachtragZuId: d.nachtragZuId,
         angelegtAm: d.createdAt,
         ausserplanmaessig: d.ausserplanmaessig,
+        gegengezeichnetVon: d.gegengezeichnetVon,
         nachkontrollen: nachkontrollenJe.get(d.id) ?? [],
         periodeVon: d.periodeVon,
         status: d.status,
