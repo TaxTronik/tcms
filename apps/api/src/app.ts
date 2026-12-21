@@ -362,8 +362,9 @@ function fehlerAntwort(
     );
   }
   // Befund 33: Die Datenbank hat nach lock_timeout (55P03) bzw. statement_timeout
-  // (57014) abgebrochen (`mitTenant`), die Transaktion ist zurückgerollt.
-  // Wiederholbar; ins Log nur der feste Code, keine Meldung und kein SQL.
+  // (57014) abgebrochen, keine Poolverbindung wurde frei (POOL_WARTEZEIT) oder das
+  // Transaktionslimit lief ab (TRANSAKTION_ABGELAUFEN); `mitTenant` hat nichts
+  // geändert. Wiederholbar; ins Log nur der feste Code, keine Meldung und kein SQL.
   const zeitCode = zeitlimitFehlercode(e);
   if (zeitCode !== null) {
     felder.fehler = 'ZEITLIMIT';

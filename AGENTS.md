@@ -358,7 +358,9 @@ für KI-Werkzeuge.
   Dienstkern (`imDienst`, `imSystemdienst`) `UNGUELTIG`; ins Log nur der Code (`dbFehler`).
   Ebenso antworten beide auf ein Zeitlimit der Datenbank (55P03 `lock_timeout` 5 s, 57014
   `statement_timeout` = halbes Transaktionslimit, beide setzt `mitTenant` transaktionslokal;
-  `zeitlimitFehlercode` aus `@tcms/db`) mit `503 ZEITLIMIT`.
+  `zeitlimitFehlercode` aus `@tcms/db`) mit `503 ZEITLIMIT`; dazu zählen die Zeitlimits von Prisma,
+  die `mitTenant` aus P2028 ableitet (`ZeitlimitFehler`: `POOL_WARTEZEIT` vor Beginn der
+  Transaktion, `TRANSAKTION_ABGELAUFEN`), nie P2028 selbst (sonst auch Programmierfehler).
 - Logs: JSON-Zeilen ohne Header-Werte, Bodys, Namen und rohe Pfade, nur IDs
   und Codes; unbekannte Fehler (`500`) nur mit Name, Code und SQLSTATE aus den
   strukturierten Feldern, nie mit Meldung oder Stack. Keine Secrets in Logs,

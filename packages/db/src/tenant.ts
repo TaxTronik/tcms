@@ -22,6 +22,7 @@
 import { createHash } from 'node:crypto';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { Prisma, PrismaClient } from '@prisma/client';
+import { transaktionsZeitlimit } from './fehler';
 
 export type Tx = Omit<
   PrismaClient,
@@ -52,9 +53,15 @@ export function pruefeTenantId(tenantId: unknown): string {
   return kanonisch;
 }
 
-export function erzeugeClient(url: string | undefined): PrismaClient {
+/** Einstellungen des Pools, die vom Standard von `pg` abweichen (Namen wie dort). */
+export interface PoolOptionen {
+  /** Höchstzahl der Verbindungen (Standard 10). */
+  max?: number;
+}
+
+export function erzeugeClient(url: string | undefined, pool: PoolOptionen = {}): PrismaClient {
   if (!url) throw new TenantFehler('Verbindungs-URL fehlt. Siehe .env.example.');
-  return new PrismaClient({ adapter: new PrismaPg({ connectionString: url }) });
+  return new PrismaClient({ adapter: new PrismaPg({ ...pool, connectionString: url }) });
 }
 
 declare global {
@@ -179,6 +186,8 @@ async function pruefeKontextUnveraendert(tx: Tx, tenant: string): Promise<void> 
 
 /** Standard der Transaktionsdauer (Prisma `timeout`) in ms. */
 export const TRANSAKTION_MS = 30_000;
+/** Standard der Wartezeit auf eine Poolverbindung (Prisma `maxWait`) in ms. */
+export const VERBINDUNG_WARTEZEIT_MS = 10_000;
 /** Standard der Wartezeit auf eine Sperre (`lock_timeout`) in ms. */
 export const SPERR_WARTEZEIT_MS = 5_000;
 
@@ -205,13 +214,16 @@ const positiveMs = (wert: number | undefined, standard: number): number => {
  *                      aufgegeben hat. Abbruch mit 57014.
  *
  * Beide Abbrüche beantworten Dienst und Dienstkern mit `503 ZEITLIMIT`
- * (`zeitlimitFehlercode`), ohne Interna.
+ * (`zeitlimitFehlercode`), ohne Interna; ebenso das vergebliche Warten auf eine
+ * Verbindung (`maxWaitMs`) und das abgelaufene Transaktionslimit selbst
+ * (`transaktionsZeitlimit`).
  */
 function zeitlimits(opts: TenantOptionen) {
   const transaktion = positiveMs(opts.timeoutMs, TRANSAKTION_MS);
   const anweisung = positiveMs(opts.anweisungsdauerMs, Math.ceil(transaktion / 2));
   const sperre = positiveMs(opts.sperrWartezeitMs, Math.min(SPERR_WARTEZEIT_MS, anweisung));
-  return { transaktion, anweisung, sperre };
+  const verbindung = positiveMs(opts.maxWaitMs, VERBINDUNG_WARTEZEIT_MS);
+  return { transaktion, anweisung, sperre, verbindung };
 }
 
 /**
@@ -220,7 +232,8 @@ function zeitlimits(opts: TenantOptionen) {
  * Transaktion (ADR 0001 §4). `fn` darf `tx` nicht über das Ende hinaus halten.
  * Hat `fn` den Tenant-Kontext umgesetzt, wird zurückgerollt (`TenantFehler`).
  * Wartet eine Anweisung zu lange auf eine Sperre oder dauert zu lange, bricht
- * die Datenbank sie ab (`zeitlimits`).
+ * die Datenbank sie ab (`zeitlimits`); wird keine Verbindung frei oder läuft das
+ * Transaktionslimit ab, wirft `mitTenant` `ZeitlimitFehler`.
  */
 export async function mitTenant<T>(
   tenantId: string,
@@ -231,25 +244,32 @@ export async function mitTenant<T>(
   const grenzen = zeitlimits(opts);
   const client = opts.client ?? laufzeitClient();
   await stelleLaufzeitRolleSicher(client);
-  return client.$transaction(
-    async (tx) => {
-      // is_local = true: gilt nur bis zum Ende dieser Transaktion, nie für die
-      // Poolverbindung danach.
-      await tx.$executeRaw`
-        SELECT pg_catalog.set_config(${TENANT_EINSTELLUNG}, ${tenant}, true),
-               pg_catalog.set_config('lock_timeout', ${`${grenzen.sperre}ms`}, true),
-               pg_catalog.set_config('statement_timeout', ${`${grenzen.anweisung}ms`}, true)`;
-      const ergebnis = await fn(tx);
-      // RT-02: vor dem Commit, im selben Zug wie die Änderungen von `fn`.
-      await pruefeKontextUnveraendert(tx, tenant);
-      return ergebnis;
-    },
-    {
-      timeout: grenzen.transaktion,
-      maxWait: opts.maxWaitMs ?? 10_000,
-      ...(opts.isolationLevel ? { isolationLevel: opts.isolationLevel } : {}),
-    },
-  );
+  let begonnen: number | null = null;
+  try {
+    return await client.$transaction(
+      async (tx) => {
+        begonnen = performance.now();
+        // is_local = true: gilt nur bis zum Ende dieser Transaktion, nie für die
+        // Poolverbindung danach.
+        await tx.$executeRaw`
+          SELECT pg_catalog.set_config(${TENANT_EINSTELLUNG}, ${tenant}, true),
+                 pg_catalog.set_config('lock_timeout', ${`${grenzen.sperre}ms`}, true),
+                 pg_catalog.set_config('statement_timeout', ${`${grenzen.anweisung}ms`}, true)`;
+        const ergebnis = await fn(tx);
+        // RT-02: vor dem Commit, im selben Zug wie die Änderungen von `fn`.
+        await pruefeKontextUnveraendert(tx, tenant);
+        return ergebnis;
+      },
+      {
+        timeout: grenzen.transaktion,
+        maxWait: grenzen.verbindung,
+        ...(opts.isolationLevel ? { isolationLevel: opts.isolationLevel } : {}),
+      },
+    );
+  } catch (e) {
+    const laeuftSeitMs = begonnen === null ? null : performance.now() - begonnen;
+    throw transaktionsZeitlimit(e, laeuftSeitMs, grenzen.transaktion) ?? e;
+  }
 }
 
 /**

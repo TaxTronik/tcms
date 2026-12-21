@@ -5,7 +5,13 @@
 // =============================================================================
 
 import { describe, expect, it } from 'vitest';
-import { eingabeFehlercode, konfliktFehlercode, zeitlimitFehlercode } from '../fehler';
+import {
+  eingabeFehlercode,
+  konfliktFehlercode,
+  transaktionsZeitlimit,
+  ZeitlimitFehler,
+  zeitlimitFehlercode,
+} from '../fehler';
 
 /** Form eines Prisma-Fehlers mit Treiberadapter (wie gemessen, Meldungen gekürzt). */
 const prisma = (code: string, originalCode: string, kind = 'postgres') => ({
@@ -79,6 +85,44 @@ describe('zeitlimitFehlercode', () => {
       expect(zeitlimitFehlercode(e), JSON.stringify(e) ?? String(e)).toBeNull();
     }
     expect(eingabeFehlercode(prisma('P2010', '57014'))).toBeNull();
+  });
+});
+
+// P2028 allein sagt nicht, ob ein Zeitlimit abgelaufen ist (oben: kein Zeitlimit).
+// `mitTenant` ergänzt, ob und wie lange der Callback lief.
+describe('transaktionsZeitlimit', () => {
+  /** Formen von Prisma 7.9 mit adapter-pg (gemessen). */
+  const p2028 = (meta: object = {}) => ({
+    code: 'P2028',
+    meta,
+    message: 'Transaction API error …',
+  });
+  const abgelaufen = { operation: 'query', timeout: 30_000, timeTaken: 30_012 };
+
+  it('Callback nie gestartet: Warten auf eine Verbindung', () => {
+    const e = transaktionsZeitlimit(p2028(), null, 30_000);
+    expect(e).toBeInstanceOf(ZeitlimitFehler);
+    expect(zeitlimitFehlercode(e)).toBe('POOL_WARTEZEIT');
+    expect(eingabeFehlercode(e)).toBeNull();
+    expect(konfliktFehlercode(e)).toBeNull();
+  });
+
+  it('Transaktionslimit abgelaufen: laut Prisma oder nach eigener Messung', () => {
+    for (const e of [
+      transaktionsZeitlimit(p2028(abgelaufen), 29_999, 30_000),
+      transaktionsZeitlimit(p2028(), 30_000, 30_000),
+    ]) {
+      expect(zeitlimitFehlercode(e)).toBe('TRANSAKTION_ABGELAUFEN');
+    }
+  });
+
+  it('andere P2028 und andere Fehler bleiben, was sie sind', () => {
+    // `tx` nach dem Ende einer Transaktion benutzt: Programmierfehler.
+    expect(transaktionsZeitlimit(p2028(), 5, 30_000)).toBeNull();
+    for (const e of [prisma('P2010', '57P01'), new Error('P2028'), { code: 'P1001' }, null, 42]) {
+      expect(transaktionsZeitlimit(e, null, 30_000), JSON.stringify(e)).toBeNull();
+      expect(transaktionsZeitlimit(e, 60_000, 30_000), JSON.stringify(e)).toBeNull();
+    }
   });
 });
 

@@ -3,7 +3,8 @@
 // `statement_timeout` gelten transaktionslokal; eine wartende oder zu lange
 // Anweisung bricht die Datenbank ab (55P03 bzw. 57014), statt die
 // Poolverbindung bis zum Ende des Sperrinhabers zu belegen. Erkannt werden die
-// Abbrüche nur am Code (`zeitlimitFehlercode`).
+// Abbrüche nur am Code (`zeitlimitFehlercode`). Ebenso das vergebliche Warten
+// auf eine Verbindung und das abgelaufene Transaktionslimit von Prisma (P2028).
 // =============================================================================
 
 import { randomUUID } from 'node:crypto';
@@ -117,5 +118,71 @@ describe.skipIf(!AKTIV)('mitTenant: Zeitlimits der Datenbank', () => {
       (tx) => tx.$executeRaw`SELECT pg_catalog.pg_advisory_xact_lock(${schluessel}::bigint)`,
       { sperrWartezeitMs: 200 },
     );
+  });
+
+  it('keine Verbindung frei: POOL_WARTEZEIT, der Callback läuft nie', async () => {
+    const eine = erzeugeClient(process.env['DATABASE_URL'], { max: 1 });
+    let loslassen!: () => void;
+    const schranke = new Promise<void>((r) => (loslassen = r));
+    let gehalten!: () => void;
+    const haelt = new Promise<void>((r) => (gehalten = r));
+    const halter = mitTenant(
+      randomUUID(),
+      async () => {
+        gehalten();
+        await schranke;
+      },
+      { client: eine },
+    );
+    try {
+      await haelt;
+      let gelaufen = false;
+      const e = await fehlerVon(
+        mitTenant(
+          randomUUID(),
+          async () => {
+            gelaufen = true;
+          },
+          { client: eine, maxWaitMs: 150 },
+        ),
+      );
+      expect(zeitlimitFehlercode(e)).toBe('POOL_WARTEZEIT');
+      expect(gelaufen).toBe(false);
+    } finally {
+      loslassen();
+      await halter;
+    }
+    // Gegenprobe: Mit freier Verbindung gelingt derselbe Aufruf.
+    await mitTenant(randomUUID(), einstellungen, { client: eine, maxWaitMs: 5_000 });
+    await eine.$disconnect();
+  });
+
+  it('Transaktionslimit abgelaufen: TRANSAKTION_ABGELAUFEN, nichts gespeichert', async () => {
+    const tenant = randomUUID();
+    const id = randomUUID();
+    const anlegen = (tx: Tx) =>
+      tx.mandant.create({ data: { id, name: 'Mandant A', rechtsform: 'KapG' } });
+    const e = await fehlerVon(
+      mitTenant(
+        tenant,
+        async (tx) => {
+          await anlegen(tx);
+          await new Promise((r) => setTimeout(r, 400));
+        },
+        { timeoutMs: 200 },
+      ),
+    );
+    expect(zeitlimitFehlercode(e)).toBe('TRANSAKTION_ABGELAUFEN');
+    expect(await mitTenant(tenant, (tx) => tx.mandant.count())).toBe(0);
+  });
+
+  it('`tx` nach dem Ende der Transaktion ist ein Programmierfehler, kein Zeitlimit', async () => {
+    let alt!: Tx;
+    await mitTenant(randomUUID(), async (tx) => {
+      alt = tx;
+    });
+    const e = await fehlerVon(mitTenant(randomUUID(), () => einstellungen(alt)));
+    expect(e).toMatchObject({ code: 'P2028' });
+    expect(zeitlimitFehlercode(e)).toBeNull();
   });
 });
