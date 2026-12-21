@@ -75,13 +75,17 @@ import {
   ereignisZumStand,
   feststellungsStatusZumStand,
   folgeZumStand,
+  KEINE_FRUEHEREN,
   KEINE_SPAETEREN,
+  ladeFruehereEintraege,
   ladeSpaetereEintraege,
   massnahmenZumStand,
   p153EntscheidungZumStand,
   wuerdigungZumStand,
+  type FruehereEintraege,
   type SpaetereEintraege,
 } from './rueckrechnung';
+import { risikoFreigabeZumStand } from './rueckrechnung-risiken';
 import { pruefeEingabe as pruefeVertrag } from './eingabe';
 import { auditGrenze, heuteDatum, leseStand, tagesende } from './zeit';
 import { gueltigerKontrollStand, zustaendigkeitsStand } from './zustaendigkeit';
@@ -621,12 +625,13 @@ export async function ladeKontext(
   });
   // Historischer Stand: Zustände, die die Zeilen nur heute tragen, aus späteren
   // Audit-Einträgen zurückrechnen (kern/rueckrechnung.ts); im aktuellen Stand ohne Abfrage.
+  const auditZeit = { historisch, auditEnde: auditGrenze(stand, heute) };
   const spaeter = programm
-    ? await ladeSpaetereEintraege(tx, [programm.id], {
-        historisch,
-        auditEnde: auditGrenze(stand, heute),
-      })
+    ? await ladeSpaetereEintraege(tx, [programm.id], auditZeit)
     : KEINE_SPAETEREN;
+  const frueher = programm
+    ? await ladeFruehereEintraege(tx, [programm.id], auditZeit, spaeter)
+    : KEINE_FRUEHEREN;
   const k = berechne(
     { heute, stand, historisch },
     ctx.akteur,
@@ -634,6 +639,7 @@ export async function ladeKontext(
     kontakte,
     programm,
     spaeter,
+    frueher,
   );
   return vollende(ctx, k, true);
 }
@@ -705,6 +711,7 @@ export async function jeAktuellerKontext(
         kontakte.filter((x) => x.mandantId === m.id),
         programmJe.get(m.id) ?? null,
         KEINE_SPAETEREN,
+        KEINE_FRUEHEREN,
       );
       fn(await vollende(ctx, k, false), akteur);
     }
@@ -715,7 +722,8 @@ export async function jeAktuellerKontext(
  * Berechnet den Kontext aus den Rohdaten (rein, ohne Datenbank). `akteur`
  * bestimmt nur die Sicht auf vertrauliche Feststellungen (Maskierung und die
  * daraus abgeleiteten Kennzahlen), nie Rechte zum Laden. `spaeter` sind die
- * Audit-Einträge nach dem Stichtag (nur im historischen Stand, sonst leer).
+ * Audit-Einträge nach dem Stichtag, `frueher` die Belege davor (beide nur im
+ * historischen Stand, sonst leer).
  */
 function berechne(
   zeit: { heute: Date; stand: Date; historisch: boolean },
@@ -724,6 +732,7 @@ function berechne(
   kontakte: readonly KontaktRoh[],
   programm: ProgrammRoh | null,
   spaeter: SpaetereEintraege,
+  frueher: FruehereEintraege,
 ): TcmsKontext {
   const { heute, stand, historisch } = zeit;
   const ende = tagesende(stand);
@@ -771,6 +780,8 @@ function berechne(
   };
   if (!programm) return leer;
 
+  const nachStand = (id: string) => spaeter.get(id) ?? [];
+  const bisStand = (id: string) => frueher.get(id) ?? [];
   let ausgeblendet = 0;
   const tb = programm.teilbereiche[0] ?? null;
   const ziele = (tb?.ziele ?? []).filter((z) => z.createdAt.getTime() <= ende.getTime());
@@ -979,7 +990,6 @@ function berechne(
   const kontrolleJe = new Map(kontrollen.map((k) => [k.id, k]));
 
   // ---- Ereignisse (Stand zum Stichtag, kern/rueckrechnung.ts) ----
-  const nachStand = (id: string) => spaeter.get(id) ?? [];
   const ereignisse: EreignisView[] = programm.ereignisse
     .filter((e) => {
       if (e.gemeldetAm.getTime() > ende.getTime()) {
@@ -1076,10 +1086,7 @@ function berechne(
       gruppeLabel: GRUPPE_LABEL[gruppe] ?? gruppe,
       kern: r.kern,
       herkunft: r.herkunft,
-      freigabe: r.freigabe,
-      freigabeEingereichtVon: r.freigabeEingereichtVon,
-      freigegebenVon: r.freigegebenVon,
-      freigegebenAm: r.freigegebenAm,
+      ...risikoFreigabeZumStand(r, nachStand(r.id), bisStand(r.id)),
       ownerId: r.ownerId,
       neuBewerten: r.neuBewerten,
       vorschlagsgrund: r.vorschlagsgrund,

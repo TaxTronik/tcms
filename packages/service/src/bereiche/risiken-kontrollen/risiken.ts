@@ -65,6 +65,7 @@ import {
   type Wahrscheinlichkeit,
 } from '@tcms/domain';
 import { mitAudit, type Protokoll } from '../../audit';
+import { freigabeVorher } from '../../kern/rueckrechnung-risiken';
 import { ladeKontext } from '../../kern/tcms-kontext';
 import { heuteDatum } from '../../kern/zeit';
 import type { DienstKontext } from '../../kontext';
@@ -385,6 +386,7 @@ async function bewerte(
         modell: BEWERTUNGSMODELL_VERSION,
         begruendung,
         freigabe: { vorher: risiko.freigabe, nachher: neueFreigabe },
+        freigabeVorher: freigabeVorher(risiko),
         standId: neu.id,
       },
     });
@@ -901,6 +903,7 @@ async function freigabeSchritt(
               code: r.code,
               standId: r.staende[0]?.id ?? null,
               ...(schritt === 'FREIGEBEN' ? { eingereichtVon: r.freigabeEingereichtVon } : {}),
+              freigabeVorher: freigabeVorher(r),
             },
           });
         }
@@ -975,6 +978,7 @@ export async function risikoZurueckweisen(
             code: risiko.code,
             eingereichtVon: risiko.freigabeEingereichtVon,
             begruendung: e.begruendung,
+            freigabeVorher: freigabeVorher(risiko),
           },
         },
       };

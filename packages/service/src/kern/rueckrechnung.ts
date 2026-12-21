@@ -35,6 +35,17 @@ export type SpaetereEintraege = ReadonlyMap<string, readonly SpaeterEintrag[]>;
 
 export const KEINE_SPAETEREN: SpaetereEintraege = new Map();
 
+/** Audit-Eintrag bis zum Stichtag: Beleg für einen später überschriebenen Zustand. */
+export interface FruehererEintrag extends SpaeterEintrag {
+  actorId: string | null;
+  at: Date;
+}
+
+/** Frühere Einträge je Objekt-ID, aufsteigend nach Position. */
+export type FruehereEintraege = ReadonlyMap<string, readonly FruehererEintrag[]>;
+
+export const KEINE_FRUEHEREN: FruehereEintraege = new Map();
+
 /** Aktionen, die einen Zustand ändern, den die Zeile nicht mit Zeitpunkt trägt. */
 const AKTIONEN = [
   'tcms.feststellung.status',
@@ -48,7 +59,49 @@ const AKTIONEN = [
   'tcms.ereignis.folge_hinzugefuegt',
   'tcms.ereignis.folge_angelegt',
   'tcms.ereignis.folge_verworfen',
+  'tcms.risiko.neu_bewertet',
+  'tcms.risiko.zur_freigabe',
+  'tcms.risiko.freigegeben',
+  'tcms.risiko.zurueckgewiesen',
 ];
+
+/**
+ * Spätere Einträge, die den Zustand davor nicht selbst nennen, und die Aktionen, deren
+ * Einträge bis zum Stichtag ihn belegen (je Objekt der jüngste zählt).
+ */
+const BELEGE: readonly {
+  spaeter: ReadonlySet<string>;
+  fehlt: (detail: Record<string, unknown>) => boolean;
+  frueher: readonly string[];
+}[] = [
+  // Altbestand ohne `freigabeVorher` (rueckrechnung-risiken.ts).
+  {
+    spaeter: new Set([
+      'tcms.risiko.neu_bewertet',
+      'tcms.risiko.freigegeben',
+      'tcms.risiko.zurueckgewiesen',
+    ]),
+    fehlt: (d) => !('freigabeVorher' in d),
+    frueher: ['tcms.risiko.zur_freigabe', 'tcms.risiko.freigegeben'],
+  },
+];
+
+/** Audit-Detail als Objekt; jede andere Form gilt als leer. */
+function detailVon(z: { detail: unknown }): Record<string, unknown> {
+  return typeof z.detail === 'object' && z.detail !== null && !Array.isArray(z.detail)
+    ? (z.detail as Record<string, unknown>)
+    : {};
+}
+
+function jeObjekt<E extends { objektId: string }>(eintraege: readonly E[]): Map<string, E[]> {
+  const je = new Map<string, E[]>();
+  for (const e of eintraege) {
+    const bisher = je.get(e.objektId);
+    if (bisher) bisher.push(e);
+    else je.set(e.objektId, [e]);
+  }
+  return je;
+}
 
 /**
  * Audit-Einträge der Programme nach `auditEnde` (Ende des Stichtags), nur im
@@ -72,18 +125,35 @@ export async function ladeSpaetereEintraege(
     orderBy: { pos: 'asc' },
     select: { aktion: true, objektId: true, detail: true },
   });
-  const je = new Map<string, SpaeterEintrag[]>();
-  for (const z of zeilen) {
-    const detail =
-      typeof z.detail === 'object' && z.detail !== null && !Array.isArray(z.detail)
-        ? (z.detail as Record<string, unknown>)
-        : {};
-    const eintrag = { aktion: z.aktion, objektId: z.objektId, detail };
-    const bisher = je.get(z.objektId);
-    if (bisher) bisher.push(eintrag);
-    else je.set(z.objektId, [eintrag]);
-  }
-  return je;
+  return jeObjekt(
+    zeilen.map((z) => ({ aktion: z.aktion, objektId: z.objektId, detail: detailVon(z) })),
+  );
+}
+
+/**
+ * Belege bis zum Stichtag für spätere Einträge, die den Zustand davor nicht selbst nennen
+ * (`BELEGE`): eine gebündelte Abfrage, und nur, wenn es solche Einträge gibt.
+ */
+export async function ladeFruehereEintraege(
+  tx: Tx,
+  programmIds: readonly string[],
+  zeit: { auditEnde: Date },
+  spaeter: SpaetereEintraege,
+): Promise<FruehereEintraege> {
+  const alle = [...spaeter.values()].flat();
+  const gesucht = BELEGE.flatMap((b) => {
+    const ids = new Set(
+      alle.filter((e) => b.spaeter.has(e.aktion) && b.fehlt(e.detail)).map((e) => e.objektId),
+    );
+    return ids.size > 0 ? [{ aktion: { in: [...b.frueher] }, objektId: { in: [...ids] } }] : [];
+  });
+  if (gesucht.length === 0) return KEINE_FRUEHEREN;
+  const zeilen = await tx.auditEvent.findMany({
+    where: { programmId: { in: [...programmIds] }, at: { lte: zeit.auditEnde }, OR: gesucht },
+    orderBy: { pos: 'asc' },
+    select: { aktion: true, objektId: true, detail: true, actorId: true, at: true },
+  });
+  return jeObjekt(zeilen.map((z) => ({ ...z, detail: detailVon(z) })));
 }
 
 // ---------------------------------------------------------------------------
