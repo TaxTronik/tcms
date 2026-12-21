@@ -51,6 +51,8 @@ const AKTIONEN = [
   'tcms.feststellung.status',
   'tcms.feststellung.wuerdigung',
   'tcms.feststellung.p153_entschieden',
+  'tcms.feststellung.verwerfen_beantragt',
+  'tcms.feststellung.verwerfen_abgelehnt',
   'tcms.feststellung.verwerfen_bestaetigt',
   'tcms.ereignis.abgeschlossen',
   'tcms.ereignis.verwerfen_beantragt',
@@ -298,6 +300,52 @@ export function feststellungsStatusZumStand(
   )
     return 'NACHKONTROLLE';
   return f.status;
+}
+
+/** Antrag auf Verwerfen einer Feststellung. */
+export interface VerwerfenAntrag {
+  begruendung: string;
+  beantragtVon: string;
+  bestaetigtVon: string | null;
+  /** Kennung für die Bestätigung; leer, wenn das Audit sie nicht nennt (Altbestand). */
+  antragId: string;
+}
+
+/**
+ * Antrag auf Verwerfen einer Feststellung zum Stichtag aus dem ersten späteren Eintrag dazu:
+ * später beantragt → keiner; später abgelehnt oder zurückgezogen → der abgelehnte (aus dem
+ * Eintrag); später bestätigt → der heutige, noch unbestätigt; sonst der heutige.
+ */
+export function verwerfenAntragZumStand(
+  f: {
+    verwerfenBegruendung: string | null;
+    verwerfenBeantragtVon: string | null;
+    verwerfenBestaetigtVon: string | null;
+    verwerfenAntragId: string;
+  },
+  spaeter: readonly SpaeterEintrag[],
+): VerwerfenAntrag | null {
+  const erster = spaeter.find((x) => x.aktion.startsWith('tcms.feststellung.verwerfen_'));
+  if (erster?.aktion === 'tcms.feststellung.verwerfen_beantragt') return null;
+  if (erster?.aktion === 'tcms.feststellung.verwerfen_abgelehnt') {
+    const { begruendung, beantragtVon, antragId } = erster.detail;
+    return typeof begruendung === 'string' && typeof beantragtVon === 'string'
+      ? {
+          begruendung,
+          beantragtVon,
+          bestaetigtVon: null,
+          antragId: typeof antragId === 'string' ? antragId : '',
+        }
+      : null;
+  }
+  return f.verwerfenBeantragtVon && f.verwerfenBegruendung
+    ? {
+        begruendung: f.verwerfenBegruendung,
+        beantragtVon: f.verwerfenBeantragtVon,
+        bestaetigtVon: erster ? null : f.verwerfenBestaetigtVon,
+        antragId: f.verwerfenAntragId,
+      }
+    : null;
 }
 
 /** §-153-Würdigung zum Stichtag entschieden (Entscheidung mit Zeitpunkt bis zum Stichtag). */

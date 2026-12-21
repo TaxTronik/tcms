@@ -796,6 +796,7 @@ export async function lehneFeststellungVerwerfenAb(
           nummer: f.nummer,
           beantragtVon: f.verwerfenBeantragtVon,
           begruendung: f.verwerfenBegruendung,
+          antragId: f.verwerfenAntragId,
           zurueckgezogen,
         },
       },

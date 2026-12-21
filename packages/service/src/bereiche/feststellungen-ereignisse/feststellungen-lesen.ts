@@ -37,6 +37,7 @@ import {
   massnahmenZumStand,
   p153EntschiedenAm,
   spaeterErklaerteIds,
+  verwerfenAntragZumStand,
   wuerdigungZumStand,
 } from '../../kern/rueckrechnung';
 import { auditGrenze, heuteDatum, leseStand, tagesende } from '../../kern/zeit';
@@ -211,6 +212,7 @@ export async function ladeFeststellungen(
       // Maßnahmen einer (zum Stichtag) verworfenen Feststellung sind nicht mehr zu
       // erledigen und zählen nicht als offen.
       const verworfen = status === 'VERWORFEN';
+      const antrag = verwerfenAntragZumStand(f, spaeter.get(f.id) ?? []);
       personen.push(f.erfasstVon, p153?.von ?? null);
       for (const m of zeilen) personen.push(m.verantwortlich, m.erledigtVon);
       return {
@@ -233,11 +235,7 @@ export async function ladeFeststellungen(
         // „Weitere Klärung“ lässt die Würdigung offen (eine Regel, @tcms/domain).
         p153Offen: p153Offen({ ...f, auswirkung: wuerdigung.auswirkung, status }, ende),
         // Nur auf offenen Feststellungen entscheidbar (Altbestand: geschlossen mit Antrag).
-        verwerfenOffen:
-          !!f.verwerfenBeantragtVon &&
-          !f.verwerfenBestaetigtVon &&
-          f.status !== 'VERWORFEN' &&
-          f.status !== 'GESCHLOSSEN',
+        verwerfenOffen: !!antrag && !antrag.bestaetigtVon && !verworfen && status !== 'GESCHLOSSEN',
         massnahmenOffen: verworfen ? 0 : kennzahlen.offen.length,
         massnahmenGesamt: kennzahlen.bestand.length,
         aeltesteFrist:
@@ -453,21 +451,17 @@ export async function ladeFeststellung(
         )
       : null;
 
-  const letzterAntrag = audits
-    .filter((a) => a.aktion === 'tcms.feststellung.verwerfen_beantragt')
-    .at(-1);
-  const verwerfenSichtbar =
-    !!f.verwerfenBeantragtVon &&
-    !!f.verwerfenBegruendung &&
-    (!letzterAntrag || bisStand(letzterAntrag));
-
   const massnahmen = f.massnahmen
     .map((m) => massnahmeAm(m, ende))
     .filter((m): m is MassnahmeZeile => !!m);
   // Historischer Stand ohne protokollierte Statuswechsel (z. B. Seed-Daten): Status
-  // auf das begrenzen, was die Fakten zum Stichtag zulassen.
+  // auf das begrenzen, was die Fakten zum Stichtag zulassen. Ein Wechsel oder Schließen
+  // bis zum Stichtag belegt den Status, wie ihn Liste und Kontext zeigen (Befund 26).
+  const belegt =
+    audits.some((a) => a.aktion === 'tcms.feststellung.status' && bisStand(a)) ||
+    (f.geschlossenAm != null && f.geschlossenAm.getTime() <= ende.getTime());
   const statusStand =
-    historisch && status !== 'VERWORFEN'
+    historisch && !belegt && status !== 'VERWORFEN'
       ? begrenzeStatus(status, {
           p153Offen: wuerdigung.auswirkung !== 'NEIN' && !p153Abschliessend(p153?.entscheidung),
           massnahmen: massnahmen.length,
@@ -486,15 +480,7 @@ export async function ladeFeststellung(
     }))
     .reverse();
 
-  const verwerfen =
-    verwerfenSichtbar && f.verwerfenBeantragtVon && f.verwerfenBegruendung
-      ? {
-          begruendung: f.verwerfenBegruendung,
-          beantragtVon: f.verwerfenBeantragtVon,
-          bestaetigtVon: status === 'VERWORFEN' ? f.verwerfenBestaetigtVon : null,
-          antragId: f.verwerfenAntragId,
-        }
-      : null;
+  const verwerfen = verwerfenAntragZumStand(f, nachStand);
   return {
     maskiert: false,
     ...kopf,

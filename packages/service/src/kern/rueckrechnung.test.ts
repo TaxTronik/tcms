@@ -6,6 +6,7 @@ import {
   massnahmenZumStand,
   p153OffenAm,
   p153EntscheidungZumStand,
+  verwerfenAntragZumStand,
   wuerdigungZumStand,
   type SpaeterEintrag,
 } from './rueckrechnung';
@@ -77,6 +78,35 @@ describe('Rückrechnung zum Stichtag (rein)', () => {
     expect(p153OffenAm({ auswirkung: 'UNKLAR' }, false, 'IN_WUERDIGUNG')).toBe(true);
     expect(p153OffenAm({ auswirkung: 'UNKLAR' }, false, 'VERWORFEN')).toBe(false);
     expect(p153OffenAm({ auswirkung: 'NEIN' }, false, 'ERFASST')).toBe(false);
+  });
+
+  it('Feststellung: Verwerfen-Antrag aus dem ersten späteren Eintrag', () => {
+    const zeile = {
+      verwerfenBegruendung: 'heute',
+      verwerfenBeantragtVon: 'hb',
+      verwerfenBestaetigtVon: 'bt',
+      verwerfenAntragId: 'a2',
+    };
+    const heute = { begruendung: 'heute', beantragtVon: 'hb', bestaetigtVon: 'bt', antragId: 'a2' };
+    const beantragt = e('tcms.feststellung.verwerfen_beantragt');
+    const bestaetigt = e('tcms.feststellung.verwerfen_bestaetigt');
+    const abgelehnt = (detail = {}) =>
+      e('tcms.feststellung.verwerfen_abgelehnt', {
+        begruendung: 'damals',
+        beantragtVon: 'zwei',
+        ...detail,
+      });
+    expect(verwerfenAntragZumStand(zeile, [])).toEqual(heute);
+    expect(verwerfenAntragZumStand(zeile, [bestaetigt])).toEqual({ ...heute, bestaetigtVon: null });
+    expect(verwerfenAntragZumStand(zeile, [beantragt, bestaetigt])).toBeNull();
+    const damals = { begruendung: 'damals', beantragtVon: 'zwei', bestaetigtVon: null };
+    expect(verwerfenAntragZumStand(zeile, [abgelehnt({ antragId: 'a1' }), beantragt])).toEqual({
+      ...damals,
+      antragId: 'a1',
+    });
+    // Altbestand ohne Kennung.
+    expect(verwerfenAntragZumStand(zeile, [abgelehnt()])).toEqual({ ...damals, antragId: '' });
+    expect(verwerfenAntragZumStand({ ...zeile, verwerfenBeantragtVon: null }, [])).toBeNull();
   });
 
   it('Ereignis: Triage und Abschluss nach dem Stichtag; Verwerfen-Antrag zum Stand', () => {
