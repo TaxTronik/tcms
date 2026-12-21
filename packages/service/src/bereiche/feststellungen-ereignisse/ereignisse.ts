@@ -294,8 +294,9 @@ async function neubewertungZurFolge(
 }
 
 /**
- * Hebt die Neubewertungs-Markierung eines Risikos auf, wenn keine andere
- * angelegte Folge sie braucht. Die Risiko-Zeile hat der Aufrufer vor der
+ * Hebt die Neubewertungs-Markierung eines Risikos auf, wenn weder eine andere
+ * angelegte Folge noch eine Profiländerung (`neuBewertenProfilStandId`) sie
+ * braucht. Die Risiko-Zeile hat der Aufrufer vor der
  * Änderung der Folge gesperrt (`sperreRisikoDerFolge`), damit ein
  * gleichzeitiges Markieren nicht verloren geht (TS-05). Das Aufheben ist keine
  * Neubewertung und heißt im Audit auch nicht so.
@@ -319,7 +320,7 @@ async function gibMarkierungFrei(
   });
   if (andere > 0) return null;
   const n = await tx.risiko.updateMany({
-    where: { id: folge.objektId, neuBewerten: true },
+    where: { id: folge.objektId, neuBewerten: true, neuBewertenProfilStandId: null },
     data: { neuBewerten: false },
   });
   if (n.count === 0) return null;

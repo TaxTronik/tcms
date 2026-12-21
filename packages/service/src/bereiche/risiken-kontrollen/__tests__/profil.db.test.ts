@@ -11,8 +11,15 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { erzeugeClient, mitTenant, type Prisma, type PrismaClient } from '@tcms/db';
 import { kontrollenFuerRisiko, schlageRisikenVor } from '@tcms/domain';
 import type { DienstKontext } from '../../../kontext';
-import { ladeKontrolle, ladeProfil } from '../lesen';
+import {
+  erfasseEreignis,
+  fuegeFolgeHinzu,
+  legeFolgenAn,
+  verwerfeFolge,
+} from '../../feststellungen-ereignisse/ereignisse';
+import { ladeKontrolle, ladeProfil, ladeRisiko } from '../lesen';
 import { profilAendern, vorgeschlagenesRisikoAufnehmen } from '../profil';
+import { risikoBewertungBestaetigen } from '../risiken';
 import {
   akteureVon,
   BEGRUENDUNG,
@@ -250,6 +257,139 @@ describe.skipIf(!AKTIV)('Geschäftsprofil: Fachoperationen', () => {
       await rechteNegativ((ctx, mandantId) =>
         profilAendern(ctx, { ...basis, mandantId, profil: geaendert }),
       );
+    });
+  });
+
+  describe('Markierung „neu bewerten“ aus einer Profiländerung (Befund 9)', () => {
+    const lage = async (p: Programm, code: string) => {
+      const risikoId = p.risiken.get(code)!;
+      const d = await rufe(akteureVon(p).hb, (ctx) =>
+        ladeRisiko(ctx, { mandantId: p.mandantId, risikoId }),
+      );
+      return {
+        neuBewerten: d.risiko.neuBewerten,
+        markiert: d.risiko.hinweise.filter((h) => h.quelle === 'MARKIERT').map((h) => h.text),
+      };
+    };
+    const aendere = async (
+      p: Programm,
+      wie: (x: Programm['profil']) => void,
+      ereignisseAnlegen: boolean,
+    ) => {
+      const profil = structuredClone(p.profil);
+      wie(profil);
+      const profilStandId = (await offenerStand(p)).id;
+      return rufe(akteureVon(p).hb, (ctx) =>
+        profilAendern(ctx, {
+          mandantId: p.mandantId,
+          profilStandId,
+          profil,
+          gueltigAb: HEUTE,
+          ereignisseAnlegen,
+        }),
+      );
+    };
+    /** Folge „Risiko neu bewerten“ an einem anderen Ereignis: anlegen und wieder verwerfen. */
+    const verworfeneFolge = async (p: Programm, code: string) => {
+      const { hb } = akteureVon(p);
+      const z = { mandantId: p.mandantId };
+      const e = await rufe(hb, (ctx) =>
+        erfasseEreignis(ctx, {
+          ...z,
+          typ: 'T-13',
+          titel: 'Irrtümlich gemeldete Änderung',
+          beschreibung: 'Meldung aus Versehen erfasst, siehe Rückfrage.',
+          quelle: 'MANUELL',
+          datum: HEUTE,
+        }),
+      );
+      const f = await rufe(hb, (ctx) =>
+        fuegeFolgeHinzu(ctx, {
+          ...z,
+          ereignisId: e.id,
+          art: 'RISIKO_NEU_BEWERTEN',
+          ziel: code,
+          text: 'neu bewerten',
+        }),
+      );
+      await rufe(hb, (ctx) =>
+        legeFolgenAn(ctx, { ...z, ereignisId: e.id, folgen: [{ folgeId: f.id }] }),
+      );
+      await rufe(hb, (ctx) =>
+        verwerfeFolge(ctx, {
+          ...z,
+          ereignisId: e.id,
+          folgeId: f.id,
+          begruendung: BEGRUENDUNG,
+        }),
+      );
+    };
+
+    it('ohne eigene Folge: bleibt beim Verwerfen einer fremden Folge, erst die Neubewertung hebt sie auf', async () => {
+      const p = await legeProgrammAn(randomUUID());
+      const r = await aendere(p, (x) => (x.p9.ioss = true), false);
+      expect(r.neuBewerten.map((x) => x.code)).toContain('EC-UST-02');
+      const markiert = {
+        neuBewerten: true,
+        markiert: ['wegen einer Profiländerung zur Neubewertung markiert'],
+      };
+      expect(await lage(p, 'EC-UST-02')).toEqual(markiert);
+      await verworfeneFolge(p, 'EC-UST-02');
+      expect(await lage(p, 'EC-UST-02')).toEqual(markiert);
+      const risikoId = p.risiken.get('EC-UST-02')!;
+      const stand = await mitTenant(p.tenantId, (tx) =>
+        tx.risikoStand.findFirstOrThrow({ where: { risikoId, gueltigBis: null } }),
+      );
+      await rufe(akteureVon(p).hb, (ctx) =>
+        risikoBewertungBestaetigen(ctx, {
+          mandantId: p.mandantId,
+          risikoId,
+          standId: stand.id,
+          begruendung: BEGRUENDUNG,
+        }),
+      );
+      expect(await lage(p, 'EC-UST-02')).toEqual({ neuBewerten: false, markiert: [] });
+      // Danach trägt nur noch die Folge die Markierung: Verwerfen hebt sie auf.
+      await verworfeneFolge(p, 'EC-UST-02');
+      expect(await lage(p, 'EC-UST-02')).toEqual({ neuBewerten: false, markiert: [] });
+    });
+
+    it('mit Ereignissen: eine eigene Folge trägt die Markierung, Risiken ohne Folge behalten sie', async () => {
+      const p = await legeProgrammAn(randomUUID());
+      const r = await aendere(
+        p,
+        (x) => {
+          x.p3.laender = [...x.p3.laender, 'IT'];
+          x.p9.ossSeit = '2022-01';
+        },
+        true,
+      );
+      const angelegt = await mitTenant(p.tenantId, (tx) =>
+        tx.ereignisFolge.findMany({
+          where: { status: 'ANGELEGT', art: 'RISIKO_NEU_BEWERTEN' },
+          orderBy: { id: 'asc' },
+        }),
+      );
+      const ohneFolge = r.neuBewerten
+        .map((x) => x.code)
+        .filter((c) => !angelegt.some((f) => f.ziel === c));
+      expect(angelegt.length).toBeGreaterThan(0);
+      expect(ohneFolge.length).toBeGreaterThan(0);
+      for (const code of ohneFolge) {
+        await verworfeneFolge(p, code);
+        expect((await lage(p, code)).neuBewerten, code).toBe(true);
+      }
+      // Die eigene Folge der Profiländerung verworfen: keine Quelle mehr.
+      for (const f of angelegt)
+        await rufe(akteureVon(p).hb, (ctx) =>
+          verwerfeFolge(ctx, {
+            mandantId: p.mandantId,
+            ereignisId: f.ereignisId,
+            folgeId: f.id,
+            begruendung: BEGRUENDUNG,
+          }),
+        );
+      expect(await lage(p, angelegt[0]!.ziel!)).toEqual({ neuBewerten: false, markiert: [] });
     });
   });
 

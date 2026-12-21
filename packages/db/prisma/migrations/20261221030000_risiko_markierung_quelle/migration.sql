@@ -1,0 +1,23 @@
+-- =============================================================================
+-- Tax-CMS – Quelle der Markierung „neu bewerten" am Risiko (Befund 9 der
+-- Prüfung vom 20.12.2026).
+--
+-- Ein Risiko wird aus zwei Gründen markiert: durch eine angelegte Folge eines
+-- Ereignisses und durch eine Profiländerung, die keine Folge zu diesem Risiko
+-- anlegt. Nur `neuBewerten` hielt beides fest; wurde eine Folge verworfen oder
+-- erledigt, verschwand die Markierung der Profiländerung mit. Neu nennt
+-- `neuBewertenProfilStandId` den Profilstand, der das Risiko ohne eigene Folge
+-- markiert hat. Nur eine Neubewertung setzt ihn zurück.
+--
+-- Verweis ohne Fremdschlüssel (wie `EreignisFolge.objektId`): Profilstände
+-- werden nie gelöscht, und die Entscheidung hängt nur daran, ob es eine Quelle
+-- gibt.
+--
+-- Keine neue Tabelle: RLS, Policy und Grants der Init-Migration gelten
+-- unverändert. Bestehende Zeilen bleiben NULL (keine Rückrechnung aus dem
+-- Audit); für schon markierte Risiken gilt bis zur nächsten Neubewertung oder
+-- Profiländerung das bisherige Verhalten.
+-- =============================================================================
+
+-- AlterTable
+ALTER TABLE "Risiko" ADD COLUMN "neuBewertenProfilStandId" TEXT;

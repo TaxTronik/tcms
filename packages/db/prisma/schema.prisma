@@ -232,30 +232,32 @@ enum GovernanceTyp {
 }
 
 model Risiko {
-  id                     String               @id @default(cuid(2))
-  tenantId               String               @default(dbgenerated("tcms_aktueller_tenant()")) @map("tenant_id") @db.Uuid
-  programmId             String
-  programm               TcmsProgramm         @relation(fields: [tenantId, programmId], references: [tenantId, id])
-  code                   String
-  herkunft               Herkunft             @default(KATALOG)
-  kern                   Boolean              @default(false)
-  entscheidung           RisikoEntscheidung   @default(VORGESCHLAGEN)
-  vorschlagsgrund        String?
-  ablehnungsgrund        String?
-  freigabe               RisikoFreigabe       @default(IDENTIFIZIERT)
-  freigabeEingereichtVon String?
-  freigegebenVon         String?
-  freigegebenAm          DateTime?
-  ownerId                String?
-  /// Durch Ereignis-Triage zur Neubewertung markiert.
-  neuBewerten            Boolean              @default(false)
-  aktivAb                DateTime
-  inaktivAb              DateTime?
-  createdAt              DateTime             @default(now())
-  staende                RisikoStand[]
-  kontrollen             RisikoKontrolle[]
-  uebersteuerungen       Uebersteuerung[]
-  feststellungen         FeststellungRisiko[]
+  id                       String               @id @default(cuid(2))
+  tenantId                 String               @default(dbgenerated("tcms_aktueller_tenant()")) @map("tenant_id") @db.Uuid
+  programmId               String
+  programm                 TcmsProgramm         @relation(fields: [tenantId, programmId], references: [tenantId, id])
+  code                     String
+  herkunft                 Herkunft             @default(KATALOG)
+  kern                     Boolean              @default(false)
+  entscheidung             RisikoEntscheidung   @default(VORGESCHLAGEN)
+  vorschlagsgrund          String?
+  ablehnungsgrund          String?
+  freigabe                 RisikoFreigabe       @default(IDENTIFIZIERT)
+  freigabeEingereichtVon   String?
+  freigegebenVon           String?
+  freigegebenAm            DateTime?
+  ownerId                  String?
+  /// Zur Neubewertung markiert (Folge eines Ereignisses oder Profiländerung).
+  neuBewerten              Boolean              @default(false)
+  /// Profilstand, der das Risiko ohne eigene Folge markiert hat; nur eine Neubewertung leert ihn.
+  neuBewertenProfilStandId String?
+  aktivAb                  DateTime
+  inaktivAb                DateTime?
+  createdAt                DateTime             @default(now())
+  staende                  RisikoStand[]
+  kontrollen               RisikoKontrolle[]
+  uebersteuerungen         Uebersteuerung[]
+  feststellungen           FeststellungRisiko[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, programmId, code])

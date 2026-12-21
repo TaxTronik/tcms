@@ -127,7 +127,7 @@ async function profilAenderungen(
 
 /**
  * Deterministische Hinweise „neu bewerten" je Risiko-ID (AGENTS.md Regel 7:
- * jeder Hinweis nennt seinen Grund): Markierung aus der Ereignis-Triage (nur
+ * jeder Hinweis nennt seinen Grund): Markierung aus Triage oder Profil (nur
  * aktueller Stand), offene Ereignisfolge „Risiko neu bewerten" nach der letzten
  * Bewertung, Änderung einer Profilfrage, auf die sich die Anwendbarkeit stützt.
  */
@@ -138,13 +138,23 @@ async function neuBewertenHinweise(
   const out = new Map<string, NeuBewertenHinweis[]>();
   if (!k.programm) return out;
   const aenderungen = await profilAenderungen(ctx.tx, k.programm.id, tagesende(k.stand));
+  const markierte = k.historisch
+    ? []
+    : await ctx.tx.risiko.findMany({
+        where: { programmId: k.programm.id, neuBewertenProfilStandId: { not: null } },
+        select: { id: true },
+        orderBy: { id: 'asc' },
+      });
+  const ausProfil = new Set(markierte.map((r) => r.id));
   const frageNr = new Map(PROFIL_FRAGEN.map((f) => [f.key as string, f.nr]));
   const add = (id: string, h: NeuBewertenHinweis) => out.set(id, [...(out.get(id) ?? []), h]);
   for (const r of k.risiken) {
     if (r.neuBewerten && !k.historisch)
       add(r.id, {
         quelle: 'MARKIERT',
-        text: 'aus der Ereignis-Triage zur Neubewertung markiert',
+        text: ausProfil.has(r.id)
+          ? 'wegen einer Profiländerung zur Neubewertung markiert'
+          : 'aus der Ereignis-Triage zur Neubewertung markiert',
         ereignisId: null,
       });
     for (const e of k.ereignisse) {
