@@ -354,8 +354,10 @@ für KI-Werkzeuge.
   in mehrzeiligen Texten erlaubt (Meldung „Unzulässige Zeichen“). Mindestlängen zählen
   sichtbare Zeichen (`sichtbareLaenge`: ohne Unsichtbares und Platzhalter wie U+2800,
   Leerraumfolgen einfach). Der Akteursname der Bestätigung (`nam`) folgt `einzeilig(1, 200)`
-  (`AkteurNameSchema`, auch in `normalisiereAkteur`). Scheitert trotzdem ein Text an der Datenbank (22021, 22P05,
-  22P02, `eingabeFehlercode` aus `@tcms/db`), antworten Dienst (`fehlerAntwort`) und
+  (`AkteurNameSchema`, auch in `normalisiereAkteur`). Kalendertage und Monate einer Eingabe (auch `stand`)
+  nutzen `KalendertagSchema` und `MonatSchema` (`datum.ts`, Untergrenze 1990 bzw. 1900); Antworten mit
+  gespeicherten Angaben prüfen nur das Format. Scheitert trotzdem eine Eingabe an der Datenbank (22021, 22P05,
+  22P02, 22007, 22008, `eingabeFehlercode` aus `@tcms/db`), antworten Dienst (`fehlerAntwort`) und
   Dienstkern (`imDienst`, `imSystemdienst`) `UNGUELTIG`; ins Log nur der Code (`dbFehler`).
   Ebenso antworten beide auf ein Zeitlimit der Datenbank (55P03 `lock_timeout` 5 s, 57014
   `statement_timeout` = halbes Transaktionslimit, beide setzt `mitTenant` transaktionslokal;

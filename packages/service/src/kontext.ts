@@ -207,8 +207,8 @@ export const EINGABE_NICHT_SPEICHERBAR =
   'Die Eingabe enthält Zeichen, die nicht gespeichert werden können.';
 
 /**
- * Datenbankfehler wegen ungültiger Texteingabe (`eingabeFehlercode`: 22P05,
- * 22021, 22P02) als `UNGUELTIG` statt als roher Fehler (sonst `500 INTERN`);
+ * Datenbankfehler wegen ungültiger Eingabe (`eingabeFehlercode`: 22P05, 22021,
+ * 22P02, 22007, 22008) als `UNGUELTIG` statt als roher Fehler (sonst `500 INTERN`);
  * alle anderen Fehler unverändert. Die Transaktion ist dann schon
  * zurückgerollt; die Meldung nennt keine Werte.
  */

@@ -20,6 +20,7 @@
 // =============================================================================
 
 import { z } from 'zod';
+import { KalendertagSchema, MonatSchema } from '../datum';
 import { VERWEIGERUNG_GRUENDE } from '../fehler';
 import {
   BearbeitenRechteSchema,
@@ -37,7 +38,7 @@ import {
 /** IDs von Tax-CMS-Objekten (cuid2, ältere Objekte cuid v1; Kleinbuchstaben und Ziffern). */
 export const ObjektIdSchema = z.string().regex(/^[a-z0-9]{16,40}$/, 'Ungültige ID');
 
-/** Kalendertag `YYYY-MM-DD` (nur gültige Tage). */
+/** Gespeicherter Kalendertag in Antworten; Eingaben nutzen `KalendertagSchema`. */
 export const TagSchema = z.iso.date();
 
 /** Ländercode (ISO 3166-1 alpha-2). */
@@ -158,7 +159,7 @@ export const P153BodySchema = z
     entscheidung: P153EntscheidungSchema,
     begruendung: freitext(30, 4000),
     /** Pflicht bei Berichtigung und weiterer Klärung; sonst ohne Wirkung. */
-    frist: TagSchema.optional(),
+    frist: KalendertagSchema.optional(),
     /** Bisherige Entscheidung, die der Aufrufer gesehen hat (null = keine); Abweichung → KONFLIKT. */
     bisher: P153EntscheidungSchema.nullable(),
   })
@@ -214,7 +215,7 @@ export const MassnahmeBodySchema = z
   .object({
     beschreibung: freitext(5, 500),
     verantwortlich: PersonZuweisungSchema,
-    frist: TagSchema,
+    frist: KalendertagSchema,
   })
   .strict();
 export const MassnahmeSchema = MassnahmeBodySchema.extend(feststellung).strict();
@@ -229,7 +230,7 @@ export const MassnahmeAktionSchema = z.object({ ...mandant, massnahmeId: ObjektI
 
 // ---- Nachkontrolle ----
 export const NachkontrolleBodySchema = z
-  .object({ kontrolleId: ObjektIdSchema, faelligAm: TagSchema })
+  .object({ kontrolleId: ObjektIdSchema, faelligAm: KalendertagSchema })
   .strict();
 export const NachkontrolleSchema = NachkontrolleBodySchema.extend(feststellung).strict();
 
@@ -529,7 +530,7 @@ export const FolgeAnlegenSchema = z
     folgeId: ObjektIdSchema,
     zustaendig: PersonZuweisungSchema.nullable().optional(),
     /** Pflicht bei außerplanmäßiger Kontrolle (Fälligkeit). */
-    frist: TagSchema.nullable().optional(),
+    frist: KalendertagSchema.nullable().optional(),
     /** Pflicht bei „Feststellung anlegen". „NEIN" nur mit Würdigungsrecht (TS-04). */
     feststellung: z
       .object({
@@ -592,7 +593,7 @@ export const EreignisErfassenBodySchema = z
     quelle: z.enum(['MANUELL', 'KONTROLLE', 'STAMMDATEN', 'RSS']),
     titel: einzeilig(5, 200),
     beschreibung: freitext(10, 4000),
-    datum: TagSchema,
+    datum: KalendertagSchema,
   })
   .strict();
 export const EreignisErfassenSchema = EreignisErfassenBodySchema.extend(mandant).strict();
@@ -666,7 +667,7 @@ export const PortalMeldungBodySchema = z
     typ: EreignistypCodeSchema,
     titel: einzeilig(5, 200),
     beschreibung: freitext(10, 4000),
-    datum: TagSchema,
+    datum: KalendertagSchema,
     anlagen: z
       .array(AnlageVerweisSchema)
       .max(PORTAL_MAX_ANLAGEN)
@@ -963,14 +964,11 @@ export const LandEingabeSchema = z
     fernverkaeufeLfdEur: z.number().min(0).max(MAX_LAND_EUR),
     fernverkaeufeVorjahrEur: z.number().min(0).max(MAX_LAND_EUR),
     /** Monat `YYYY-MM`, ab dem ein Lager besteht. */
-    lagerSeit: z
-      .string()
-      .regex(/^\d{4}-(0[1-9]|1[0-2])$/)
-      .nullable(),
+    lagerSeit: MonatSchema.nullable(),
     oss: z.boolean(),
     lokaleUstNr: z.boolean(),
     zmRelevant: z.boolean(),
-    steuersaetzeGeprueftAm: TagSchema.nullable(),
+    steuersaetzeGeprueftAm: KalendertagSchema.nullable(),
   })
   .strict();
 
@@ -992,7 +990,7 @@ export const LandStandEingabeSchema = LandEingabeSchema.extend({
  */
 export const LandStaendeBodySchema = z
   .object({
-    datenstand: TagSchema,
+    datenstand: KalendertagSchema,
     laender: z
       .array(LandStandEingabeSchema)
       .min(1)
@@ -1003,7 +1001,7 @@ export const LandStaendeBodySchema = z
 export const LandStaendeSchema = LandStaendeBodySchema.extend(mandant).strict();
 
 export const LandHinzufuegenBodySchema = z
-  .object({ datenstand: TagSchema, land: LandEingabeSchema })
+  .object({ datenstand: KalendertagSchema, land: LandEingabeSchema })
   .strict();
 export const LandHinzufuegenSchema = LandHinzufuegenBodySchema.extend(mandant).strict();
 

@@ -105,4 +105,50 @@ describe.skipIf(!AKTIV)('API Länder-Monitor gegen PostgreSQL', () => {
     expect(JSON.stringify(l)).not.toContain(geheim.id);
     expect(JSON.stringify(l)).not.toContain('Selbstanzeige');
   });
+
+  it('Jahr 0000 und Tippfehler wie 0202: 400 mit Feld statt 500, nichts gespeichert (Befund 50)', async () => {
+    for (const p of [
+      'kontext',
+      'feststellungen',
+      'ereignisse',
+      'laender',
+      'risiken',
+      'kontrollen',
+      'beschreibung',
+      'kommunikation/freigaben',
+    ])
+      for (const stand of ['0000-01-01', '0202-10-01', '1989-12-31']) {
+        const r = await rufe(HB, 'GET', `${B}/${p}?stand=${stand}`);
+        expect([p, stand, r.status, (r.json['fehler'] as { code: string }).code]).toEqual([
+          p,
+          stand,
+          400,
+          'UNGUELTIG',
+        ]);
+      }
+    const eingaben: [string, object, string][] = [
+      ['2026-10-01', { lagerSeit: '0000-01' }, 'land.lagerSeit'],
+      ['2026-10-01', { lagerSeit: '0001-01' }, 'land.lagerSeit'],
+      ['2026-10-01', { steuersaetzeGeprueftAm: '0000-01-01' }, 'land.steuersaetzeGeprueftAm'],
+      ['0000-01-01', {}, 'datenstand'],
+    ];
+    for (const [datenstand, x, feld] of eingaben) {
+      const r = await rufe(HB, 'POST', `${B}/laender`, {
+        datenstand,
+        land: { ...landEingabe('MT'), ...x },
+      });
+      expect([feld, r.status, r.json['fehler']]).toEqual([
+        feld,
+        400,
+        { code: 'UNGUELTIG', felder: { [feld]: [expect.stringMatching(/^Bitte ein/)] } },
+      ]);
+    }
+    expect(await db((tx) => tx.landStand.count({ where: { land: 'MT' } }))).toBe(0);
+    // Ein lange bestehendes Lager bleibt möglich.
+    const alt = await rufe(HB, 'POST', `${B}/laender`, {
+      datenstand: '2026-10-01',
+      land: { ...landEingabe('MT'), lagerSeit: '1985-03' },
+    });
+    expect(alt.status).toBe(201);
+  });
 });

@@ -15,6 +15,8 @@
 //     U+202A–U+202E und U+2066–U+2069 ab (Anzeigefälschung in Inhalten mit
 //     Beweiswert); ZWJ und Variantenselektoren bleiben in mehrzeiligen Texten
 //     erlaubt. Antworten mit gespeicherten Texten nehmen sie an (Altbestand).
+//   - Befund 50: Kalendertage und Monate haben eine fachliche Untergrenze
+//     (`datum.ts`); gespeicherte Angaben in Antworten bleiben ohne sie lesbar.
 //
 // Ein Feld gilt als geprüft, wenn ein harmloser Wert passender Länge
 // angenommen und derselbe Wert mit dem Störzeichen in der Mitte abgewiesen
@@ -32,6 +34,7 @@ import {
   NachrichtDatenFreigabeCodeSchema,
   OffeneNachrichtSchema,
 } from '../bereiche/programm-beschreibung';
+import { FeststellungDetailSchema, LandStandSchema } from '../bereiche/feststellungen-ereignisse';
 import { ProfilAntwortenGespeichertSchema } from '../bereiche/risiken-kontrollen';
 
 export interface Blatt {
@@ -580,5 +583,60 @@ describe('Antworten: gespeicherte Texte bleiben lesbar (nur Länge, tcms-s9)', (
     expect(verletzt).toEqual([]);
     // Jede Ausnahme wird gebraucht.
     expect([...streng].sort()).toEqual(Object.keys(ANTWORT_STRENG).sort());
+  });
+});
+
+/**
+ * Zwischengespeicherte Felder des Assistenten bleiben bis zum Abschluss
+ * editierbar; der Dienst prüft sie vor „Weiter“ und beim Anlegen mit
+ * `StandSchema` (`leseKalendertag`).
+ */
+const ENTWURF =
+  /^einrichtung\w+ body.*\.zeitraum\.(angemessenheitStichtag|wirksamAb|wirksamBis)\|0$/;
+
+describe('Eingaben: Kalendertage und Monate mit Untergrenze (Befund 50)', () => {
+  /** Felder mit festem Format, die `wert` annehmen (freie Texte nehmen alles an). */
+  const felder = (wert: string) =>
+    eingabeBlaetter().filter((b) => harmlos(b) === null && b.schema.safeParse(wert).success);
+
+  it('kein Tagesfeld nimmt ein Datum vor 1990 an', () => {
+    const tage = felder('2026-10-16').filter((b) => !ENTWURF.test(b.pfad));
+    expect(tage.length).toBeGreaterThanOrEqual(20);
+    const verletzt = tage.flatMap((b) =>
+      ['0000-01-01', '0000-12-31', '0001-01-01', '0202-10-16', '1989-12-31', '2026-02-30']
+        .filter((x) => b.schema.safeParse(x).success)
+        .map((x) => `${b.pfad} nimmt ${x} an`),
+    );
+    expect(verletzt).toEqual([]);
+    expect(tage.filter((b) => !b.schema.safeParse('1990-01-01').success)).toEqual([]);
+  });
+
+  it('kein Monatsfeld nimmt einen Monat vor 1900 an; ein Lager kann lange bestehen', () => {
+    const monate = felder('2026-10');
+    expect(monate.map((b) => b.schluessel)).toEqual(
+      expect.arrayContaining(['lagerSeit', 'seit', 'ossSeit']),
+    );
+    const verletzt = monate.flatMap((b) =>
+      ['0000-01', '0001-01', '1899-12', '2026-13']
+        .filter((x) => b.schema.safeParse(x).success)
+        .map((x) => `${b.pfad} nimmt ${x} an`),
+    );
+    expect(verletzt).toEqual([]);
+    expect(monate.filter((b) => !b.schema.safeParse('1985-03').success)).toEqual([]);
+  });
+
+  it('gespeicherte Angaben bleiben lesbar (Antwort ohne Untergrenze)', () => {
+    const alt = (schema: Parameters<typeof zeichenkettenBlaetter>[0], name: string) =>
+      zeichenkettenBlaetter(schema, '').filter((b) => b.schluessel === name);
+    for (const b of [
+      ...alt(LandStandSchema, 'steuersaetzeGeprueftAm'),
+      ...alt(FeststellungDetailSchema, 'frist'),
+    ])
+      expect(b.schema.safeParse('0001-01-01').success, b.pfad).toBe(true);
+    expect(
+      alt(ProfilAntwortenGespeichertSchema, 'seit').every(
+        (b) => b.schema.safeParse('0001-01').success,
+      ),
+    ).toBe(true);
   });
 });

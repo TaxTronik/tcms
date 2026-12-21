@@ -32,6 +32,12 @@ describe('eingabeFehlercode', () => {
     expect(eingabeFehlercode(new Error('x', { cause: { code: '22021' } }))).toBe('22021');
   });
 
+  it('erkennt unmögliche Kalendertage (22007, 22008; Befund 50)', () => {
+    expect(eingabeFehlercode(prisma('P2010', '22008'))).toBe('22008');
+    expect(eingabeFehlercode(prisma('P2039', '22007'))).toBe('22007');
+    expect(eingabeFehlercode({ code: '22008' })).toBe('22008');
+  });
+
   it('andere Fehler sind keine Eingabefehler', () => {
     for (const e of [
       prisma('P2002', '23505'),

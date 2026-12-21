@@ -10,14 +10,15 @@
 import { z } from 'zod';
 import { AKTEUR_ARTEN } from '../akteur';
 import { MAX_LISTENEINTRAEGE_JE_ANFRAGE, MAX_MANDANTEN_JE_ANFRAGE } from '../fehler';
+import { KalendertagSchema, MonatGespeichertSchema } from '../datum';
 import { einzeilig } from '../zeichen';
 
 /**
- * Stichtag `YYYY-MM-DD` (nur gültige Kalendertage). Gemeinsam für alle Leser
+ * Stichtag `YYYY-MM-DD` (nur gültige Kalendertage ab 1990). Gemeinsam für alle Leser
  * mit `?stand=` (ADR 0001 §7); schreibende Operationen nehmen keinen Stichtag
  * an (TS-07).
  */
-export const StandSchema = z.iso.date();
+export const StandSchema = KalendertagSchema;
 
 /**
  * Tax-CMS-Kontext eines Mandanten lesen. Ohne `stand` gilt „heute" der Uhr;
@@ -449,7 +450,7 @@ const beschreibungSicht = z
 
 const prueflastSicht = z
   .object({
-    monat: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+    monat: MonatGespeichertSchema,
     FP: z.number().int(),
     FF: z.number().int(),
     IN: z.number().int(),
