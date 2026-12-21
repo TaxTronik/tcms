@@ -15,7 +15,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run --passWithNoTests",
     "generate": "prisma generate",
-    "migrate:dev": "prisma migrate dev",
+    "migrate:diff": "prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script --exit-code",
     "migrate:deploy": "prisma migrate deploy",
     "seed": "tsx --env-file-if-exists=../../.env seeds/seed.ts",
     "reset": "prisma migrate reset --force",

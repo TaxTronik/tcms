@@ -104,13 +104,20 @@ schreibgeschützt ansehen.
 | `pnpm api`            | Dienst in der Entwicklung (tsx); Produktion: Image `tcms-api`             |
 | `pnpm typecheck`      | TypeScript in allen Paketen                                               |
 | `pnpm test`           | Fachlogik- und Rechtetests (Vitest)                                       |
-| `pnpm db:migrate`     | neue Migration aus Schemaänderung (Entwicklung)                           |
+| `pnpm db:diff`        | SQL einer Schemaänderung ausgeben (Vorlage einer neuen Migration)²        |
 | `pnpm db:deploy`      | Migrationen einspielen                                                    |
 | `pnpm db:seed`        | Datenbank leeren und Demodaten laden                                      |
 | `pnpm image:pruefen`  | Dockerfile und Build-Kontext statisch prüfen                              |
 | `pnpm vertrag:export` | Commit und SHA-256 der Vertrags- bzw. Domain-Dateien (`VENDOR.json`)      |
 
 ¹ Unter Windows ohne Modus; dort schützen die NTFS-Rechte des Verzeichnisses.
+
+² Vergleicht `schema.prisma` mit der migrierten Datenbank aus `DATABASE_OWNER_URL` und endet bei
+Unterschieden mit Exit 2 (CI verlangt nach den Migrationen einen leeren Abgleich). Neue Migrationen
+entstehen von Hand: Ausgabe in `packages/db/prisma/migrations/<Zeitstempel>_<name>/migration.sql`
+übernehmen, für neue Tabellen Eigentümer, RLS, Policy und Rechte ergänzen, dann `pnpm db:deploy`.
+`prisma migrate dev` ist hier nicht vorgesehen: Es braucht eine Schattendatenbank, die `tcms_owner`
+nicht anlegen darf (P3014), und spielt den Entwurf ohne diese Ergänzungen sofort ein.
 
 ## Datenbank
 

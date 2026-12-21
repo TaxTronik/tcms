@@ -924,10 +924,12 @@ model Nachricht {
 /// Nach außen gilt `pos`, die laufende Position je Tenant (1, 2, 3, …),
 /// vergeben unter der Tenant-Sperre in `schreibeAudit`.
 ///
-/// Zusätzlich (nur in der Migration 20261117070000, Prisma kennt sie nicht):
-/// generierte Spalten `detailDurchfuehrungId` und `detailNachtragZuId`
-/// (`detail->>'…'`, STORED) mit Teilindex je Tenant für Verlauf und Beteiligte
-/// einer Durchführung; gelesen nur per Raw-SQL (durchfuehrung/lage.ts, lesen.ts).
+/// `detailDurchfuehrungId` und `detailNachtragZuId` sind generierte Spalten
+/// (`detail->>'…'`, STORED; Migration 20261117070000) mit Teilindex je Tenant für
+/// Verlauf und Beteiligte einer Durchführung; gelesen nur per Raw-SQL
+/// (durchfuehrung/lage.ts, lesen.ts). Hier stehen sie, damit der Schemaabgleich
+/// (`pnpm db:diff`) sie nicht als überzählig löscht; `@ignore` hält sie aus dem
+/// Client heraus.
 model AuditEvent {
   seq           Int      @id @default(autoincrement())
   pos           Int
@@ -943,6 +945,9 @@ model AuditEvent {
   detail        Json
   prevHash      String
   hash          String
+
+  detailDurchfuehrungId String? @default(dbgenerated()) @ignore
+  detailNachtragZuId    String? @default(dbgenerated()) @ignore
 
   @@unique([tenantId, hash])
   @@unique([tenantId, prevHash])

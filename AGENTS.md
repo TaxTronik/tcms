@@ -15,7 +15,8 @@ für KI-Werkzeuge.
 - `packages/db` – Prisma-Schema, Migrationen (Init mit RLS je Tabelle, danach
   Nachträge von Hand im Prisma-Format; ohne jeden Backslash – auch nicht in
   Literalen, dort `chr(92)` – und ohne eigene Transaktionssteuerung, der Läufer
-  `betrieb/migrate.sh` weist sie ab),
+  `betrieb/migrate.sh` weist sie ab; danach ist `pnpm db:diff` leer, das Prisma-Schema nennt also
+  auch Spalten, die nur Raw-SQL liest, mit `@ignore`),
   Rollen-Bootstrap (Attribute und Rechte nur in `prisma/init/rollen.psql`, eingebunden
   von `01_bootstrap.sql` und vom Produktions-Bootstrap `betrieb/bootstrap.sql`),
   Migrationsläufer des Images `tcms-migrate` (`betrieb/`, psql, ADR 0001 §8),

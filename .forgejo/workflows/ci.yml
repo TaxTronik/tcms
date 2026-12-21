@@ -236,6 +236,10 @@ jobs:
           bash packages/db/betrieb/migrate.sh
           bash packages/db/betrieb/migrate.sh
 
+      # Exit 2, wenn schema.prisma und die migrierte Datenbank auseinanderlaufen.
+      - name: Prisma-Schema entspricht den Migrationen
+        run: pnpm db:diff
+
       - name: Demodaten (Seed als tcms_owner, nur für Tests)
         env:
           TCMS_DEMO_TODAY: '2026-10-16'
