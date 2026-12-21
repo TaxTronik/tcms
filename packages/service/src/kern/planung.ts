@@ -7,6 +7,9 @@
 import type { Prisma } from '@tcms/db';
 import { addTage, perioden, type Periode, type Turnus } from '@tcms/domain';
 
+/** Höchste Dauer eines Wirksamkeitszeitraums bzw. seiner Fortsetzung (drei Jahre). */
+export const MAX_ZEITRAUM_TAGE = 3 * 366;
+
 /** Spanne einer Durchführung (Kalendertage, UTC-Mitternacht). */
 export interface Spanne {
   periodeVon: Date;
@@ -73,7 +76,7 @@ export interface Neuplanung<T extends Spanne> {
 
 /**
  * Gleicht den bestehenden Plan mit einem Turnus ab. Geplant wird ab dem Beginn
- * der frühesten ersetzbaren Durchführung (sonst ab morgen), begrenzt durch
+ * der frühesten ersetzbaren Durchführung, spätestens ab `ab`, begrenzt durch
  * `planungsBeginn`, bis zum Horizont `bis`. So bleibt bei einem engeren Turnus
  * auch der schon verstrichene Teil der ersetzten Periode geplant.
  *
@@ -86,14 +89,15 @@ export interface Neuplanung<T extends Spanne> {
 export function gleichePlanAb<T extends Spanne>(a: {
   turnus: Turnus;
   wirksamAb: Date;
+  /** Frühestes Periodenende, wenn nichts Früheres ersetzbar ist (sonst morgen). */
+  ab: Date;
   bis: Date;
-  heute: Date;
   ersetzbar: readonly T[];
   feste: readonly (Spanne & { entfallen: boolean })[];
 }): Neuplanung<T> {
   const ab = planungsBeginn(
     a.wirksamAb,
-    a.ersetzbar.reduce((x, d) => frueher(x, d.periodeVon), addTage(a.heute, 1)),
+    a.ersetzbar.reduce((x, d) => frueher(x, d.periodeVon), a.ab),
   );
   const vorBeginn = planungsBeginn(a.wirksamAb);
   /** Erster Tag einer Spanne, der zur Planung gehört. */

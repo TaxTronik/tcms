@@ -550,6 +550,7 @@ function kontrolleEintrag(
     frequenz: { ...x.frequenz },
     gt: x.gt,
     betrieb: x.betrieb,
+    turnusVerstrichenSeit: iso(x.turnusVerstrichenSeit),
     letzte: x.letzte ? durchfuehrungKurz(x.letzte, fj) : null,
     naechste: x.naechste ? durchfuehrungKurz(x.naechste, fj) : null,
     pflichtattributeOk: x.pflichtattributeOk,

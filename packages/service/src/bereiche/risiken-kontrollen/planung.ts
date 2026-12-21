@@ -11,6 +11,7 @@
 
 import type { Prisma, Tx } from '@tcms/db';
 import {
+  addTage,
   brutto,
   leiteFrequenzAb,
   nachTag,
@@ -253,6 +254,8 @@ export async function planungshorizont(
  * Plan beginnt mit der frühesten ersetzten Periode, damit auch ihr schon
  * verstrichener Teil geprüft wird (`gleichePlanAb`), und reicht bis zum
  * Planungshorizont. Ohne Wirksamkeitszeitraum wird nichts geplant (wie im Seed).
+ * `abschnittAb` ist der erste Tag eines fortgesetzten Abschnitts: Liegt er vor
+ * morgen, entstehen auch dessen schon verstrichene Perioden.
  */
 export async function planeDurchfuehrungenNeu(
   tx: Tx,
@@ -266,6 +269,7 @@ export async function planeDurchfuehrungenNeu(
     turnusNachher: Turnus;
     heute: Date;
     zeitpunkt: Date;
+    abschnittAb?: Date;
   },
 ): Promise<KontrollNeuplanung | null> {
   const programm = await tx.tcmsProgramm.findUnique({
@@ -274,7 +278,9 @@ export async function planeDurchfuehrungenNeu(
   });
   if (!programm?.wirksamAb) return null;
   const horizont = await planungshorizont(tx, programm);
-  if (!horizont || horizont.getTime() <= a.heute.getTime()) return null;
+  const morgen = addTage(a.heute, 1);
+  const ab = a.abschnittAb && a.abschnittAb < morgen ? a.abschnittAb : morgen;
+  if (!horizont || horizont < ab) return null;
 
   // TS-05: Durchführungen dieser Kontrolle sperren, bevor über sie entschieden wird.
   await sperreDurchfuehrungen(tx, a.kontrolleId);
@@ -301,8 +307,8 @@ export async function planeDurchfuehrungenNeu(
   const { neu, behalten, weg } = gleichePlanAb({
     turnus: a.turnusNachher,
     wirksamAb: programm.wirksamAb,
+    ab,
     bis: horizont,
-    heute: a.heute,
     ersetzbar: alle.filter(istKandidat),
     feste: alle
       .filter((d) => !istKandidat(d))

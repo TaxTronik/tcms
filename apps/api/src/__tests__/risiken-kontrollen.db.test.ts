@@ -25,6 +25,7 @@ import {
   UebersteuerungAufgehobenSchema,
   UebersteuerungBeantragtSchema,
   UebersteuerungEntschiedenSchema,
+  WirksamkeitszeitraumFortgesetztSchema,
   antwortSchema,
   bodySha256,
   type AkteurClaims,
@@ -497,5 +498,27 @@ describe.skipIf(!AKTIV)('API risiken-kontrollen gegen PostgreSQL', () => {
     const auf = await rufe('POST', p(a, '/profil/risiko-aufnehmen'), wer(a, 'hb'), abody);
     expect(auf.status).toBe(201);
     expect(erwarte(RisikoAufgenommenSchema, auf.antwort).code).toBe(a.offenerVorschlag);
+  });
+
+  it('POST /programm/wirksamkeitszeitraum/fortsetzen: gesehenes Ende, sonst 409', async () => {
+    const pfad = '/programm/wirksamkeitszeitraum/fortsetzen';
+    const body = { bisher: '2027-03-31', wirksamBis: '2027-09-30' };
+    await negativ('POST', pfad, body);
+    for (const schlecht of [
+      { wirksamBis: '2027-09-30' },
+      { ...body, wirksamBis: '2027-03-31' },
+      { ...body, wirksamBis: '30.09.2027' },
+      { ...body, wirksamAb: '2026-04-01' },
+    ])
+      await ungueltig(pfad, schlecht);
+    const leser = await rufe('POST', p(a, pfad), wer(a, 'leser'), body);
+    expect(leser.status).toBe(403);
+    expect(leser.antwort).toMatchObject({ fehler: { grund: 'BEARBEITEN' } });
+    const ok = await rufe('POST', p(a, pfad), wer(a, 'hb'), body);
+    expect(ok.status).toBe(200);
+    const daten = erwarte(WirksamkeitszeitraumFortgesetztSchema, ok.antwort);
+    expect(daten).toMatchObject({ ...body, wirksamAb: '2026-04-01' });
+    expect(daten.neuplanungen.length).toBeGreaterThan(0);
+    expect((await rufe('POST', p(a, pfad), wer(a, 'hb'), body)).status).toBe(409);
   });
 });

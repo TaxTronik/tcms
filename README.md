@@ -469,6 +469,7 @@ nur Kanzleipersonen mit `cli.id` = Mandant; Lesen mit `?stand=YYYY-MM-DD`, Schre
 | POST    | `/kontrollen/:kontrolleId/abweichung/entscheiden`                                               | Bearbeiten, zweite Person, `standId`    |
 | GET     | `/profil`                                                                                       | Lesen                                   |
 | POST    | `/profil` (`profilStandId`), `/profil/risiko-aufnehmen` (201)                                   | Bearbeiten                              |
+| POST    | `/programm/wirksamkeitszeitraum/fortsetzen`                                                     | Bearbeiten, gesehenes Ende (`bisher`)   |
 
 Versionierte Änderungen beruhen auf dem gesehenen Stand: Ist inzwischen ein anderer Stand gültig,
 antwortet der Dienst mit `409 KONFLIKT`; gleichzeitige Entscheidungen wirken genau einmal.
@@ -488,6 +489,14 @@ kommen aus derselben Regel, `pflichtattributeOk` ist genau bei leerer Liste `tru
 `…/verantwortliche` nimmt zusätzlich die gesehene Seite `partei` (`KANZLEI`/`MANDANT`): Die Personen
 werden gegen sie geprüft, und unter der Zeilensperre muss sie zum Kontrollstand passen (sonst `409`);
 `gegenzeichnungMandant` nur bei `partei: 'MANDANT'` (sonst `400`).
+
+Der Wirksamkeitszeitraum entsteht mit Version 1; mit ihm endet die Planung. „Fortsetzen“ verlängert
+ihn (`{ bisher, wirksamBis }`, höchstens drei Jahre je Fortsetzung, der Beginn bleibt) und plant die
+aktiven Kontrollen mit ihrer geltenden Frequenz weiter; schon verstrichene Perioden entstehen mit, ihre
+Frist beginnt heute. Historische Stichtage zeigen das damalige Ende. Ohne Fortsetzung zählt ein
+früheres „ohne Befund“ nur, bis die nächste Durchführung des Turnus überfällig wäre: Danach steht die
+Kontrolle auf `betrieb: KEINE` (kein Abschlag im Netto) und nennt `turnusVerstrichenSeit`; das
+Grundelement Programm führt die Zahl als Lücke.
 
 **Feststellungen, Ereignisse, Portal-Meldung, Länder-Monitor** (Pfade unter
 `/v1/mandanten/{mandantId}`; Vertrag in `packages/contract/src/bereiche/feststellungen-ereignisse.ts`).

@@ -36,8 +36,8 @@ für KI-Werkzeuge.
   Feststellungsnummern je Programm, Wiedervorlagen je Tenant; Advisory-Lock je
   Nummernkreis erst nach den Elternzeilen), reine Stichtag-Helfer, die
   Rückrechnung historischer Stände (`kern/rueckrechnung.ts`: Maßnahmen,
-  Feststellungsstatus, Ereignisse und Folgen zum Stichtag für Kontext, Listen
-  und Details), der Antrag einer Frequenzabweichung (`kern/abweichung.ts`,
+  Feststellungsstatus, Ereignisse und Folgen, Ende des Wirksamkeitszeitraums zum
+  Stichtag für Kontext, Listen und Details), der Antrag einer Frequenzabweichung (`kern/abweichung.ts`,
   Stände nach Version), das Lesen
   des Geschäftsprofils (`kern/profil.ts`, Profilregeln in `@tcms/domain`) und
   die Kontrollvorlagen für neue Kontrollen aus dem Katalog
@@ -54,7 +54,7 @@ für KI-Werkzeuge.
   Operationen, Kennzeichen, Portal, Kontext und Arbeitskorb rechnen gleich).
   Regeln, die mehrere Bereiche brauchen, gibt es nur einmal. Änderungen hier brauchen Tests (`pnpm --filter @tcms/service test`).
   Bereiche unter `src/bereiche/<bereich>` (z. B. `risiken-kontrollen`: Risiken,
-  Kontrollen, Geschäftsprofil). TS-05 dort: Zeile in der Transaktion sperren,
+  Kontrollen, Geschäftsprofil, Fortsetzung des Wirksamkeitszeitraums). TS-05 dort: Zeile in der Transaktion sperren,
   Zustand unter der Sperre lesen, versionierte Änderungen nur auf dem
   gesehenen Stand (`standId`/`profilStandId`, sonst `KONFLIKT`), bedingte
   Updates; Neuplanung löscht nur unberührte geplante Durchführungen.

@@ -302,6 +302,12 @@ const kontrolleSicht = z
     frequenz,
     gt: governanceTyp.nullable(),
     betrieb: betriebsStand,
+    /**
+     * Turnus seit der letzten planmäßigen Periode verstrichen, ohne dass eine
+     * weitere Durchführung geplant war: Fälligkeit der ersten fehlenden, sonst
+     * `null`. Ein früheres „ohne Befund“ zählt dann nicht mehr (`betrieb: KEINE`).
+     */
+    turnusVerstrichenSeit: zeitpunkt.nullable(),
     letzte: durchfuehrungSicht.nullable(),
     naechste: durchfuehrungSicht.nullable(),
     pflichtattributeOk: z.boolean(),

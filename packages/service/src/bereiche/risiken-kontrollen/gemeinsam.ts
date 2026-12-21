@@ -117,13 +117,31 @@ export async function programmDes(tx: Tx, mandantId: string): Promise<ProgrammRe
 // code) nie geändert – deshalb FOR NO KEY UPDATE.
 // -----------------------------------------------------------------------------
 
-/** Sperrt das Programm des Mandanten (Profil, Risikoaufnahme). */
+/** Sperrt das Programm des Mandanten (Profil, Risikoaufnahme, Fortsetzung). */
 export async function sperreProgramm(tx: Tx, mandantId: string): Promise<ProgrammRef> {
   const z = await tx.$queryRaw<ProgrammRef[]>`
     SELECT "id", "mandantId"::text AS "mandantId" FROM "TcmsProgramm"
     WHERE "mandantId" = ${mandantId}::uuid FOR NO KEY UPDATE`;
   if (z.length !== 1) throw new DienstFehler('NICHT_GEFUNDEN');
   return z[0]!;
+}
+
+/** Programm unter Sperre; Profil, Risikoaufnahme und Fortsetzung erst ab Version 1. */
+export async function programmUnterSperre(tx: Tx, mandantId: string, ohneVersion1: string) {
+  const ref = await sperreProgramm(tx, mandantId);
+  const p = await tx.tcmsProgramm.findUniqueOrThrow({
+    where: { id: ref.id },
+    select: {
+      id: true,
+      mandantId: true,
+      version1Am: true,
+      erklaerungsTurnus: true,
+      wirksamAb: true,
+      wirksamBis: true,
+    },
+  });
+  if (!p.version1Am) throw konflikt(ohneVersion1);
+  return p;
 }
 
 /** Sperrt Risiken des Programms in fester Reihenfolge; fehlt eines → NICHT_GEFUNDEN. */

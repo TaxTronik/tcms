@@ -467,6 +467,17 @@ const aufnehmen = {
 export const RisikoAufnehmenBodySchema = z.object(aufnehmen).strict();
 export const RisikoAufnehmenSchema = z.object({ mandantId, ...aufnehmen }).strict();
 
+// --- Wirksamkeitszeitraum ------------------------------------------------------
+
+/**
+ * Setzt den Wirksamkeitszeitraum fort (Befund 19): `bisher` ist das gesehene
+ * Ende (sonst KONFLIKT), `wirksamBis` das neue – nach dem bisherigen, höchstens
+ * drei Jahre später. Der Beginn bleibt.
+ */
+const fortsetzen = { bisher: kalendertag, wirksamBis: kalendertag };
+export const WirksamkeitszeitraumFortsetzenBodySchema = z.object(fortsetzen).strict();
+export const WirksamkeitszeitraumFortsetzenSchema = z.object({ mandantId, ...fortsetzen }).strict();
+
 export type RisikenLesen = z.infer<typeof RisikenLesenSchema>;
 export type RisikoLesen = z.infer<typeof RisikoLesenSchema>;
 export type KontrollenLesen = z.infer<typeof KontrollenLesenSchema>;
@@ -488,6 +499,7 @@ export type AbweichungAufheben = z.infer<typeof AbweichungAufhebenSchema>;
 export type VerantwortlicheAendern = z.infer<typeof VerantwortlicheAendernSchema>;
 export type ProfilAendern = z.infer<typeof ProfilAendernSchema>;
 export type RisikoAufnehmen = z.infer<typeof RisikoAufnehmenSchema>;
+export type WirksamkeitszeitraumFortsetzen = z.infer<typeof WirksamkeitszeitraumFortsetzenSchema>;
 
 // -----------------------------------------------------------------------------
 // Antworten: Bausteine
@@ -908,6 +920,12 @@ export const KontrolleEintragSchema = z
     frequenz: FrequenzSchema,
     gt: GovernanceTypSchema.nullable(),
     betrieb: z.enum(['OK', 'MIT_BEFUND', 'UEBERFAELLIG', 'KEINE']),
+    /**
+     * Turnus seit der letzten planmäßigen Periode verstrichen, ohne dass eine
+     * weitere Durchführung geplant war: Fälligkeit der ersten fehlenden, sonst
+     * `null`. Ein früheres „ohne Befund“ zählt dann nicht mehr (`betrieb: KEINE`).
+     */
+    turnusVerstrichenSeit: zeitpunkt.nullable(),
     letzte: KontrollDurchfuehrungSchema.nullable(),
     naechste: KontrollDurchfuehrungSchema.nullable(),
     pflichtattributeOk: z.boolean(),
@@ -1048,6 +1066,17 @@ export const ProfilGeaendertSchema = z
   })
   .strict();
 
+export const WirksamkeitszeitraumFortgesetztSchema = z
+  .object({
+    programmId: z.string(),
+    wirksamAb: kalendertag,
+    bisher: kalendertag,
+    wirksamBis: kalendertag,
+    /** Aktive Kontrollen, deren Plan sich geändert hat. */
+    neuplanungen: z.array(KontrollNeuplanungSchema),
+  })
+  .strict();
+
 export const RisikoAufgenommenSchema = z
   .object({
     risikoId: z.string(),
@@ -1094,3 +1123,4 @@ export type KontrolleGeaendert = z.infer<typeof KontrolleGeaendertSchema>;
 export type ProfilDaten = z.infer<typeof ProfilDatenSchema>;
 export type ProfilGeaendert = z.infer<typeof ProfilGeaendertSchema>;
 export type RisikoAufgenommen = z.infer<typeof RisikoAufgenommenSchema>;
+export type WirksamkeitszeitraumFortgesetzt = z.infer<typeof WirksamkeitszeitraumFortgesetztSchema>;

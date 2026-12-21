@@ -66,10 +66,10 @@ import {
   kanonisch,
   konflikt,
   konfliktSicher,
+  programmUnterSperre,
   pruefeBearbeiten,
   pruefeEingabe,
   sperreKontrollen,
-  sperreProgramm,
   sperreRisiken,
 } from './gemeinsam';
 import { pruefeKanzleiPersonen } from './kontrollen';
@@ -90,24 +90,6 @@ function titelFuer(d: FrageDiff | undefined, typ: string, stichwort?: string): s
   const weg = d.entfallen.find(passt);
   const zeile = neuZ ?? (weg ? `${weg} entfällt` : d.titel);
   return `Profiländerung ${d.nr}: ${zeile}`.slice(0, 160);
-}
-
-/** Programm unter Sperre; Profil und Risikoaufnahme erst ab Version 1. */
-async function programmUnterSperre(tx: Tx, mandantId: string, ohneVersion1: string) {
-  const ref = await sperreProgramm(tx, mandantId);
-  const p = await tx.tcmsProgramm.findUniqueOrThrow({
-    where: { id: ref.id },
-    select: {
-      id: true,
-      mandantId: true,
-      version1Am: true,
-      erklaerungsTurnus: true,
-      wirksamAb: true,
-      wirksamBis: true,
-    },
-  });
-  if (!p.version1Am) throw konflikt(ohneVersion1);
-  return p;
 }
 
 /** Offener Stand eines gesperrten Risikos bzw. einer gesperrten Kontrolle. */

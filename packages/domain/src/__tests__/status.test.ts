@@ -6,6 +6,7 @@ import {
   p153Abschliessend,
   p153Offen,
   statusAm,
+  turnusVerstrichenSeit,
   utc,
 } from '../index';
 
@@ -380,6 +381,34 @@ describe('Betriebsstand einer Kontrolle', () => {
       );
       expect(betrieb([], utc(2026, 11, 20))).toBe('KEINE');
     });
+
+    it('verstrichener Turnus: ein früheres „ohne Befund“ trägt nicht mehr, ein Befund bleibt (Befund 19)', () => {
+      const am = utc(2027, 6, 30);
+      const ok = [monat(12, 'OHNE_BEFUND', utc(2027, 1, 5))];
+      expect(betriebsStand(ok, am, ok, false)).toBe('OK');
+      expect(betriebsStand(ok, am, ok, true)).toBe('KEINE');
+      const befund = [monat(12, 'MIT_BEFUND', utc(2027, 1, 5))];
+      expect(betriebsStand(befund, am, befund, true)).toBe('MIT_BEFUND');
+    });
+  });
+
+  it('Turnus verstrichen: ab der Fälligkeit der nächsten, nie geplanten Durchführung (Befund 19)', () => {
+    const letzte = [{ periodeBis: utc(2026, 9, 30) }, { periodeBis: utc(2026, 12, 31) }];
+    const seit = (turnus: 'KEIN' | 'JAEHRLICH' | 'QUARTALSWEISE' | 'MONATLICH', am: Date) =>
+      turnusVerstrichenSeit(letzte, { turnus, faelligNachTagen: 10 }, am);
+    // Bis zur Fälligkeit zählt die letzte Durchführung, wie bei einer geplanten.
+    expect(seit('MONATLICH', utc(2027, 2, 10))).toBeNull();
+    expect(seit('MONATLICH', utc(2027, 2, 11))).toEqual(utc(2027, 2, 10));
+    expect(seit('MONATLICH', utc(2028, 6, 30))).toEqual(utc(2027, 2, 10));
+    expect(seit('QUARTALSWEISE', utc(2027, 4, 10))).toBeNull();
+    expect(seit('QUARTALSWEISE', utc(2027, 4, 11))).toEqual(utc(2027, 4, 10));
+    expect(seit('JAEHRLICH', utc(2028, 1, 10))).toBeNull();
+    expect(seit('JAEHRLICH', utc(2028, 1, 11))).toEqual(utc(2028, 1, 10));
+    // Weiter geplante Perioden, ohne Turnus, ohne planmäßige Durchführung: kein Verstreichen.
+    expect(seit('MONATLICH', utc(2026, 11, 30))).toBeNull();
+    expect(seit('KEIN', utc(2028, 6, 30))).toBeNull();
+    const nie = { turnus: 'MONATLICH' as const, faelligNachTagen: 10 };
+    expect(turnusVerstrichenSeit([], nie, utc(2028, 6, 30))).toBeNull();
   });
 });
 

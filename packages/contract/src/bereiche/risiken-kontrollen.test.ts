@@ -17,6 +17,7 @@ import {
   UebersteuerungAufhebenBodySchema,
   UebersteuerungAufhebenSchema,
   UebersteuerungEintragSchema,
+  WirksamkeitszeitraumFortsetzenBodySchema,
 } from './risiken-kontrollen';
 
 const BEGRUENDUNG = 'Begründung mit ausreichend vielen Zeichen für die Prüfung.';
@@ -156,5 +157,28 @@ describe('Übersteuerung aufheben', () => {
     expect(e.akteure).toEqual(['KANZLEI']);
     expect(e.bodySchema).toBe(UebersteuerungAufhebenBodySchema);
     expect(e.konflikte).toEqual([]);
+  });
+});
+
+describe('Wirksamkeitszeitraum fortsetzen (Befund 19)', () => {
+  it('nur mit gesehenem und neuem Ende als Kalendertag', () => {
+    const ok = { bisher: '2027-03-31', wirksamBis: '2027-09-30' };
+    const body = (x: unknown) => WirksamkeitszeitraumFortsetzenBodySchema.safeParse(x).success;
+    expect(body(ok)).toBe(true);
+    expect(body({ wirksamBis: ok.wirksamBis })).toBe(false);
+    expect(body({ bisher: ok.bisher })).toBe(false);
+    expect(body({ ...ok, wirksamBis: '2027-02-30' })).toBe(false);
+    expect(body({ ...ok, bisher: '2027-03-31T00:00:00Z' })).toBe(false);
+    expect(body({ ...ok, wirksamAb: '2026-04-01' })).toBe(false);
+  });
+
+  it('Registereintrag: POST unter dem Mandanten, nur Kanzlei, Body-Schema', () => {
+    const e = ENDPUNKTE.wirksamkeitszeitraumFortsetzen;
+    expect([e.methode, e.pfad]).toEqual([
+      'POST',
+      '/v1/mandanten/:mandantId/programm/wirksamkeitszeitraum/fortsetzen',
+    ]);
+    expect(e.akteure).toEqual(['KANZLEI']);
+    expect(e.bodySchema).toBe(WirksamkeitszeitraumFortsetzenBodySchema);
   });
 });

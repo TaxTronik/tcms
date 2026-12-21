@@ -89,7 +89,7 @@ export type BetriebsStand =
   | 'OK'
   | 'MIT_BEFUND'
   | 'UEBERFAELLIG'
-  /** noch keine fällige oder abgeschlossene Durchführung */
+  /** keine aktuelle Durchführung: noch keine fällige oder der Turnus ist seither verstrichen */
   | 'KEINE';
 
 export interface KontrolleFuerNetto {
@@ -159,7 +159,7 @@ export function nettoBetrieb(b: Klasse, kontrollen: readonly KontrolleFuerNetto[
     .filter((k) => k.design === 'ANGEMESSEN' && k.betrieb !== 'OK')
     .map(
       (k) =>
-        `${k.code} ${k.betrieb === 'UEBERFAELLIG' ? 'überfällig' : k.betrieb === 'MIT_BEFUND' ? 'mit Befund' : 'ohne Durchführung'}`,
+        `${k.code} ${k.betrieb === 'UEBERFAELLIG' ? 'überfällig' : k.betrieb === 'MIT_BEFUND' ? 'mit Befund' : 'ohne aktuelle Durchführung'}`,
     );
   const basis = abschlag === 0 ? `kein Abschlag: ${grund}` : `−${abschlag}: ${grund}`;
   return {

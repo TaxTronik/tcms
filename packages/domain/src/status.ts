@@ -5,7 +5,9 @@
 // =============================================================================
 
 import type { BetriebsStand } from './bewertung';
+import type { Turnus } from './frequenz';
 import { nachTag } from './kalender';
+import { addTage, perioden } from './perioden';
 
 /** Gespeicherter Status einer Kontrolldurchführung. */
 export type DurchfuehrungStatus =
@@ -197,6 +199,10 @@ function vorgaenge(durchfuehrungen: readonly DurchfuehrungImBetrieb[], stand: Da
  * Kontrollen ohne planmäßige Durchführung (nur ereignisbezogen) bewertet ihre
  * jüngste Durchführung.
  *
+ * Ist der Turnus verstrichen, ohne dass eine weitere Durchführung geplant war
+ * (`turnusVerstrichen`, aus `turnusVerstrichenSeit`), trägt das frühere
+ * Ergebnis ohne Befund nicht mehr: `KEINE`.
+ *
  * `alle` sind die Durchführungen, unter denen Nachkontrollen gesucht werden
  * (eine Nachkontrolle kann an einer anderen Kontrolle liegen).
  */
@@ -204,6 +210,35 @@ export function betriebsStand(
   eigene: readonly DurchfuehrungImBetrieb[],
   stand: Date,
   alle: readonly DurchfuehrungImBetrieb[] = eigene,
+  turnusVerstrichen = false,
+): BetriebsStand {
+  const ergebnis = ausDurchfuehrungen(eigene, stand, alle);
+  return ergebnis === 'OK' && turnusVerstrichen ? 'KEINE' : ergebnis;
+}
+
+/**
+ * Fälligkeit der ersten Durchführung, die nach der letzten planmäßigen Periode
+ * anstünde, aber nicht geplant ist – etwa nach dem Ende des
+ * Wirksamkeitszeitraums. `null`, solange sie nicht überfällig wäre, ohne Turnus
+ * und ohne planmäßige Durchführung (dann zählen nur Ereignisse).
+ */
+export function turnusVerstrichenSeit(
+  planmaessig: readonly { periodeBis: Date }[],
+  plan: { turnus: Turnus; faelligNachTagen: number },
+  stand: Date,
+): Date | null {
+  if (planmaessig.length === 0) return null;
+  const letzte = new Date(Math.max(...planmaessig.map((d) => d.periodeBis.getTime())));
+  const naechste = perioden(plan.turnus, addTage(letzte, 1), stand)[0];
+  if (!naechste) return null;
+  const faellig = addTage(naechste.bis, plan.faelligNachTagen);
+  return nachTag(stand, faellig) ? faellig : null;
+}
+
+function ausDurchfuehrungen(
+  eigene: readonly DurchfuehrungImBetrieb[],
+  stand: Date,
+  alle: readonly DurchfuehrungImBetrieb[],
 ): BetriebsStand {
   let ohneBefund: Set<string> | null = null;
   const nachkontrolliert = (id: string | null) => {

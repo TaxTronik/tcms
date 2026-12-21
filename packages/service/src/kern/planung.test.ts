@@ -32,6 +32,7 @@ describe('Abgleich mit dem bestehenden Plan', () => {
       wirksamAb: tag('2026-02-01'),
       bis: tag('2026-12-31'),
       heute: tag('2026-11-20'),
+      ab: addTage(tag('2026-11-20'), 1),
       turnus: 'MONATLICH' as const,
     };
     const quartal = gleichePlanAb({
@@ -55,6 +56,7 @@ describe('Abgleich mit dem bestehenden Plan', () => {
       wirksamAb: tag('2027-01-01'),
       bis: tag('2027-06-30'),
       heute: tag('2026-10-26'),
+      ab: addTage(tag('2026-10-26'), 1),
     };
     const r = gleichePlanAb({
       ...basis,
@@ -77,7 +79,7 @@ describe('Abgleich mit dem bestehenden Plan', () => {
       turnus: 'MONATLICH',
       wirksamAb: tag('2026-02-01'),
       bis: tag('2026-12-31'),
-      heute: tag('2026-11-20'),
+      ab: addTage(tag('2026-11-20'), 1),
       ersetzbar: perioden('JAEHRLICH', tag('2026-12-31'), tag('2026-12-31')).map(spanne),
       // Q1 und Q2 geprüft, Q3 entfallen (deckt keinen Monat ab).
       feste: [
@@ -95,6 +97,7 @@ describe('Abgleich mit dem bestehenden Plan', () => {
       wirksamAb: tag('2026-02-01'),
       bis: tag('2026-07-31'),
       heute: tag('2026-05-10'),
+      ab: addTage(tag('2026-05-10'), 1),
     };
     const r = gleichePlanAb({
       ...basis,
@@ -106,12 +109,28 @@ describe('Abgleich mit dem bestehenden Plan', () => {
     expect(label(r.behalten)).toEqual(['Juli 2026']);
   });
 
+  it('Fortsetzung: ab dem Tag nach dem bisherigen Ende, auch wenn er zurückliegt', () => {
+    const r = gleichePlanAb({
+      turnus: 'QUARTALSWEISE',
+      wirksamAb: tag('2026-02-01'),
+      ab: tag('2026-08-01'),
+      bis: tag('2027-03-31'),
+      // Letzte Durchführungen des bisherigen Zeitraums bis 31.07., Juli begonnen.
+      ersetzbar: [],
+      feste: perioden('MONATLICH', tag('2026-01-31'), tag('2026-07-31')).map((p) => ({
+        ...spanne(p),
+        entfallen: false,
+      })),
+    });
+    expect(label(r.neu)).toEqual(['Q3 2026', 'Q4 2026', 'Q1 2027']);
+  });
+
   it('ohne Turnus (nur Anlass) entfallen alle ersetzbaren', () => {
     const r = gleichePlanAb({
       turnus: 'KEIN',
       wirksamAb: tag('2026-02-01'),
       bis: tag('2026-12-31'),
-      heute: tag('2026-05-10'),
+      ab: addTage(tag('2026-05-10'), 1),
       ...vorher('MONATLICH', tag('2026-02-01'), tag('2026-12-31'), tag('2026-05-10')),
     });
     expect([r.neu, r.behalten]).toEqual([[], []]);
@@ -134,7 +153,13 @@ describe('Abgleich mit dem bestehenden Plan', () => {
         for (const alt of turnusse) {
           for (const neu of turnusse) {
             const plan = vorher(alt, wirksamAb, horizont, heute);
-            const r = gleichePlanAb({ turnus: neu, wirksamAb, bis: horizont, heute, ...plan });
+            const r = gleichePlanAb({
+              turnus: neu,
+              wirksamAb,
+              ab: addTage(heute, 1),
+              bis: horizont,
+              ...plan,
+            });
             const nachher: Spanne[] = [...plan.feste, ...r.behalten, ...r.neu.map(spanne)];
             // Tage im Zeitraum (samt dem Ende der Periode unmittelbar davor).
             const luecken = [...plan.feste, ...plan.ersetzbar].filter((d) => {
