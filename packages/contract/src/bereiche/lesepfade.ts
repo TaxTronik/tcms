@@ -662,8 +662,9 @@ export const KontextAntwortSchema = z
         /**
          * Codes wiederkehrender Kontrollen (Turnus ≠ KEIN) ohne jede – auch
          * geplante – nicht entfallene Durchführung mit Fälligkeit im
-         * Wirksamkeitszeitraum (+ 60 Tage Nachlauf); leer, solange der
-         * Zeitraum zum Stand nicht begonnen hat (Oberfläche: „n. a.").
+         * Wirksamkeitszeitraum (+ 60 Tage Nachlauf) oder darin endender
+         * Periode; leer, solange der Zeitraum zum Stand nicht begonnen hat
+         * (Oberfläche: „n. a.").
          */
         ohneDurchfuehrung: z.array(text(50)),
         /** Summe der Nachweise abgeschlossener Durchführungen (ohne/mit Befund) im Zeitraum. */

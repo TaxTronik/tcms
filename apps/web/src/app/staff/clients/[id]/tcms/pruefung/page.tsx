@@ -62,8 +62,8 @@ export default async function Pruefung({
       : null;
 
   // ---- Durchführungen im Wirksamkeitszeitraum ----
-  // Zahlen und Regeln (Fälligkeit im Zeitraum + 60 Tage Nachlauf) rechnet der
-  // Service im Kontext (`zeitraum`); die Seite zeigt sie nur an.
+  // Zahlen und Regeln (Fälligkeit im Zeitraum + 60 Tage Nachlauf oder Periode
+  // darin) rechnet der Service im Kontext (`zeitraum`); die Seite zeigt sie nur an.
   const abgeschlossen = (zr?.ohneBefund ?? 0) + (zr?.mitBefund ?? 0);
   const zeitraumBegonnen = !!p.wirksamAb && p.wirksamAb.getTime() <= ende;
 

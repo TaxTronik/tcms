@@ -452,7 +452,8 @@ export interface TcmsKontext {
     /**
      * Codes wiederkehrender Kontrollen (Turnus ≠ KEIN) ohne jede – auch
      * geplante – nicht entfallene Durchführung mit Fälligkeit im Zeitraum
-     * (+ 60 Tage Nachlauf); leer, solange der Zeitraum zum Stand nicht begonnen hat.
+     * (+ 60 Tage Nachlauf) oder darin endender Periode; leer, solange der Zeitraum
+     * zum Stand nicht begonnen hat.
      */
     ohneDurchfuehrung: string[];
     /** Summe der Nachweise abgeschlossener Durchführungen (ohne/mit Befund) im Zeitraum. */
@@ -1410,7 +1411,9 @@ function berechne(
   // ---- Zeitraum und Lücken ----
   // Regeln der Prüfungsvorbereitung (bisher in der Demo-Seite): Durchführungen
   // zählen, wenn ihre Fälligkeit im Wirksamkeitszeitraum liegt, mit 60 Tagen
-  // Nachlauf für Fälligkeiten nach Periodenende. Feststellungen gehen nicht
+  // Nachlauf für Fälligkeiten nach Periodenende, oder ihre Periode darin endet:
+  // Eine nachgeplante wird erst ab dem Tag der Planung fällig, das kann nach
+  // dem Nachlauf sein (`geplanteDurchfuehrung`). Feststellungen gehen nicht
   // ein; die Zahlen verraten daher nichts Vertrauliches (RT-01).
   const durchfuehrungen = alleDurchf.map(stripD);
   const ueberfaellig = durchfuehrungen.filter((d) => d.anzeige === 'UEBERFAELLIG').length;
@@ -1419,7 +1422,8 @@ function berechne(
     const ab = programm.wirksamAb;
     const bis = wirksamBis;
     const imFenster = (d: DurchfuehrungView) =>
-      d.faelligAm.getTime() >= ab.getTime() && d.faelligAm.getTime() <= bis.getTime() + NACHLAUF_MS;
+      (d.faelligAm >= ab && d.faelligAm.getTime() <= bis.getTime() + NACHLAUF_MS) ||
+      (d.periodeBis >= ab && d.periodeBis <= bis);
     const begonnen = ab.getTime() <= ende.getTime();
     const mitDurchfuehrung = new Set(
       durchfuehrungen

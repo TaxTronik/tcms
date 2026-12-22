@@ -385,7 +385,8 @@ maskierten Inhalt abhängt und geratene Inhalte bestätigen ließe. Die Hashkett
 `POST /v1/audit/pruefen` rechnen über die vollständigen Einträge; die Prüfung gibt keine Inhalte aus.
 
 Der Kontext rechnet die Zahlen der Prüfungsvorbereitung (`zeitraum`, nur mit Wirksamkeitszeitraum):
-Durchführungen zählen, wenn ihre Fälligkeit im Zeitraum liegt (mit 60 Tagen Nachlauf); dazu
+Durchführungen zählen, wenn ihre Fälligkeit im Zeitraum liegt (mit 60 Tagen Nachlauf) oder ihre
+Periode darin endet (nachgeplante Perioden werden erst ab dem Tag der Planung fällig); dazu
 `ohneDurchfuehrung` (Codes wiederkehrender Kontrollen ohne jede – auch geplante – nicht entfallene
 Durchführung; leer, solange der Zeitraum zum Stand nicht begonnen hat), `nachweise` (Nachweise
 abgeschlossener Durchführungen) und `entfallen`. Feststellungen gehen nicht ein.
