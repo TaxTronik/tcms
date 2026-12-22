@@ -43,6 +43,7 @@ import {
 } from '../../kern/rueckrechnung';
 import { pruefrundenZumStand, pruefrundeZumStand } from '../../kern/rueckrechnung-durchfuehrung';
 import { planZumStand, vorhandenZumStand } from '../../kern/rueckrechnung-plan';
+import { entscheidungZumStand } from '../../kern/vorschlaege';
 import type { DienstKontext } from '../../kontext';
 import { beteiligteVon, gleicheId, kannVertraulichLesen } from '../../rechte';
 import { gueltigerKontrollStand, zustaendigkeitsStand } from '../../kern/zustaendigkeit';
@@ -555,13 +556,19 @@ export async function ladeDurchfuehrung(
     },
   );
 
+  // Nur zum Stichtag aufgenommene Risiken, wie im Kontext.
   const risiken = risikoLinks
-    .filter((rk) => rk.risiko.entscheidung === 'UEBERNOMMEN')
-    .map((rk) => {
-      const st = [...rk.risiko.staende]
+    .map((rk) => rk.risiko)
+    .filter(
+      (r) =>
+        entscheidungZumStand(r, g.ende) === 'UEBERNOMMEN' &&
+        !(r.inaktivAb && r.inaktivAb.getTime() <= g.ende.getTime()),
+    )
+    .flatMap((r) => {
+      const st = [...r.staende]
         .filter((s) => s.gueltigAb.getTime() <= g.ende.getTime())
         .sort((a, b) => b.gueltigAb.getTime() - a.gueltigAb.getTime())[0];
-      return { id: rk.risiko.id, code: rk.risiko.code, titel: st?.titel ?? rk.risiko.code };
+      return st ? [{ id: r.id, code: r.code, titel: st.titel }] : [];
     })
     .sort((a, b) => a.code.localeCompare(b.code));
 
