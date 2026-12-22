@@ -31,7 +31,7 @@ import {
   type NachweiseJeDokumentEingabe,
 } from '@tcms/contract';
 import { addTage, fmtDatum, isoDatum, statusAm, type AnzeigeStatus } from '@tcms/domain';
-import { periodeFuerPortal } from '../../kern/nachkontrolle-label';
+import { periodeFuerKanzlei, periodeFuerPortal } from '../../kern/nachkontrolle-label';
 import { auditGrenze, heuteDatum, leseStand, tagesende } from '../../kern/zeit';
 import {
   feststellungsStatusZumStand,
@@ -403,6 +403,7 @@ function rechteZumStand(
 const KURZFELDER = {
   id: true,
   periodeLabel: true,
+  anlass: true,
   periodeBis: true,
   faelligAm: true,
   status: true,
@@ -518,7 +519,7 @@ export async function ladeDurchfuehrung(
   });
   const kurz = (x: (typeof letzteRoh)[number]) => ({
     id: x.id,
-    periodeLabel: x.periodeLabel,
+    periodeLabel: periodeFuerKanzlei(x),
     anzeige: statusAm(x, stand) as AnzeigeStatus,
   });
 
