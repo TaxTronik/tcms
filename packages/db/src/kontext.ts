@@ -134,9 +134,6 @@ const VERBINDUNG = {
   connectionTimeoutMillis: 15_000,
 } as const;
 
-/** Zeitpunkt der letzten Antwort der Datenbank je Client (`performance.now()`). */
-const letzteAntwort = new WeakMap<PrismaClient, () => number>();
-
 /** Eine Transaktion des Treiberadapters: genau eine Verbindung von BEGIN bis `release`. */
 type AdapterTransaktion = Awaited<
   ReturnType<Awaited<ReturnType<PrismaPg['connect']>>['startTransaction']>
@@ -152,7 +149,7 @@ type AdapterTransaktion = Awaited<
  *
  * Gesperrt wird schon beim Absenden, nicht erst bei der Antwort: `pg` arbeitet
  * die Anweisungen einer Verbindung der Reihe nach ab. Was vor dem ROLLBACK
- * ankommt, läuft noch in der Transaktion.
+ * ankommt, läuft noch in der Transaktion. Bricht es sie ab, scheitert das COMMIT.
  *
  * `ablauf`: ab wann (`performance.now()`) ein ROLLBACK vom Transaktionslimit
  * kommt. Dann ist das Limit die Ursache jedes weiteren Fehlers, auch einer
@@ -185,10 +182,23 @@ function versiegele(
   };
   const queryRaw = tx.queryRaw.bind(tx);
   const executeRaw = tx.executeRaw.bind(tx);
+  // Auf das COMMIT einer abgebrochenen Transaktion antwortet PostgreSQL ohne Fehler, aber mit
+  // ROLLBACK. Dazu kommt es, wenn nach der letzten Prüfung noch eine Abfrage scheitert, auf die
+  // niemand wartet. `executeRaw` verschweigt die Antwort, `performIO` nicht.
+  const bestaetige = async (abfrage: Parameters<typeof executeRaw>[0]) => {
+    const { command } = await (
+      tx as unknown as { performIO(a: typeof abfrage): Promise<{ command: string }> }
+    ).performIO(abfrage);
+    if (command !== 'COMMIT') throw new TenantFehler('Transaktion abgebrochen statt bestätigt.');
+    return 0;
+  };
   tx.queryRaw = (abfrage) => fuehreAus(() => queryRaw(abfrage));
   tx.executeRaw = (abfrage) =>
     fuehreAus(() => {
-      if (abfrage.sql === 'COMMIT') beende(false);
+      if (abfrage.sql === 'COMMIT') {
+        beende(false);
+        return bestaetige(abfrage);
+      }
       if (abfrage.sql !== 'ROLLBACK') return executeRaw(abfrage);
       beende(performance.now() >= ablauf);
       // Scheitert das ROLLBACK (Verbindung tot, ohne Antwort oder Anweisung abgebrochen),
@@ -353,6 +363,10 @@ class PoolAdapter extends PrismaPg {
     /** Verbindungen, die laut letzter Antwort der Datenbank in einer Transaktion sind. */
     const inTransaktion = new WeakSet<object>();
     pool.on('connect', (verbindung) => {
+      // Fährt die Datenbank genau jetzt herunter, kommt ihr Abschied im selben Paket wie die
+      // Bereitschaft: Der Pool hört dann nicht mehr auf `error`, Prisma noch nicht, und Node
+      // beendete den ganzen Prozess. Die Transaktion scheitert ohnehin an ihrem BEGIN.
+      verbindung.on('error', () => undefined);
       // Vor `pg` selbst, das beim Ende einer Abfrage die Verbindung schon zurückgeben kann.
       const { connection } = verbindung as unknown as { connection: EventEmitter };
       connection.prependListener('readyForQuery', ({ status }: { status: string }) => {
@@ -563,9 +577,12 @@ export function erzeugeKontext(k: KontextKonfiguration) {
   const geprueft = new WeakSet<PrismaClient>();
   // Global wie der Laufzeitclient: Beide Seiten müssen denselben Speicher sehen,
   // auch wenn ein Bundler dieses Modul mehrfach lädt.
-  const anmeldungen = ((globalThis as unknown as Record<string, unknown>)[
-    `__${k.praefix}Anmeldungen`
-  ] ??= new AsyncLocalStorage<Anmeldung>()) as AsyncLocalStorage<Anmeldung>;
+  const jeProzess = <T>(name: string, erzeuge: () => T): T =>
+    ((globalThis as unknown as Record<string, unknown>)[`__${k.praefix}${name}`] ??=
+      erzeuge()) as T;
+  const anmeldungen = jeProzess('Anmeldungen', () => new AsyncLocalStorage<Anmeldung>());
+  /** Zeitpunkt der letzten Antwort der Datenbank je Client (`performance.now()`). */
+  const letzteAntwort = jeProzess('LetzteAntwort', () => new WeakMap<PrismaClient, () => number>());
 
   /** Prisma-Client für eine Verbindungs-URL (Laufzeit, Werkzeuge, Tests). */
   function erzeugeClient(url: string | undefined, pool: PoolOptionen = {}): PrismaClient {
