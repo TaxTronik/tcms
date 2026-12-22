@@ -588,7 +588,8 @@ Ereignisses beantragt ist, werden keine Folgen angelegt oder vorgeschlagen; Folg
 verlangt eine erledigte Folge mit Objekt, sobald eine Folge verworfen ist (Hinweis-Folgen allein ersetzen
 die zweite Person nicht). Eine Risikofolge zählt nur mit Neubewertung seit dem Anlegen (sie verweist dann
 auf den neuen Risikostand); ohne sie hebt „erledigt“ nur die Markierung auf
-(`tcms.risiko.markierung_aufgehoben`) und zählt wie eine verworfene. Eine Markierung aus einer
+(`tcms.risiko.markierung_aufgehoben`) und zählt wie eine verworfene. Das Detail nennt je erledigter
+Risikofolge `neubewertet` (sonst `null`). Eine Markierung aus einer
 Profiländerung ohne eigene Folge (`Risiko.neuBewertenProfilStandId`) hebt nur die Neubewertung auf. Eine Feststellung mit offenen Maßnahmen wird nicht verworfen, eine mit offenem
 Antrag nicht geschlossen. Der maßgebliche Stand der Nachkontrolle steht einmal in `nachkontrolleLage`
 (`@tcms/domain`) und gilt für Schließen, neue Nachkontrolle, Detail und den Betriebsstand der Kontrolle: Es
@@ -853,5 +854,9 @@ Die Ergebnisse der technischen und fachlichen Prüfung vom 20. November 2026 ste
   Berufsträger zu kalibrieren.
 - **Prio-B-Bereiche schlank:** Kontrollkalender, Kommunikation, Prüfungsvorbereitung und Katalog nur
   lesend; Kontrolle bearbeiten (S7), Nachweispaket-Export sowie PDF/DOCX-Export der Beschreibung fehlen.
+- **Risiken deaktivieren:** Weder Dienst noch Demo können ein aufgenommenes Risiko deaktivieren oder
+  reaktivieren. Schlägt das Profil es nicht mehr vor, bleibt es aktiv (Hinweis im Geschäftsprofil).
+- **Freigaben in der Demo:** Eine offene Freigabe neu adressieren und den Zustellstatus ihrer
+  Nachricht (`zustellung`) bietet nur der Dienst für die kanzleikonsole; die Demo zeigt beides nicht.
 
 Eine Lizenz ist noch nicht festgelegt.

@@ -8,7 +8,7 @@ import { AktionsForm, SubmitButton } from '@/components/ui/client';
 import { zieleFreigabeAnfordern } from '@/server/actions/ziele';
 import { KEIN_RECHT } from '@/server/aktion';
 import { ladeFreigaben, type FreigabeZeile } from '@/server/kommunikation-daten';
-import { personName, type PersonKurz } from '@/server/kontext';
+import { gesetzlicheVertretungen, personName, type PersonKurz } from '@/server/kontext';
 import { ladeStaffSeite, NUR_AKTUELL } from '@/server/seite';
 
 export const metadata = { title: 'Kommunikation und Richtlinien' };
@@ -79,22 +79,23 @@ export default async function Kommunikation({
       p.mandantRolle === 'TAX_COMPLIANCE_BEAUFTRAGTER',
   );
   const p = (pid: string | null) => ctx.personen.get(pid ?? '');
+  // Rollen sind nicht versioniert: im historischen Stand als heutiger Wert gekennzeichnet.
+  const rolleHeute = (x: PersonKurz | undefined) => {
+    const r = rolle(x);
+    return ctx.historisch && r ? `heute: ${r}` : r;
+  };
 
   // Freigabe der Ziele nach Version 1 anfordern (z. B. GV erst später erfasst).
   const zieleOffen = ctx.ziele.some((z) => z.freigabe !== 'FREIGEGEBEN');
-  const zieleAngefordert = freigaben.some((f) => f.art === 'ZIELE' && f.status === 'OFFEN');
-  const gvListe = [
-    ...new Set(
-      ctx.kontaktRollen.filter((r) => r.rolle === 'GESETZLICHER_VERTRETER').map((r) => r.kontaktId),
-    ),
-  ];
+  const zieleAngefordert = freigaben.find((f) => f.art === 'ZIELE' && f.status === 'OFFEN');
+  const vertretungen = gesetzlicheVertretungen(ctx);
   const zieleSperre = ctx.historisch
     ? NUR_AKTUELL
     : !seite.darfBearbeiten
       ? KEIN_RECHT
       : zieleAngefordert
-        ? 'Die Freigabe der Ziele ist bereits angefordert; die Kanzlei kann sie neu adressieren.'
-        : gvListe.length === 0
+        ? `Die Freigabe der Ziele ist bereits angefordert und wartet auf ${personName(ctx, zieleAngefordert.empfaengerId)}.`
+        : vertretungen.length === 0
           ? 'Für diesen Mandanten ist keine gesetzliche Vertretung erfasst.'
           : null;
 
@@ -148,7 +149,7 @@ export default async function Kommunikation({
                         </td>
                         <td style={TD}>
                           <div className="text-sm">{personName(ctx, f.empfaengerId)}</div>
-                          <div className="text-11 text-muted">{rolle(p(f.empfaengerId))}</div>
+                          <div className="text-11 text-muted">{rolleHeute(p(f.empfaengerId))}</div>
                         </td>
                         <td style={{ ...TD, whiteSpace: 'nowrap' }}>
                           <div className="text-xs">{fmtDatumZeit(f.angefordertAm)}</div>
@@ -202,7 +203,7 @@ export default async function Kommunikation({
                   <thead>
                     <tr>
                       <th style={TD}>Person</th>
-                      <th style={TD}>Rolle</th>
+                      <th style={TD}>{ctx.historisch ? 'Rolle heute' : 'Rolle'}</th>
                       <th style={TD}>Dokument</th>
                       <th style={TD}>Bestätigt</th>
                     </tr>
@@ -303,12 +304,12 @@ export default async function Kommunikation({
                       aria-label="Gesetzliche Vertretung"
                       disabled={!!zieleSperre}
                       title={zieleSperre ?? undefined}
-                      defaultValue={gvListe[0] ?? ''}
+                      defaultValue={vertretungen[0]?.id ?? ''}
                     >
-                      {gvListe.length === 0 ? <option value="">—</option> : null}
-                      {gvListe.map((gid) => (
-                        <option key={gid} value={gid}>
-                          {personName(ctx, gid)} (gesetzliche Vertretung)
+                      {vertretungen.length === 0 ? <option value="">—</option> : null}
+                      {vertretungen.map((v) => (
+                        <option key={v.id} value={v.id}>
+                          {v.name} (gesetzliche Vertretung)
                         </option>
                       ))}
                     </select>
@@ -401,7 +402,7 @@ export default async function Kommunikation({
                     Portal bisher
                   </div>
                   <div className="text-11 text-muted mt-1">
-                    Meldeberechtigt:{' '}
+                    {ctx.historisch ? 'Meldeberechtigt (heutige Rollen)' : 'Meldeberechtigt'}:{' '}
                     {meldeberechtigt.length
                       ? meldeberechtigt.map((x) => `${x.name} (${rolle(x)})`).join(', ')
                       : '—'}

@@ -293,6 +293,14 @@ export function FolgeZeile({
           {f.status === 'ERLEDIGT' && f.erledigtAm ? (
             <span className="text-11 text-muted">erledigt {fmtDatumZeit(f.erledigtAm)}</span>
           ) : null}
+          {f.neubewertet === false ? (
+            <span
+              className="badge-yellow"
+              title="Kein neuer Risikostand zu dieser Folge; sie ersetzt beim Abschließen die zweite Person nicht"
+            >
+              ohne dokumentierte Neubewertung
+            </span>
+          ) : null}
         </div>
         {f.verwerfen ? (
           <div className="text-11 text-muted mt-1">

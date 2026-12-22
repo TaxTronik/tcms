@@ -6,17 +6,7 @@ import 'server-only';
 // @tcms/service (ADR 0001 §2); Client-Komponenten nutzen `./anzeige`.
 // =============================================================================
 
-export {
-  leseEntwurf,
-  mindestEnde,
-  neuerEntwurf,
-  pruefeSchritt1,
-  pruefeSchritt2,
-  pruefeSchritt3,
-  pruefeSchritt4,
-  risikoEntscheidung as entscheidung,
-  standardZeitraum,
-} from '@tcms/service';
+export { leseEntwurf, neuerEntwurf, risikoEntscheidung as entscheidung } from '@tcms/service';
 export {
   dauerText,
   SCHRITTE,

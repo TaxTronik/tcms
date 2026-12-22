@@ -87,7 +87,7 @@ export function AufgabeKarte({ a }: { a: PortalAufgabe }) {
             {ueber ? (
               <strong>überfällig seit {fmtDatum(d.faelligAm)}</strong>
             ) : zurueck ? (
-              <strong>von der Kanzlei zurückgegeben</strong>
+              <strong>zur Überarbeitung zurückgegeben</strong>
             ) : (
               <>fällig am {fmtDatum(d.faelligAm)}</>
             )}

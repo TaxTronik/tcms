@@ -1156,6 +1156,9 @@ async function main() {
   );
 
   // Ereignisse
+  const neubewertung = await prisma.risikoStand.findFirstOrThrow({
+    where: { risikoId: tw.risiken.get('EC-UST-05')!, gueltigBis: null },
+  });
   await prisma.ereignis.create({
     data: {
       programmId: tw.programmId,
@@ -1179,6 +1182,8 @@ async function main() {
             text: 'Ausländisches Lager ohne Registrierung neu bewerten',
             zustaendig: anna.id,
             status: 'ERLEDIGT',
+            // Wie im Dienst: Die Neubewertung verweist auf den neuen Risikostand.
+            objektId: neubewertung.id,
             erledigtAm: zeit(utc(2026, 10, 12), 11, 40),
           },
           {

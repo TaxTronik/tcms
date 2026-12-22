@@ -171,6 +171,9 @@ für KI-Werkzeuge.
     Stand ersetzt entweder beide oder keines.
   - Actions lesen Freitexte nur mit `feld` (`src/server/formular.ts`, CRLF → LF)
     und kürzen Texte nie; Überlanges wird gemeldet.
+  - `src/components/audit/bezeichnungen.ts` – lesbare Bezeichnung jeder
+    Audit-Aktion des Dienstes; eine neue Aktion braucht dort einen Eintrag, eine
+    entfallene wandert zu `FRUEHERE_AKTIONEN` (`bezeichnungen.test.ts`).
 
 ## Fachliche Regeln (verbindlich)
 

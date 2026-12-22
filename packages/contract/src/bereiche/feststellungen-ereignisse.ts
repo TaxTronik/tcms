@@ -806,6 +806,12 @@ export const FolgeDetailSchema = z
     status: FolgeStatusSchema,
     erledigtAm: iso.nullable(),
     objektId: z.string().nullable(),
+    /**
+     * Erledigte Risikofolge (`RISIKO_NEU_BEWERTEN`, `RISIKO_AKTIVIEREN`): Verweist
+     * sie auf einen neuen Risikostand? `false`: Sie ersetzt beim Abschließen die
+     * zweite Person nicht. `null` bei anderen und nicht erledigten Folgen.
+     */
+    neubewertet: z.boolean().nullable(),
     durchfuehrung: z
       .object({
         id: z.string(),

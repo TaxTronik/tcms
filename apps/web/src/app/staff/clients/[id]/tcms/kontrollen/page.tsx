@@ -16,6 +16,11 @@ import { TcmsKopf } from '@/components/tcms/kopf';
 import { DesignBadge, DurchfuehrungBadge } from '@/components/kontrollen/badges';
 import { KontrolleDrawer } from '@/components/kontrollen/drawer';
 import { KontrollMatrix } from '@/components/kontrollen/matrix';
+import {
+  PLAN_UNVOLLSTAENDIG,
+  PlanHinweise,
+  TurnusVerstrichen,
+} from '@/components/kontrollen/plan-hinweis';
 import { kurzName } from '@/components/risiken/labels';
 import { mitParams, param } from '@/components/risiken/url';
 import { KEIN_RECHT } from '@/server/aktion';
@@ -159,6 +164,8 @@ export default async function Kontrollmatrix({
           </button>
         </div>
       </div>
+
+      <PlanHinweise kontrollen={ctx.kontrollen} seite={seite} />
 
       {ctx.kontrollen.length === 0 ? (
         <div className="card">
@@ -352,7 +359,7 @@ export default async function Kontrollmatrix({
                           >
                             {fmtDatum(n.faelligAm)}
                           </span>
-                        ) : k.frequenz.turnus === 'KEIN' ? (
+                        ) : k.turnusVerstrichenSeit ? null : k.frequenz.turnus === 'KEIN' ? (
                           <span className="text-secondary">nach Ereignis</span>
                         ) : !ctx.programm?.wirksamAb ? (
                           <span
@@ -366,6 +373,16 @@ export default async function Kontrollmatrix({
                             —
                           </span>
                         )}
+                        {k.turnusVerstrichenSeit ? (
+                          <div className="wrap-cell" style={{ minWidth: 96 }}>
+                            <TurnusVerstrichen seit={k.turnusVerstrichenSeit} />
+                          </div>
+                        ) : null}
+                        {k.planUnvollstaendig ? (
+                          <div className="text-11 text-muted" title={PLAN_UNVOLLSTAENDIG}>
+                            Plan unvollständig
+                          </div>
+                        ) : null}
                       </td>
                     </tr>
                   );
@@ -393,6 +410,7 @@ export default async function Kontrollmatrix({
 
       {auswahl ? (
         <KontrolleDrawer
+          key={auswahl.id}
           seite={seite}
           kontrolle={auswahl}
           detail={detail}

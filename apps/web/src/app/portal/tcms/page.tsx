@@ -1,9 +1,10 @@
 import Link from 'next/link';
-import { ereignistyp, fmtDatum, fmtDatumKurz, PHASEN, tageZwischen } from '@tcms/domain';
+import { ereignistyp, fmtDatum, PHASEN, tageZwischen } from '@tcms/domain';
 import { Icon } from '@/components/icon';
 import { AufgabeKarte } from '@/components/portal/aufgabe';
 import { DokThumb } from '@/components/portal/freigabe';
 import { Leerzustand } from '@/components/ui/leer';
+import { zeitraumSpanne } from '@/components/tcms/zeitraum';
 import { MiniSteps } from '@/components/ui/visual';
 import { brauchtCode, ladeFreigaben } from '@/server/freigaben-daten';
 import { ladePortalStart, personAnzeige, PHASE_EINFACH } from '@/server/portal-daten';
@@ -77,7 +78,7 @@ export default async function PortalUebersicht() {
             <div className="row-between mb-3" style={{ flexWrap: 'wrap', gap: 8 }}>
               <div className="row-lg">
                 <span className="text-lg font-b text-primary">
-                  Zeitraum {fmtDatumKurz(p.wirksamAb)} – {fmtDatum(p.wirksamBis)}
+                  Zeitraum {zeitraumSpanne(p.wirksamAb, p.wirksamBis)}
                 </span>
                 <span className="badge-brand">
                   Monat {zr.monat} von {zr.monate}
@@ -93,7 +94,7 @@ export default async function PortalUebersicht() {
                 )}
                 {restTage != null && restTage >= 0 ? (
                   <span className="text-xs text-muted">
-                    verbleibend: {restTage} Tage (bis {fmtDatumKurz(p.wirksamBis)})
+                    verbleibend: {restTage} Tage (bis {fmtDatum(p.wirksamBis)})
                   </span>
                 ) : null}
               </span>

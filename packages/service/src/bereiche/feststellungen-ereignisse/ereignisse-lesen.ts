@@ -44,7 +44,12 @@ import {
 } from '../../kern/rueckrechnung';
 import type { DienstKontext } from '../../kontext';
 import { liestAlleVertraulichen } from '../../rechte';
-import { ereignisRecht, folgenMitWirkung, type EreignisSchritt } from './ereignisse';
+import {
+  ereignisRecht,
+  folgenMitWirkung,
+  istRisikoFolge,
+  type EreignisSchritt,
+} from './ereignisse';
 import {
   isoTag,
   isoTagOderNull,
@@ -332,17 +337,17 @@ export async function ladeEreignis(
       }));
   const nachStand = (id: string) => eintraege(id, true);
   const bisStand = (id: string) => eintraege(id, false);
-  const folgen: FolgeDetail[] = e.folgen
-    .flatMap((f) => {
-      // Stand zum Stichtag wie Liste und Kontext (kern/rueckrechnung.ts); später
-      // hinzugefügte Folgen gehören nicht zum Stand.
-      const amStand = folgeZumStand(f, nachStand(f.id), ende, {
-        ereignis: nachStand(e.id),
-        frueher: bisStand(f.id),
-      });
-      return amStand ? [{ f, ...amStand }] : [];
-    })
-    .map(({ f, status, objektId }): FolgeDetail => {
+  const folgenAmStand = e.folgen.flatMap((f) => {
+    // Stand zum Stichtag wie Liste und Kontext (kern/rueckrechnung.ts); später
+    // hinzugefügte Folgen gehören nicht zum Stand.
+    const amStand = folgeZumStand(f, nachStand(f.id), ende, {
+      ereignis: nachStand(e.id),
+      frueher: bisStand(f.id),
+    });
+    return amStand ? [{ f, art: f.art, ...amStand }] : [];
+  });
+  const folgen: FolgeDetail[] = (await folgenMitWirkung(tx, folgenAmStand))
+    .map(({ f, status, objektId, wirkung }): FolgeDetail => {
       const verwRoh = audits
         .filter((a) => a.objektId === f.id && a.aktion === 'tcms.ereignis.folge_verworfen')
         .at(-1);
@@ -363,6 +368,7 @@ export async function ladeEreignis(
         status,
         erledigtAm: status === 'ERLEDIGT' ? isoZeitOderNull(f.erledigtAm) : null,
         objektId,
+        neubewertet: status === 'ERLEDIGT' && istRisikoFolge(f) ? wirkung : null,
         durchfuehrung: d
           ? {
               id: d.id,

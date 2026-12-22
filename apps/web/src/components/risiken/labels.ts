@@ -61,26 +61,6 @@ export const AKZEPTANZ_STATUS_BADGE: Record<'OFFEN' | 'FREIGEGEBEN' | 'ABGELEHNT
   ABGELEHNT: 'badge-red',
 };
 
-/** Audit-Aktionen zu Risiken in lesbarer Form (Historie im Drawer). */
-export const RISIKO_AUDIT_LABEL: Record<string, string> = {
-  'tcms.risiko.aufgenommen': 'Risiko ins Inventar aufgenommen',
-  'tcms.risiko.neu_bewerten_markiert': 'Zur Neubewertung markiert',
-  'tcms.risiko.markierung_aufgehoben': 'Markierung zur Neubewertung aufgehoben',
-  'tcms.risiko.neu_bewertet': 'Risiko neu bewertet',
-  'tcms.risiko.bewertung_bestaetigt': 'Bewertung bestätigt (unverändert)',
-  'tcms.risiko.zur_freigabe': 'Zur Freigabe eingereicht',
-  'tcms.risiko.freigegeben': 'Bewertung freigegeben (Vier-Augen)',
-  'tcms.risiko.zurueckgewiesen': 'Freigabe zurückgewiesen',
-  'tcms.risiko.uebersteuerung_beantragt': 'Übersteuerung beantragt',
-  'tcms.risiko.uebersteuerung_freigegeben': 'Übersteuerung freigegeben',
-  'tcms.risiko.uebersteuerung_abgelehnt': 'Übersteuerung abgelehnt',
-  'tcms.risiko.uebersteuerung_zurueckgezogen': 'Antrag auf Übersteuerung zurückgezogen',
-  'tcms.risiko.uebersteuerung_aufgehoben': 'Übersteuerung aufgehoben',
-  'tcms.risiko.akzeptanz_angefordert': 'Risikoakzeptanz beim Mandanten angefordert',
-  'tcms.risiko.akzeptanz_zurueckgezogen': 'Risikoakzeptanz nach Neubewertung zurückgezogen',
-  'tcms.risiko.abgelehnt': 'Vorschlag abgelehnt',
-};
-
 /** „StB Dr. Anna Muster" → „Dr. Muster", „Leon Mustermann" → „L. Mustermann". */
 export function kurzName(name: string | null | undefined): string {
   if (!name) return '—';

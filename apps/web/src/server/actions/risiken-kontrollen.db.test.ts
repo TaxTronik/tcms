@@ -298,6 +298,66 @@ describe.skipIf(!AKTIV)('Demo risiken-kontrollen gegen PostgreSQL', () => {
     ).rejects.toMatchObject({ ziel: expect.stringMatching(/^\/portal\/tcms/) });
   });
 
+  it('Vorschlag ablehnen: nur mit Begründung und auf dem gesehenen Profilstand', async () => {
+    const mandantId = DEMO_IDS.manufaktur;
+    const code = 'EC-UST-14';
+    const lade = () => ladeProfilDaten({ mandant: { id: mandantId }, stand: heute() } as never);
+    // Wiederholbar: Die Ablehnung eines früheren Laufs zählt nicht (sie hat keine Kindzeilen).
+    await imDemo((tx) =>
+      tx.risiko.deleteMany({
+        where: { code, entscheidung: 'ABGELEHNT', programm: { mandantId } },
+      }),
+    );
+    als(DEMO_IDS.anna);
+    const vorher = (await lade()).staende.find((s) => s.gueltigBis === null)!;
+    if (!vorher.antworten.p4.gebrauchtware) {
+      const profil = structuredClone(vorher.antworten);
+      profil.p4.gebrauchtware = true;
+      await expect(
+        P.aendereProfil(
+          null,
+          form({
+            mandantId,
+            profilStandId: vorher.id,
+            profil: JSON.stringify(profil),
+            gueltigAb: heute().toISOString().slice(0, 10),
+          }),
+        ),
+      ).rejects.toMatchObject({ ziel: expect.stringContaining('nv=1') });
+    }
+    const { staende } = await lade();
+    // Wie der Dialog der Seite: Profilstand und leerer Stichtag als versteckte Felder.
+    const felder = {
+      mandantId,
+      profilStandId: staende.at(-1)!.id,
+      code,
+      begruendung: B,
+      stand: '',
+    };
+    expect(await P.lehneVorschlagAb(null, form({ ...felder, begruendung: 'kurz' }))).toEqual({
+      fehler: 'Bitte eine Begründung mit mindestens 30 Zeichen angeben.',
+    });
+    expect(await P.lehneVorschlagAb(null, form({ ...felder, stand: '2026-01-01' }))).toEqual({
+      fehler: 'Änderungen nur im aktuellen Stand möglich',
+    });
+    expect(
+      await P.lehneVorschlagAb(null, form({ ...felder, profilStandId: staende[0]!.id })),
+    ).toMatchObject({ fehler: expect.stringContaining('Profil wurde inzwischen geändert') });
+    expect(await P.lehneVorschlagAb(null, form({ ...felder, code: 'EC-VER-01' }))).toMatchObject({
+      fehler: expect.stringContaining('Kernrisiko'),
+    });
+    await expect(P.lehneVorschlagAb(null, form(felder))).rejects.toMatchObject({
+      ziel: `/staff/clients/${mandantId}/tcms/profil?abgelehnt=${code}#vorschlaege`,
+    });
+    const danach = await lade();
+    expect(danach.vorschlaege.find((v) => v.code === code)?.entscheidung).toBe('ABGELEHNT');
+    expect(danach.risiken.find((r) => r.code === code)?.ablehnungsgrund).toBe(B);
+    als(DEMO_IDS.jana);
+    await expect(P.lehneVorschlagAb(null, form(felder))).rejects.toMatchObject({
+      ziel: expect.stringMatching(/^\/portal\/tcms/),
+    });
+  });
+
   it('Lader: Hinweise und Akzeptanzen zum Stichtag', async () => {
     als(DEMO_IDS.anna);
     const z = await ladeRisikenZusatz({

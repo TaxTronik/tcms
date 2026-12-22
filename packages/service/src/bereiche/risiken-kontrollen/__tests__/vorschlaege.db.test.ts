@@ -128,6 +128,10 @@ describe.skipIf(!AKTIV)('Offene Risikovorschläge', () => {
     expect(await code(lehneAb({ code: 'EC-VER-01' }))).toBe('UNGUELTIG');
     expect(await code(lehneAb({ code: 'EC-UST-01' }))).toBe('KONFLIKT');
     expect(await code(lehneAb({ code: 'EC-UST-13' }))).toBe('KONFLIKT');
+    // Ein Deaktivieren gibt es nicht; die Meldung verweist auch nicht darauf (#61).
+    expect(await fehlerVon(lehneAb({ code: 'EC-UST-01' }))).toMatchObject({
+      message: 'EC-UST-01 ist bereits im Risikoinventar; ablehnen lässt es sich nicht mehr.',
+    });
     const alt = (await profilStaende(w))[0]!.id;
     expect(await code(lehneAb({ profilStandId: alt }))).toBe('KONFLIKT');
     expect(await code(lehneAb({}, kanzlei(w, w.dritte, w.mandant, {})))).toBe('NICHT_BERECHTIGT');

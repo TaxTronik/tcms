@@ -24,6 +24,7 @@ import {
   type FolgeArt,
   type Klasse,
 } from '@tcms/domain';
+import { auditBezeichnung } from '@/components/audit/bezeichnungen';
 import { Icon } from '@/components/icon';
 import { KlasseBadge } from '@/components/ui/badges';
 import {
@@ -43,7 +44,12 @@ import {
   uebersteuerungBeantragen,
   uebersteuerungEntscheiden,
 } from '@/server/actions/risiken';
-import { personName, type FeststellungView, type RisikoView } from '@/server/kontext';
+import {
+  gesetzlicheVertretungen,
+  personName,
+  type FeststellungView,
+  type RisikoView,
+} from '@/server/kontext';
 import type { AkzeptanzView, NeuBewertenHinweis, RisikoDetail } from '@/server/risiken-daten';
 import { zweitePerson } from '@tcms/service';
 import type { StaffSeite } from '@/server/seite';
@@ -51,7 +57,6 @@ import {
   AKZEPTANZ_STATUS_BADGE,
   AKZEPTANZ_STATUS_LABEL,
   kurzName,
-  RISIKO_AUDIT_LABEL,
   RISIKO_FREIGABE_BADGE,
   RISIKO_FREIGABE_LABEL,
   RISIKO_FREIGABE_SCHRITTE,
@@ -168,9 +173,7 @@ export function RisikoDrawer({
     (f): f is FeststellungView => !f.maskiert && f.risikoCodes.includes(r.code),
   );
   const offeneAkzeptanz = akzeptanzen.find((a) => a.status === 'OFFEN');
-  const gesetzlicheVertreter = ctx.mandantPersonen.filter(
-    (p) => p.mandantRolle === 'GESETZLICHER_VERTRETER',
-  );
+  const gesetzlicheVertreter = gesetzlicheVertretungen(ctx);
   const beeinflusstVon = ctx.risiken.filter((x) => x.wirktAuf.includes(r.code));
   const schrittIndex = RISIKO_FREIGABE_SCHRITTE.indexOf(r.freigabe);
   const istZweite = zweitePerson(nutzer, r.freigabeEingereichtVon);
@@ -732,7 +735,7 @@ export function RisikoDrawer({
                       titel="Übersteuerung aufheben"
                       hinweis="Danach gilt wieder der berechnete Wert."
                       action={uebersteuerungAufheben}
-                      felder={{ id: u.id, stand: seite.standIso, mandantId: ctx.mandant.id }}
+                      felder={{ id: u.id, stand: seite.standFeld, mandantId: ctx.mandant.id }}
                       bestaetigen="Aufheben"
                       vierAugen={false}
                       disabled={!!sperre}
@@ -1031,7 +1034,7 @@ export function RisikoDrawer({
                 <span className="text-xs mono text-muted shrink0">{datumZeit(a.at)}</span>
                 <span className="text-xs text-secondary shrink0">{a.actorName}</span>
                 <span className="text-sm grow">
-                  {RISIKO_AUDIT_LABEL[a.aktion] ?? a.aktion}
+                  {auditBezeichnung(a.aktion)}
                   {auditText(a.detail) ? (
                     <span className="text-11 text-muted"> · {auditText(a.detail)}</span>
                   ) : null}

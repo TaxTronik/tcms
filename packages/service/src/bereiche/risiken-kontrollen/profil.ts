@@ -485,7 +485,7 @@ export async function vorgeschlagenesRisikoAufnehmen(
       if (vorhanden && vorhanden.entscheidung === 'UEBERNOMMEN') {
         throw konflikt(
           vorhanden.inaktivAb
-            ? `${e.code} ist deaktiviert; eine Reaktivierung erfolgt im Risikoinventar.`
+            ? `${e.code} ist im Risikoinventar inaktiv; reaktivieren lässt es sich nicht.`
             : `${e.code} ist bereits im Risikoinventar.`,
         );
       }
@@ -797,7 +797,7 @@ export async function vorgeschlagenesRisikoAblehnen(
         throw konflikt(
           vorhanden.entscheidung === 'ABGELEHNT'
             ? `${e.code} ist bereits abgelehnt.`
-            : `${e.code} ist bereits im Risikoinventar; eine Deaktivierung erfolgt dort.`,
+            : `${e.code} ist bereits im Risikoinventar; ablehnen lässt es sich nicht mehr.`,
         );
       }
       const vorschlag = vorschlagAus(stand, e.code);

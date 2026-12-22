@@ -5,7 +5,7 @@ import { kannLesen, kontextRechte } from '@tcms/service';
 import type { KanzleiAkteur } from './demo';
 import { ladeKontext, type TcmsKontext } from './kontext';
 import { brauchtKanzleiFuer } from './sitzung';
-import { leseStand } from './zeit';
+import { leseStand, mitStichtag } from './zeit';
 
 export interface StaffSeite {
   /** Akteur mit Bezug auf diesen Mandanten (wie `cli` der Akteursbestätigung). */
@@ -44,8 +44,7 @@ export async function ladeStaffSeite(
   if (!ctx) notFound();
   const standIso = isoDatum(ctx.stand);
   const rechte = kontextRechte(nutzer, ctx);
-  const mitStand = (href: string) =>
-    ctx.historisch ? `${href}${href.includes('?') ? '&' : '?'}stand=${standIso}` : href;
+  const mitStand = (href: string) => (ctx.historisch ? mitStichtag(href, standIso) : href);
   return {
     nutzer,
     ctx,

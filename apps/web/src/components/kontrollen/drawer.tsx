@@ -21,6 +21,7 @@ import {
   type Klasse,
 } from '@tcms/domain';
 import { DurchfuehrungLink } from '@/components/durchfuehrung/durchfuehrung-link';
+import { auditBezeichnung } from '@/components/audit/bezeichnungen';
 import { Icon } from '@/components/icon';
 import { GtBadge, KlasseBadge } from '@/components/ui/badges';
 import {
@@ -42,13 +43,8 @@ import { zweitePerson } from '@tcms/service';
 import type { StaffSeite } from '@/server/seite';
 import { kurzName } from '../risiken/labels';
 import { DesignBadge, DurchfuehrungBadge, SchluesselBadge } from './badges';
-import {
-  auditKurztext,
-  BETRIEB_BADGE,
-  BETRIEB_KURZ,
-  BETRIEB_LABEL,
-  KONTROLL_AUDIT_LABEL,
-} from './labels';
+import { PLAN_UNVOLLSTAENDIG, ZurFortsetzung } from './plan-hinweis';
+import { auditKurztext, BETRIEB_BADGE, BETRIEB_KURZ, BETRIEB_LABEL } from './labels';
 
 const SEL = { padding: '5px 10px', fontSize: 13 } as const;
 const SPALTEN: { key: 'hoch' | 'mittel' | 'gering'; label: string; klassen: Klasse[] }[] = [
@@ -212,6 +208,13 @@ export function KontrolleDrawer({
             <strong>Überfällig:</strong> {k.naechste.periodeLabel}, fällig{' '}
             {fmtDatum(k.naechste.faelligAm)}. Netto (Betrieb) der verknüpften Risiken ohne Abschlag
             dieser Kontrolle.
+          </div>
+        ) : null}
+        {k.turnusVerstrichenSeit ? (
+          <div className="alert-warning text-sm" role="note">
+            <strong>Turnus verstrichen seit {fmtDatum(k.turnusVerstrichenSeit)}:</strong> Nach der
+            letzten Periode ist keine Durchführung geplant. Netto (Betrieb) der verknüpften Risiken
+            ohne Abschlag dieser Kontrolle. <ZurFortsetzung seite={seite} />
           </div>
         ) : null}
 
@@ -687,10 +690,7 @@ export function KontrolleDrawer({
             </p>
           ) : null}
           {k.planUnvollstaendig ? (
-            <p className="text-11 text-muted">
-              Der Plan wurde nach dem Stichtag geändert; die damals geplanten Perioden sind nicht
-              vollständig dokumentiert.
-            </p>
+            <p className="text-11 text-muted">{PLAN_UNVOLLSTAENDIG}</p>
           ) : null}
           {[...geplant, ...vergangen].map((d) => {
             const f = feststellungJeDurchfuehrung.get(d.id);
@@ -771,7 +771,7 @@ export function KontrolleDrawer({
               <span className="text-xs mono text-muted shrink0">{datumZeit(a.at)}</span>
               <span className="text-xs text-secondary shrink0">{a.actorName}</span>
               <span className="text-sm grow">
-                {KONTROLL_AUDIT_LABEL[a.aktion] ?? a.aktion}
+                {auditBezeichnung(a.aktion)}
                 {auditKurztext(a.detail) ? (
                   <span className="text-11 text-muted"> · {auditKurztext(a.detail)}</span>
                 ) : null}

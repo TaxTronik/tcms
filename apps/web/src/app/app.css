@@ -2,6 +2,11 @@
 html {
   font-family: 'Inter Variable', 'Inter', ui-sans-serif, system-ui, sans-serif;
 }
+/* Sprungziele (Anker) nicht unter der festen Kopfzeile (3.5rem). */
+.card[id],
+tr[id] {
+  scroll-margin-top: 4.5rem;
+}
 a.unstyled,
 .unstyled a {
   text-decoration: none;

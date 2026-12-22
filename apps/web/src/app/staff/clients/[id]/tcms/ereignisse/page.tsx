@@ -12,6 +12,7 @@ import {
   isoDatum,
   kurzHash,
 } from '@tcms/domain';
+import { auditBezeichnung } from '@/components/audit/bezeichnungen';
 import { Icon } from '@/components/icon';
 import { GtBadge, KlasseBadge } from '@/components/ui/badges';
 import { AktionsForm, SubmitButton } from '@/components/ui/client';
@@ -279,7 +280,13 @@ export default async function EreignisseSeite({
         {/* Triage-Panel */}
         <div className="gc-5" style={{ alignSelf: 'start', position: 'sticky', top: 72 }}>
           {gewaehlt && detail ? (
-            <TriagePanel seite={seite} e={gewaehlt} detail={detail} sperre={sperre} />
+            <TriagePanel
+              key={gewaehlt.id}
+              seite={seite}
+              e={gewaehlt}
+              detail={detail}
+              sperre={sperre}
+            />
           ) : (
             <div className="card">
               <Leerzustand icon="Inbox" text="Ereignis auswählen, um es zu triagieren." />
@@ -314,7 +321,11 @@ function TriagePanel({
   const vorschlaege = detail.folgen.filter((f) => f.status === 'VORGESCHLAGEN');
   const weitere = detail.folgen.filter((f) => f.status !== 'VORGESCHLAGEN');
   const fertig = ereignisErledigt(detail.folgen);
-  const einsErledigt = detail.folgen.some((f) => f.status === 'ERLEDIGT');
+  const { abschliessen, verwerfen } = detail.rechte;
+  // Jede Folge ist erledigt oder verworfen, aber keine mit Nachweis: Der Dienst
+  // lässt nur das Verwerfen mit zweiter Person zu.
+  const zweitePersonNoetig = !gesperrt && fertig && !abschliessen.erlaubt;
+  const ohneNeubewertung = detail.folgen.filter((f) => f.neubewertet === false);
 
   const personen: PersonOption[] = [
     ...[...ctx.personen.values()]
@@ -426,9 +437,17 @@ function TriagePanel({
                         ) : (
                           <span className="text-11 text-muted">nicht aktiv</span>
                         )}
-                        {/* Kennzeichen von heute, daher nicht im Rückblick. */}
-                        {r?.neuBewerten && !ctx.historisch ? (
-                          <span className="badge-yellow">neu bewerten</span>
+                        {r?.neuBewerten ? (
+                          <span
+                            className="badge-yellow"
+                            title={
+                              ctx.historisch
+                                ? 'Heutige Markierung; ob sie zum Stichtag bestand, ist nicht dokumentiert'
+                                : undefined
+                            }
+                          >
+                            {ctx.historisch ? 'heute: neu bewerten' : 'neu bewerten'}
+                          </span>
                         ) : null}
                       </span>
                     );
@@ -660,6 +679,19 @@ function TriagePanel({
           </div>
         ) : null}
 
+        {zweitePersonNoetig && !detail.verwerfenAntrag ? (
+          <div className="alert-info text-sm mt-4" role="note">
+            <strong>Zweite Person nötig:</strong>{' '}
+            {ohneNeubewertung.length
+              ? `Ohne dokumentierte Neubewertung erledigt: ${ohneNeubewertung.map((f) => `„${f.artLabel}${f.ziel ? ` ${f.ziel}` : ''}“`).join(', ')}. Keine andere erledigte Folge hat einen Nachweis.`
+              : 'Keine erledigte Folge hat einen Nachweis (Durchführung, Feststellung oder Neubewertung).'}{' '}
+            Bitte „Verwerfen …“ beantragen; eine zweite Person bestätigt.
+            {ohneNeubewertung.length
+              ? ' Alternativ das Risiko über eine weitere Folge „Risiko neu bewerten“ bewerten.'
+              : ''}
+          </div>
+        ) : null}
+
         {!abgeschlossen ? (
           <div
             className="form-actions mt-4"
@@ -675,17 +707,14 @@ function TriagePanel({
                 ausloeserClass="btn-danger-outline"
                 ausloeserTitel="Begründung erforderlich, zweite Person beteiligt"
                 titel={`Ereignis ${e.nummer} verwerfen`}
-                hinweis="Nur ohne angelegte Folgen. Eine zweite Person bestätigt; offene Vorschläge werden dann mit verworfen."
+                hinweis="Nur, solange keine Folge mit Nachweis (Durchführung, Feststellung, Neubewertung) angelegt oder erledigt ist. Eine zweite Person bestätigt; offene Vorschläge werden dann mit verworfen."
                 action={beantrageEreignisVerwerfen}
                 felder={{ mandantId, id: e.id }}
                 bestaetigen="Verwerfen beantragen"
                 gefahr
                 begruendungMin={30}
                 begruendungHinweis="Wird von einer zweiten Person bestätigt."
-                disabled={
-                  gesperrt ||
-                  weitere.some((f) => f.status === 'ANGELEGT' || f.status === 'ERLEDIGT')
-                }
+                disabled={gesperrt || !verwerfen.beantragen.erlaubt}
                 disabledGrund={
                   panelSperre ?? 'Folgen sind bereits angelegt – einzeln erledigen oder verwerfen'
                 }
@@ -710,15 +739,12 @@ function TriagePanel({
                   panelSperre ??
                   (!fertig
                     ? 'Erst wenn jede Folge erledigt oder begründet verworfen ist'
-                    : !einsErledigt
-                      ? 'Keine Folge erledigt – bitte „Ereignis verwerfen“ (Bestätigung durch eine zweite Person)'
+                    : zweitePersonNoetig
+                      ? 'Keine erledigte Folge mit Nachweis – bitte „Verwerfen …“ (Bestätigung durch eine zweite Person)'
                       : null)
                 }
               >
-                <SubmitButton
-                  className="btn-primary"
-                  disabled={gesperrt || !fertig || !einsErledigt}
-                >
+                <SubmitButton className="btn-primary" disabled={gesperrt || !abschliessen.erlaubt}>
                   Ereignis abschließen
                 </SubmitButton>
               </Gesperrt>
@@ -754,7 +780,9 @@ function TriagePanel({
       <div className="card-footer" style={{ display: 'block' }}>
         {detail.meldung ? (
           <span className="text-11 mono text-muted">
-            Ereignis in Audit-Chain: {detail.meldung.aktion} · {fmtDatumZeit(detail.meldung.at)}
+            Ereignis in Audit-Chain:{' '}
+            <span title={detail.meldung.aktion}>{auditBezeichnung(detail.meldung.aktion)}</span> ·{' '}
+            {fmtDatumZeit(detail.meldung.at)}
             {detail.meldung.hash ? ` · Hash ${kurzHash(detail.meldung.hash)}` : ''}
           </span>
         ) : (

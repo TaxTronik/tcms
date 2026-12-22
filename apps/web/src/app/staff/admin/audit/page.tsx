@@ -3,6 +3,7 @@ import { MAX_AUDIT_POS } from '@tcms/contract';
 import { DEMO_MANDANTEN } from '@tcms/db/demo';
 import { fmtDatumZeit } from '@tcms/domain';
 import { AdminKopf, NurAdmin } from '@/components/admin/teile';
+import { auditBezeichnung } from '@/components/audit/bezeichnungen';
 import { Icon } from '@/components/icon';
 import { Hash } from '@/components/ui/badges';
 import { AktionsForm, SubmitButton } from '@/components/ui/client';
@@ -118,7 +119,7 @@ export default async function AuditLog({ searchParams }: { searchParams: Promise
               />
               <datalist id="a-praefixe">
                 {praefixe.map((p) => (
-                  <option key={p} value={p} />
+                  <option key={p} value={p} label={auditBezeichnung(p)} />
                 ))}
               </datalist>
             </div>
@@ -228,7 +229,8 @@ export default async function AuditLog({ searchParams }: { searchParams: Promise
                         )}
                       </td>
                       <td style={TD}>
-                        <span className="mono text-xs font-s">{e.aktion}</span>
+                        <div className="text-sm">{auditBezeichnung(e.aktion)}</div>
+                        <div className="mono text-11 text-muted">{e.aktion}</div>
                         {detail !== '{}' ? (
                           <div
                             className="text-11 text-muted mt-1 mono"

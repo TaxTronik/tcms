@@ -6,8 +6,9 @@ import type { Aktion } from '../ui/formular';
 import { BEGRUENDUNG_MAX } from '../ui/text';
 
 /**
- * Gesperrte Buttons haben in taxtronik.css `pointer-events: none`; der Tooltip
- * mit dem Sperrgrund hängt deshalb an einem umschließenden Element.
+ * Gesperrte Buttons in `FormDialog` setzen `pointerEvents: 'none'` und zeigen
+ * selbst keinen Tooltip; der Sperrgrund hängt deshalb an einem umschließenden
+ * Element.
  */
 export function Gesperrt({
   grund,
