@@ -226,6 +226,7 @@ async function rufe(
       query: {},
       requestId: 'test',
       jetzt: new Date(),
+      abbruch: new AbortController().signal,
     });
   } catch (e) {
     fehler = e;
@@ -278,6 +279,7 @@ describe('Kontexte der Routen', () => {
     query: undefined,
     requestId: 'test',
     jetzt: new Date(),
+    abbruch: new AbortController().signal,
   });
   const code = (fn: () => unknown) => {
     try {

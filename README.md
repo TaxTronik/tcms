@@ -175,7 +175,9 @@ auf ein Objekt eines anderen Tenants scheitert also schon in der Datenbank.
   `20261221050000_rls_tenant_je_abfrage` formuliert alle Policies als
   `tenant_id = (SELECT tcms_aktueller_tenant())`: gleiche Wirkung, aber PostgreSQL ermittelt den Tenant
   einmal je Abfrage statt je Zeile; neue Tabellen verwenden dieselbe Form (Prüfung und DB-Test
-  verlangen sie).
+  verlangen sie). `20261221070000_audit_mandantenbezug` ergänzt `AuditEvent` um die generierte Spalte
+  `detailMandantId` mit Teilindex: Die Audit-Liste eines Mandanten liest damit nicht mehr das Audit der
+  ganzen Kanzlei (schreibt die Tabelle einmal neu, wie `20261117070000_audit_durchfuehrungsbezug`).
 
 DB-Tests (RLS je Tabelle aus dem Katalog, Rechte, Tenantgrenzen, Audit-Kette bei parallelen
 Schreibern) laufen gegen eine migrierte Datenbank:
@@ -270,6 +272,11 @@ der Dienst alle Verbindungen, gibt dem Aufräumen höchstens 2 s und endet mit E
 Clients: Header nach höchstens 10 s, ganze Anfrage nach 30 s (`408`, Prüfraster 1 s), höchstens
 1 024 gleichzeitige Verbindungen (`apps/api/src/verbindung.ts`).
 
+Portfolio und Arbeitskorb lesen viele Mandanten auf einmal: Je Prozess laufen höchstens zwei solche
+Anfragen gleichzeitig, bis zu acht warten höchstens 6 s, ohne eine Poolverbindung zu belegen. Danach
+antwortet der Dienst `503 ZEITLIMIT` mit `Retry-After` (Log: `TOR_VOLL` bzw. `TOR_WARTEZEIT`; Werte und
+Messung in `apps/api/src/tor.ts`, ADR 0001 §4).
+
 **Endpunktregister.** Jeder Endpunkt steht genau einmal in `packages/contract/src/endpunkte.ts`
 (`ENDPUNKTE`: Methode, Pfadmuster, zugelassene Akteursarten `akteure`, `mandantenbezogen`, Schemas für
 Pfadparameter, Query, Body und Antwort, Erfolgsstatus; `portal` ist aus `akteure` abgeleitet). Jede nicht
@@ -359,7 +366,7 @@ und Zuständigkeit ergänzt die kanzleikonsole):
 | Methode | Pfad                                                         | Recht                                                                                                |
 | ------- | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
 | GET     | `/v1/mandanten/:mandantId/kontext?stand=`                    | Kanzleiperson mit `cli`; vertrauliche Feststellungen maskiert (RT-01)                                |
-| POST    | `/v1/portfolio`                                              | Kanzleiperson; Body `{ mandantIds, bt?, hb? }` (≤ 5 000 je Liste, ≤ 6 700 zusammen, ADR §3.3)        |
+| POST    | `/v1/portfolio`                                              | Kanzleiperson; Body `{ mandantIds, bt?, hb? }` (≤ 2 500 je Liste, ≤ 6 700 zusammen, ADR §3.3)        |
 | POST    | `/v1/arbeitskorb`                                            | wie Portfolio; Zuständigkeit nur aus `bt`/`hb` der Liste                                             |
 | GET     | `/v1/mandanten/:mandantId/portal/uebersicht`                 | Mandantenkontakt mit aktiver Rolle (`portal: true`)                                                  |
 | PUT     | `/v1/mandanten/:mandantId`                                   | `kannBearbeiten`; Anker anlegen/aktualisieren, auditiert                                             |

@@ -83,6 +83,8 @@ Akteursbestätigung: Größe (≤ 4 KiB) → Struktur → `kid` bekannt → Sign
 Claims (zod, strikt) → Zeitfenster → `req` gegen die tatsächliche Anfrage
 (Hash des rohen Bodys) → `jti` einmalig → Akteursart der Route und
 Mandantenbindung (3.3, 3.4). Erst danach wird der Body geparst.
+Mandantenübergreifende Listen warten zuletzt, nach allen Prüfungen und vor ihrer
+Transaktion, am Tor (Abschnitt 4).
 
 ### 3.3 Mandantenbindung
 
@@ -96,11 +98,26 @@ Mandantenbindung (3.3, 3.4). Erst danach wird der Body geparst.
   (Stufe 5).
 - Mandantenübergreifende Lesepfade (Portfolio, Arbeitskorb) bekommen die Liste
   der zugänglichen Mandanten-IDs im Body (gebunden über `req.b`, höchstens
-  5 000 IDs) und liefern nur diese. Zusammen mit `bt` und `hb` (unten) trägt
+  2 500 IDs) und liefern nur diese. Zusammen mit `bt` und `hb` (unten) trägt
   ein Body höchstens 6 700 Einträge, damit jede schemagültige Liste in die
   Body-Grenze von 256 KiB passt; größere Zuständigkeitslisten teilt die
   kanzleikonsole auf mehrere Anfragen auf (Zeilen und Einträge gelten je
   Mandant).
+  - Die Grenze von 2 500 IDs folgt aus der Rechenzeit: Alle Mandanten einer
+    Anfrage liest der Dienst in einer Transaktion (Limit 30 s). Bis Dezember 2026
+    galten 5 000 allein nach der Body-Größe, und schon 2 000 scheiterten. Der
+    schlanke Lader (`kern/kontext-ueberblick.ts`) braucht für 500 Mandanten 1,4 s
+    (Portfolio) und 1,1 s (Arbeitskorb) im besten, 2,1 s und 1,5 s im mittleren
+    Lauf statt vorher 10,1 s und 10,1 s bzw. 12,4 s und 11,3 s.
+  - Gemessen auf dem Entwicklungsrechner unter Fremdlast, jeder Mandant mit
+    Programm und rund 120 Durchführungen: 2 500 Mandanten bei voll ausgelastetem
+    Rechner 13,2 bis 18,7 s (Portfolio) und 8,6 bis 13,3 s (Arbeitskorb), also
+    auch dann mit Reserve; 5 000 bei 43 bis 85 % Fremdlast 17,1 bis 29,1 s und
+    11,1 bis 17,6 s, also ohne verlässliche Reserve. Der JavaScript-Thread steht dabei nie länger als rund
+    0,1 s am Stück.
+  - Es zählen die Programme, nicht die IDs: 5 000 IDs mit 1 000 Programmen
+    brauchten bei voller Fremdlast 8,3 s und 5,1 s. Nachmessen:
+    `portfolio.perf.test.ts` (`PERF_TESTS=1`, bis zur Grenze).
 - Dieselben Lesepfade tragen je Mandant die Zuständigkeit wie `cli`:
   `bt` (Mandanten, für die die Person zuständige:r Berufsträger:in ist) und
   `hb` (Hauptbearbeitung) als Teilmengen von `mandantIds` im selben Body,
@@ -188,6 +205,17 @@ nummer)`). Ereignisnummern laufen je Programm, nicht je Kanzlei:
   Ein Aufruf aus einer offenen Transaktion heraus zählt mit, wartet aber nicht auf einen Platz.
   Sind sie und jede äußere beendet, wartet er wie jeder andere, auch wenn eine innere noch läuft.
   Eine Transaktion ohne `mitTenant` (Seed) zählt nie mit, auch nicht in dessen Callback.
+- Tor vor den mandantenübergreifenden Listen (Portfolio, Arbeitskorb; `apps/api/src/tor.ts`): Eine
+  solche Anfrage liest und rechnet bei großen Kanzleien Sekunden; ohne Grenze belegten zehn davon
+  alle Poolverbindungen, und jede kleine Anfrage wartete mit. Je Prozess laufen höchstens zwei
+  gleichzeitig, bis zu acht warten höchstens 6 s – vor `mitTenant`, also ohne Poolverbindung und
+  ohne Transaktionslimit. Danach `503 ZEITLIMIT` mit `Retry-After: 6`, im Log der Grund
+  `TOR_VOLL` bzw. `TOR_WARTEZEIT` (und je zugelassener Liste die Wartezeit `torMs`). Beendet der
+  Aufrufer die Verbindung, wird sein Platz frei: wartend sofort, laufend nach dem nächsten Block von
+  50 Mandanten. Zehn gleichzeitige Portfolios zu 500 Mandanten samt einer kleinen Nebenanfrage
+  (Median): ein Platz 24 s / 25 ms, zwei 14 s / 70 ms, drei 13 s / 480 ms, ohne Tor 10 s / 4,9 s –
+  ab zwei Plätzen begrenzt der eine JavaScript-Thread. Warten und Lesen bleiben so unter dem
+  Zeitlimit der kanzleikonsole von 10 s je Aufruf.
 - Stiller Ausfall der Datenbank (Host, Failover, Netz): Die Zeitlimits oben wirken
   nur, wenn die Datenbank noch antwortet. Die Verbindungen nutzen deshalb TCP-Keepalive
   (nach 10 s Stille; das Image bricht eine tote Verbindung nach rund 20 s ab) und 15 s
@@ -375,7 +403,8 @@ Routentabelle weisen mehrdeutige Muster ab).
   (Status hat sich geändert, Doppelentscheidung), `413 ZU_GROSS`,
   `503 ZEITLIMIT` (Zeitlimit der Datenbank – Sperre oder Anweisung, 55P03 bzw.
   57014, keine Verbindung frei oder Transaktionslimit abgelaufen, Abschnitt 4 –,
-  nichts geändert, wiederholbar). Wo der
+  ebenso zu viele gleichzeitige Portfolio- oder Arbeitskorb-Anfragen, dann mit
+  Header `Retry-After` in Sekunden; nichts geändert, wiederholbar). Wo der
   Aufrufer den gesehenen Status mitschickt (Feststellung weiterschalten,
   `von`), ist ein auf diesem Stand fachlich gesperrter Schritt `400` mit
   Feldfehler, `409` nur die gleichzeitige Änderung.

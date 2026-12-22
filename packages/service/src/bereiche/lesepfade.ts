@@ -6,8 +6,6 @@
 // =============================================================================
 
 export {
-  jeAktuellerKontext,
-  KONTEXT_BLOCK,
   ladeKontext,
   maskiereFeststellung,
   type BeschreibungView,
@@ -18,7 +16,6 @@ export {
   type FeststellungView,
   type KennzahlDef,
   type KontaktRolleView,
-  type KontextZugang,
   type KontrolleView,
   type LandView,
   type RisikoView,

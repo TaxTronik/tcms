@@ -934,7 +934,9 @@ model Nachricht {
 /// Verlauf und Beteiligte einer Durchführung; gelesen nur per Raw-SQL
 /// (durchfuehrung/lage.ts, lesen.ts). Hier stehen sie, damit der Schemaabgleich
 /// (`pnpm db:diff`) sie nicht als überzählig löscht; `@ignore` hält sie aus dem
-/// Client heraus.
+/// Client heraus. `detailMandantId` (`detail->>'mandantId'`, ebenso generiert mit
+/// Teilindex; Migration 20261221070000) filtert die Audit-Liste nach Mandant und
+/// ist deshalb im Client; schreiben lässt sie sich nicht.
 model AuditEvent {
   seq           Int      @id @default(autoincrement())
   pos           Int
@@ -953,6 +955,7 @@ model AuditEvent {
 
   detailDurchfuehrungId String? @default(dbgenerated()) @ignore
   detailNachtragZuId    String? @default(dbgenerated()) @ignore
+  detailMandantId       String? @default(dbgenerated())
 
   @@unique([tenantId, hash])
   @@unique([tenantId, prevHash])

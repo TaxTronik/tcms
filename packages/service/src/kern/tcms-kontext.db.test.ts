@@ -14,7 +14,8 @@ import { DEMODATEN_FRIST_MS, sperreDemodaten } from '../__tests__/demodaten-sper
 import { verweisAblage } from '../ablage';
 import { imDienst, type PersonenVerzeichnis, type Uhr } from '../kontext';
 import { beteiligteVon } from '../rechte';
-import { jeAktuellerKontext, ladeKontext, type TcmsKontext } from './tcms-kontext';
+import { jeUeberblickKontext } from './kontext-ueberblick';
+import { ladeKontext, type TcmsKontext } from './tcms-kontext';
 
 const AKTIV = process.env['DB_TESTS'] === '1';
 
@@ -239,59 +240,6 @@ describe.skipIf(!AKTIV)('Tax-CMS-Kontext gegen PostgreSQL', () => {
     expect(portal).toMatchObject({ maskiert: true });
   });
 
-  it('jeAktuellerKontext: je Mandant derselbe Kontext wie ladeKontext, auch über Blockgrenzen', async () => {
-    const ohneNamen = ({ namen: _n, ...rest }: TcmsKontext) => rest;
-    const zugang = (id: string) =>
-      id === DEMO_IDS.outdoor
-        ? thomas // nicht beteiligt: maskiert wie bei ladeKontext
-        : kanzlei(DEMO_IDS.anna, id, { admin: true, bt: true, zustaendig: true });
-    const einzeln = new Map<string, TcmsKontext>();
-    for (const m of DEMO_MANDANTEN)
-      einzeln.set(m.id, await lade(zugang(m.id), { mandantId: m.id }));
-    const block: TcmsKontext[] = [];
-    await imDienst(kanzlei(DEMO_IDS.anna, null, { admin: true }), PORTS, (ctx) =>
-      jeAktuellerKontext(
-        ctx,
-        [
-          ...DEMO_MANDANTEN.map((m) => ({ mandantId: m.id, akteur: zugang(m.id) })),
-          {
-            mandantId: DEMO_IDS.outdoor,
-            akteur: anna, // doppelter Eintrag: der erste gilt
-          },
-        ],
-        (k) => block.push(k),
-        { blockGroesse: 2 },
-      ),
-    );
-    expect(block).toHaveLength(DEMO_MANDANTEN.length);
-    for (const k of block) {
-      expect(k.namen.size).toBe(0);
-      expect(ohneNamen(k)).toEqual(ohneNamen(einzeln.get(k.mandant.id)!));
-    }
-    const outdoor = block.find((k) => k.mandant.id === DEMO_IDS.outdoor)!;
-    expect(outdoor.feststellungen.find((f) => f.id === vertraulichId)).toMatchObject({
-      maskiert: true,
-    });
-  });
-
-  it('jeAktuellerKontext: ohne Leserecht und fremde Mandanten entfallen', async () => {
-    const block: string[] = [];
-    await imDienst(kanzlei(DEMO_IDS.anna, null, { admin: true }), PORTS, (ctx) =>
-      jeAktuellerKontext(
-        ctx,
-        [
-          // Bezug auf einen anderen Mandanten als den angefragten: kein Leserecht.
-          { mandantId: DEMO_IDS.outdoor, akteur: kanzlei(DEMO_IDS.anna, DEMO_IDS.wohnen) },
-          { mandantId: randomUUID(), akteur: kanzlei(DEMO_IDS.anna, null) },
-          { mandantId: DEMO_IDS.manufaktur, akteur: kontakt(DEMO_IDS.jana, DEMO_IDS.outdoor) },
-          { mandantId: DEMO_IDS.wohnen, akteur: kanzlei(DEMO_IDS.anna, DEMO_IDS.wohnen) },
-        ],
-        (k) => block.push(k.mandant.id),
-      ),
-    );
-    expect(block).toEqual([DEMO_IDS.wohnen]);
-  });
-
   it('Mandant.aktiv wirkt nicht: inaktiver Mandant wie jeder andere (Zugang steuert die kanzleikonsole)', async () => {
     const t = randomUUID();
     const m = randomUUID();
@@ -302,11 +250,11 @@ describe.skipIf(!AKTIV)('Tax-CMS-Kontext gegen PostgreSQL', () => {
     );
     const a = kanzlei(randomUUID(), m, { tenantId: t, admin: true, zustaendig: true });
     expect((await lade(a, { mandantId: m })).mandant.id).toBe(m);
-    const block: string[] = [];
+    const liste: string[] = [];
     await imDienst(a, PORTS, (ctx) =>
-      jeAktuellerKontext(ctx, [{ mandantId: m, akteur: a }], (k) => block.push(k.mandant.id)),
+      jeUeberblickKontext(ctx, [{ mandantId: m, akteur: a }], (k) => liste.push(k.mandant.id)),
     );
-    expect(block).toEqual([m]);
+    expect(liste).toEqual([m]);
   });
 
   it('lädt nur, was der Kontext braucht: kein Snapshot der Beschreibungen, keine Werte der Durchführungen', async () => {

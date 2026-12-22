@@ -168,6 +168,41 @@ describe.skipIf(!AKTIV)('Audit gegen PostgreSQL', () => {
       ]);
     });
 
+    it('Filter Mandant: jeder Zweig über indizierte Spalten, keiner über den JSON-Inhalt', async () => {
+      // Ein einziger Zweig ohne Index lässt die Abfrage das Audit des ganzen Tenants lesen.
+      // Die Indizes prüft packages/db (`audit-bezug.db.test.ts`, `(programmId, pos)` und
+      // `(objektTyp, objektId)` stehen im Schema).
+      const zweige: string[][] = [];
+      await im(admin, (ctx) =>
+        ladeAudit(
+          {
+            ...ctx,
+            tx: new Proxy(ctx.tx, {
+              get(ziel, name, empfaenger) {
+                const wert = Reflect.get(ziel, name, empfaenger) as unknown;
+                if (name !== 'auditEvent') return wert;
+                const modell = wert as typeof ctx.tx.auditEvent;
+                return {
+                  findFirst: modell.findFirst.bind(modell),
+                  findMany: (args: { where?: { OR?: object[] } }) => {
+                    zweige.push(...(args.where?.OR ?? []).map((z) => Object.keys(z).sort()));
+                    return modell.findMany(args as Parameters<typeof modell.findMany>[0]);
+                  },
+                };
+              },
+            }),
+          },
+          { mandantId: mandant },
+        ),
+      );
+      expect(zweige).toEqual([
+        ['programmId'],
+        ['objektId', 'objektTyp'],
+        ['detailMandantId'],
+        ['aktion', 'objektId', 'objektTyp'],
+      ]);
+    });
+
     it('Kanzleileitung: keine Abfrage vertraulicher Feststellungen je Seite (Kosten je Seite)', async () => {
       let abfragen = 0;
       const zaehlend = (ctx: DienstKontext): DienstKontext => ({

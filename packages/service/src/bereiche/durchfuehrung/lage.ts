@@ -33,6 +33,7 @@ import { DienstFehler, nichtBerechtigt } from '@tcms/contract';
 import type { Prisma, Tx } from '@tcms/db';
 import { statusAm } from '@tcms/domain';
 import { kanonisch, sha256 } from '@tcms/domain/audit';
+import { gruppiere } from '../../kern/gruppen';
 import { heuteDatum } from '../../kern/zeit';
 import { zustaendigkeitAus, zustaendigkeitsStand } from '../../kern/zustaendigkeit';
 import { pruefeEingabe as pruefeVertrag, type Schema } from '../../kern/eingabe';
@@ -217,15 +218,12 @@ export async function ladeBeteiligteJe(
     select: { durchfuehrungId: true, hochgeladenVon: true },
     orderBy: [{ hochgeladenAm: 'asc' }, { id: 'asc' }],
   });
+  const nachweiseJe = gruppiere(nachweise, (n) => n.durchfuehrungId);
   const audit = await auditBeteiligteJe(tx, ids);
   for (const d of liste) {
     out.set(
       d.id,
-      beteiligteAus(
-        d.durchgefuehrtVon,
-        nachweise.filter((n) => n.durchfuehrungId === d.id),
-        audit.get(d.id) ?? [],
-      ),
+      beteiligteAus(d.durchgefuehrtVon, nachweiseJe.get(d.id) ?? [], audit.get(d.id) ?? []),
     );
   }
   return out;

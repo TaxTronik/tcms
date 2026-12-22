@@ -101,6 +101,8 @@ import {
   vorschlagsgrundZumStand,
 } from './rueckrechnung-risiken';
 import { pruefeEingabe as pruefeVertrag } from './eingabe';
+import { gruppiere } from './gruppen';
+import { zaehleNachweise } from './nachweis-zahl';
 import { offeneUndAbgelehnte, type KontextVorschlag } from './vorschlaege';
 import { auditGrenze, heuteDatum, leseStand, tagesende } from './zeit';
 import { gueltigerKontrollStand, zustaendigkeitsStand } from './zustaendigkeit';
@@ -525,7 +527,7 @@ function pruefeEingabe(eingabe: unknown): { mandantId: string; stand: string | u
 }
 
 /**
- * Was der Kontext je Programm aus der Datenbank braucht (eine Abfrage, auch für Blöcke);
+ * Was der Kontext je Programm aus der Datenbank braucht;
  * große Spalten, die `berechne` nicht liest (`snapshot` der Beschreibungsversionen,
  * Schritte und Werte der Durchführungen), bleiben in der Datenbank.
  * Jede Liste in fester Reihenfolge mit der ID als letzter Stufe (Verknüpfungen: der
@@ -575,7 +577,6 @@ const PROGRAMM_INHALT = {
           abgeschlossenAm: true,
           entfallenAm: true,
           createdAt: true,
-          _count: { select: { nachweise: { where: { entferntAm: null } } } },
         },
       },
     },
@@ -614,7 +615,7 @@ const PROGRAMM_INHALT = {
   },
 } as const satisfies Prisma.TcmsProgrammInclude;
 
-type ProgrammRoh = Prisma.TcmsProgrammGetPayload<{ include: typeof PROGRAMM_INHALT }>;
+export type ProgrammRoh = Prisma.TcmsProgrammGetPayload<{ include: typeof PROGRAMM_INHALT }>;
 type KontrolleRoh = ProgrammRoh['kontrollen'][number];
 
 /**
@@ -647,7 +648,6 @@ function entfernteDurchfuehrung(
     abgeschlossenAm: null,
     entfallenAm: null,
     createdAt: stand.gueltigAb,
-    _count: { nachweise: 0 },
   };
 }
 type MandantRoh = { id: string; name: string; rechtsform: string; datevNr: string | null };
@@ -702,117 +702,29 @@ export async function ladeKontext(
     programm,
     spaeter,
     frueher,
-    programm && historisch
-      ? await spaetereNachweise(tx, programm.id, tagesende(stand))
+    programm
+      ? await zaehleNachweise(
+          tx,
+          programm.kontrollen.flatMap((x) => x.durchfuehrungen.map((d) => d.id)),
+          // Erst nach dem Stichtag angehängte zählen dort nicht.
+          historisch ? tagesende(stand) : null,
+        )
       : KEINE_NACHWEISE,
   );
-  return vollende(ctx, k, true);
+  return vollende(ctx, k);
 }
 
-const KEINE_NACHWEISE: ReadonlyMap<string, number> = new Map();
-
-/** Erst nach dem Stichtag angehängte Nachweise je Durchführung (eine Abfrage je Programm). */
-async function spaetereNachweise(
-  tx: Tx,
-  programmId: string,
-  ende: Date,
-): Promise<ReadonlyMap<string, number>> {
-  const zeilen = await tx.nachweis.groupBy({
-    by: ['durchfuehrungId'],
-    where: {
-      entferntAm: null,
-      hochgeladenAm: { gt: ende },
-      durchfuehrung: { kontrolle: { programmId } },
-    },
-    _count: { _all: true },
-  });
-  return new Map(zeilen.map((z) => [z.durchfuehrungId, z._count._all]));
-}
-
-/** Zugang zu einem Mandanten in einem mandantenübergreifenden Lesepfad. */
-export interface KontextZugang {
-  mandantId: string;
-  /** Akteur mit Bezug auf genau diesen Mandanten (Rechte und Maskierung). */
-  akteur: Akteur;
-}
-
-/** Mandanten je Block in `jeAktuellerKontext` (Abfragen und Speicher je Block begrenzt). */
-export const KONTEXT_BLOCK = 50;
-
-/**
- * Lädt die aktuellen Kontexte (Stand heute) mehrerer Mandanten in Blöcken zu
- * `KONTEXT_BLOCK` Mandanten – je Block eine feste Zahl Abfragen statt einer je
- * Mandant – und ruft `fn` je Kontext auf; die Rohdaten eines Blocks werden
- * danach verworfen. Rechte je Mandant wie `ladeKontext` (`kannLesen` und
- * Maskierung mit dem Akteur des Zugangs); Mandanten ohne Leserecht, unbekannte
- * oder doppelte werden ausgelassen, ohne das zu verraten. `Mandant.aktiv` wirkt
- * hier wie überall nicht: Welche Mandanten eine Person betreut, bestimmt allein
- * die kanzleikonsole (Liste und `cli`, ADR 0001 §5). Namen werden hier nicht
- * aufgelöst (`namen` bleibt leer).
- */
-export async function jeAktuellerKontext(
-  ctx: DienstKontext,
-  zugaenge: readonly KontextZugang[],
-  fn: (k: TcmsKontext, akteur: Akteur) => void,
-  opts: { blockGroesse?: number } = {},
-): Promise<void> {
-  const groesse = Math.max(1, Math.min(opts.blockGroesse ?? KONTEXT_BLOCK, KONTEXT_BLOCK));
-  const tx = ctx.tx;
-  const rollen = await ladeKontaktRollen(tx, ctx.akteur);
-  const zugangJe = new Map<string, Akteur>();
-  for (const z of zugaenge) {
-    const id = z.mandantId.toLowerCase();
-    if (!zugangJe.has(id) && kannLesen(z.akteur, id, rollen)) zugangJe.set(id, z.akteur);
-  }
-  const heute = heuteDatum(ctx.uhr);
-  const ids = [...zugangJe.keys()];
-  for (let i = 0; i < ids.length; i += groesse) {
-    const block = ids.slice(i, i + groesse);
-    const mandanten = await tx.mandant.findMany({
-      where: { id: { in: block } },
-      orderBy: [{ name: 'asc' }, { id: 'asc' }],
-      select: { id: true, name: true, rechtsform: true, datevNr: true },
-    });
-    if (mandanten.length === 0) continue;
-    const vorhanden = mandanten.map((m) => m.id);
-    const kontakte = await tx.mandantKontaktRolle.findMany({
-      where: { mandantId: { in: vorhanden }, aktiv: true },
-      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-      select: { mandantId: true, kontaktId: true, rolle: true, funktion: true },
-    });
-    const programme = await tx.tcmsProgramm.findMany({
-      where: { mandantId: { in: vorhanden } },
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      include: PROGRAMM_INHALT,
-    });
-    const programmJe = new Map<string, ProgrammRoh>();
-    for (const p of programme) if (!programmJe.has(p.mandantId)) programmJe.set(p.mandantId, p);
-    for (const m of mandanten) {
-      const akteur = zugangJe.get(m.id)!;
-      const k = berechne(
-        { heute, stand: heute, historisch: false },
-        akteur,
-        m,
-        kontakte.filter((x) => x.mandantId === m.id),
-        programmJe.get(m.id) ?? null,
-        KEINE_SPAETEREN,
-        KEINE_FRUEHEREN,
-        KEINE_NACHWEISE,
-      );
-      fn(await vollende(ctx, k, false), akteur);
-    }
-  }
-}
+export const KEINE_NACHWEISE: ReadonlyMap<string, number> = new Map();
 
 /**
  * Berechnet den Kontext aus den Rohdaten (rein, ohne Datenbank). `akteur`
  * bestimmt nur die Sicht auf vertrauliche Feststellungen (Maskierung und die
  * daraus abgeleiteten Kennzahlen), nie Rechte zum Laden. `spaeter` sind die
  * Audit-Einträge nach dem Stichtag, `frueher` die Belege davor (beide nur im
- * historischen Stand, sonst leer), `nachweiseDanach` die Zahl der erst danach
- * angehängten Nachweise je Durchführung.
+ * historischen Stand, sonst leer), `nachweiseJe` die Zahl der bis zum Stichtag
+ * angehängten Nachweise je Durchführung (`zaehleNachweise`).
  */
-function berechne(
+export function berechne(
   zeit: { heute: Date; stand: Date; historisch: boolean },
   akteur: Akteur,
   mandant: MandantRoh,
@@ -820,7 +732,7 @@ function berechne(
   programm: ProgrammRoh | null,
   spaeter: SpaetereEintraege,
   frueher: FruehereEintraege,
-  nachweiseDanach: ReadonlyMap<string, number>,
+  nachweiseJe: ReadonlyMap<string, number>,
 ): TcmsKontext {
   const { heute, stand, historisch } = zeit;
   const ende = tagesende(stand);
@@ -970,7 +882,7 @@ function berechne(
         mandantBestaetigtVon: !historisch || vor(d.abgeschlossenAm) ? d.mandantBestaetigtVon : null,
         eingereichtAm: vor(d.eingereichtAm),
         abgeschlossenAm: vor(d.abgeschlossenAm),
-        nachweise: d._count.nachweise - (nachweiseDanach.get(d.id) ?? 0),
+        nachweise: nachweiseJe.get(d.id) ?? 0,
         mindestNachweise: eigener.mindestNachweise,
         gt: null,
         schluessel: aktuell.schluessel,
@@ -1019,6 +931,7 @@ function berechne(
   // ---- Kontrollen ----
   const periodeTurnus = programm.erklaerungsTurnus;
   const alleZeiten = alleDurchf.map((d) => d.zeit);
+  const durchfuehrungenJe = gruppiere(alleDurchf, (d) => d.kontrolleId);
   const kontrollen: KontrolleView[] = [];
   for (const k of programm.kontrollen) {
     const ks = kontrollStandJe.get(k.id);
@@ -1046,7 +959,7 @@ function berechne(
           }
         : null;
     const frequenz = abweichung?.freigegebenVon ? abweichung.frequenz : ableitung.effektiv;
-    const eigene = alleDurchf.filter((d) => d.kontrolleId === k.id);
+    const eigene = durchfuehrungenJe.get(k.id) ?? [];
     for (const d of eigene) d.gt = ableitung.gt;
     const verstrichenSeit = turnusVerstrichenSeit(
       eigene.filter((d) => !d.ausserplanmaessig),
@@ -1549,13 +1462,19 @@ function berechne(
   });
 
   // ---- Prüflast (laufender Monat und die zwei folgenden) ----
-  const last = durchfuehrungen.map((d) => ({
-    faelligAm: d.faelligAm,
-    gt: d.gt,
-    ausserplanmaessig: d.ausserplanmaessig,
-    entfallen: d.anzeige === 'ENTFALLEN',
-  }));
-  const prueflast = [0, 1, 2].map((i) => pruflast(last, monatSchluessel(monatePlus(stand, i))));
+  const lastJeMonat = gruppiere(
+    durchfuehrungen.map((d) => ({
+      faelligAm: d.faelligAm,
+      gt: d.gt,
+      ausserplanmaessig: d.ausserplanmaessig,
+      entfallen: d.anzeige === 'ENTFALLEN',
+    })),
+    (d) => monatSchluessel(d.faelligAm),
+  );
+  const prueflast = [0, 1, 2].map((i) => {
+    const monat = monatSchluessel(monatePlus(stand, i));
+    return pruflast(lastJeMonat.get(monat) ?? [], monat);
+  });
 
   return {
     ...leer,
@@ -1636,11 +1555,7 @@ export function maskiereFeststellung(
  * `ctx.personen` auflösen. Maskierte Feststellungen nennen keine Personen
  * (wer beteiligt ist, gehört selbst zum vertraulichen Inhalt).
  */
-async function vollende(
-  ctx: DienstKontext,
-  k: TcmsKontext,
-  mitNamen: boolean,
-): Promise<TcmsKontext> {
+async function vollende(ctx: DienstKontext, k: TcmsKontext): Promise<TcmsKontext> {
   const ids = new Set<string>();
   const merke = (...liste: (string | null | undefined)[]) => {
     for (const id of liste) if (id) ids.add(id);
@@ -1668,9 +1583,7 @@ async function vollende(
     merke(b.erstelltVon, b.reviewAngefordertVon, b.reviewVon, b.freigegebenVon);
   }
   const namen =
-    mitNamen && ids.size > 0
-      ? await ctx.personen.namen([...ids].sort())
-      : new Map<string, string>();
+    ids.size > 0 ? await ctx.personen.namen([...ids].sort()) : new Map<string, string>();
   return { ...k, namen };
 }
 

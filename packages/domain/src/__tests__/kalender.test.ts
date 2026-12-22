@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   fmtDatum,
   fmtDatumKurz,
@@ -108,5 +108,55 @@ describe('Tagesgrenzen (Europe/Berlin)', () => {
   it('ungültige Daten bleiben ungültig', () => {
     expect(Number.isNaN(tagesende(new Date(Number.NaN)).getTime())).toBe(true);
     expect(Number.isNaN(kalendertagVon(new Date(Number.NaN)).getTime())).toBe(true);
+  });
+});
+
+describe('gemerkter Versatz je Tag (viele Zeitpunkte, Paket Leistung)', () => {
+  // Unabhängige Rechnung: `Intl` je Zeitpunkt, ohne Speicher.
+  const direkt = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Berlin',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  });
+  const HALBE_STUNDE = 1_800_000;
+
+  it('ergibt je halber Stunde denselben Tag wie Intl, auch an Umstellungstagen und mehrfach', () => {
+    // Umstellungen 2025–2027 mit Nachbartagen, dazu eine frühere Umstellung und ein Jahreswechsel.
+    const tage = [
+      '2025-03-29',
+      '2025-10-25',
+      '2026-03-28',
+      '2026-10-24',
+      '2027-03-27',
+      '2027-10-30',
+      '1980-04-05',
+      '2026-12-30',
+    ];
+    for (const runde of [1, 2]) {
+      for (const tag of runde === 1 ? tage : [...tage].reverse()) {
+        const beginn = z(`${tag}T00:00:00Z`).getTime();
+        for (let i = 0; i < 3 * 48; i++) {
+          for (const ms of [i * HALBE_STUNDE + 1, (i + 1) * HALBE_STUNDE - 1]) {
+            const d = new Date(beginn + ms);
+            if (kalendertag(d) !== direkt.format(d))
+              expect(`${d.toISOString()} ${kalendertag(d)}`).toBe(
+                `${d.toISOString()} ${direkt.format(d)}`,
+              );
+          }
+        }
+      }
+    }
+  });
+
+  it('fragt Intl je Tag höchstens zweimal, nicht je Zeitpunkt', () => {
+    const teile = vi.spyOn(Intl.DateTimeFormat.prototype, 'formatToParts');
+    try {
+      const beginn = z('2024-06-11T00:00:00Z').getTime();
+      for (let i = 1; i <= 5_000; i++) kalendertag(new Date(beginn + i * 1_001));
+      expect(teile.mock.calls.length).toBeLessThanOrEqual(2);
+    } finally {
+      teile.mockRestore();
+    }
   });
 });

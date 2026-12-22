@@ -10,13 +10,15 @@
 //   PERF_TESTS=1 DATABASE_URL=postgresql://tcms_app:…/<perf-db> \
 //     pnpm --filter @tcms/service exec vitest run src/bereiche/lesepfade/portfolio.perf.test.ts
 //
-// Die Grenze (25 s) liegt unter dem Transaktions- und Anfragezeitlimit des
-// Dienstes (30 s); gemessene Werte stehen im Bericht.
+// Ohne `PERF_MANDANTEN` mit der größten zulässigen Liste. Es gilt das
+// Transaktionslimit des Dienstes (30 s), die Grenze des Tests (25 s) liegt
+// darunter; gemessene Werte: ADR 0001 §3.3.
 // =============================================================================
 
-import { performance } from 'node:perf_hooks';
+import { monitorEventLoopDelay, performance } from 'node:perf_hooks';
 import { describe, expect, it } from 'vitest';
-import { mitTenant, Prisma } from '@tcms/db';
+import { MAX_LISTENEINTRAEGE_JE_ANFRAGE, MAX_MANDANTEN_JE_ANFRAGE } from '@tcms/contract';
+import { mitTenant, Prisma, TRANSAKTION_MS } from '@tcms/db';
 import { DEMO_IDS, DEMO_TENANT_ID } from '@tcms/db/demo';
 import { versionAnlegen } from '../../../../db/seeds/beschreibung';
 import { ladeArbeitskorb } from './arbeitskorb';
@@ -24,7 +26,7 @@ import { ladePortfolio } from './portfolio';
 import { im, kanzlei } from './testhilfen';
 
 const AKTIV = process.env['PERF_TESTS'] === '1';
-const ANZAHL = Number(process.env['PERF_MANDANTEN'] ?? 500);
+const ANZAHL = Number(process.env['PERF_MANDANTEN'] ?? MAX_MANDANTEN_JE_ANFRAGE);
 
 const TABELLEN = [
   'TcmsProgramm',
@@ -131,7 +133,7 @@ describe.skipIf(!AKTIV)(`Portfolio und Arbeitskorb mit ${ANZAHL} Mandanten`, () 
         );
       }
       const ids = await mitTenant(DEMO_TENANT_ID, (tx) =>
-        tx.mandant.findMany({ select: { id: true } }),
+        tx.mandant.findMany({ select: { id: true }, orderBy: { id: 'asc' } }),
       );
       const zahlen = await mitTenant(DEMO_TENANT_ID, async (tx) => ({
         programme: await tx.tcmsProgramm.count(),
@@ -141,28 +143,39 @@ describe.skipIf(!AKTIV)(`Portfolio und Arbeitskorb mit ${ANZAHL} Mandanten`, () 
       }));
       const liste = {
         mandantIds: ids.map((m) => m.id),
-        hb: ids.map((m) => m.id),
+        // Mandate der Person, soweit die Liste sie fasst (`MAX_LISTENEINTRAEGE_JE_ANFRAGE`).
+        hb: ids.slice(0, MAX_LISTENEINTRAEGE_JE_ANFRAGE - ids.length).map((m) => m.id),
       };
       const anna = kanzlei(DEMO_IDS.anna, null, { admin: true, bt: true });
       const messe = async <T>(fn: () => Promise<T>) => {
         const heap = process.memoryUsage().heapUsed;
+        const schleife = monitorEventLoopDelay({ resolution: 5 });
+        schleife.enable();
         const t0 = performance.now();
         const wert = await fn();
+        schleife.disable();
         return {
           wert,
+          blockMs: Math.round(schleife.max / 1e6),
           ms: Math.round(performance.now() - t0),
           heapMb: Math.round((process.memoryUsage().heapUsed - heap) / 1e6),
         };
       };
-      const p = await messe(() => im(anna, (ctx) => ladePortfolio(ctx, liste)));
-      const k = await messe(() => im(anna, (ctx) => ladeArbeitskorb(ctx, liste)));
+      const p = await messe(() => im(anna, (ctx) => ladePortfolio(ctx, liste), TRANSAKTION_MS));
+      const k = await messe(() => im(anna, (ctx) => ladeArbeitskorb(ctx, liste), TRANSAKTION_MS));
       console.log(
         JSON.stringify({
           mandanten: ids.length,
           ...zahlen,
-          portfolio: { ms: p.ms, heapMb: p.heapMb, zeilen: p.wert.zeilen.length },
+          portfolio: {
+            ms: p.ms,
+            blockMs: p.blockMs,
+            heapMb: p.heapMb,
+            zeilen: p.wert.zeilen.length,
+          },
           arbeitskorb: {
             ms: k.ms,
+            blockMs: k.blockMs,
             heapMb: k.heapMb,
             antwortKb: Math.round(JSON.stringify(k.wert).length / 1024),
           },

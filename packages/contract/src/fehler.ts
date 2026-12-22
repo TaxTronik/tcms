@@ -134,8 +134,14 @@ export function antwortSchema<T extends z.ZodType>(daten: T) {
 
 /** Höchste Größe eines Anfrage-Bodys in Bytes. */
 export const MAX_BODY_BYTES = 256 * 1024;
-/** Höchste Zahl Mandanten-IDs in mandantenübergreifenden Lesepfaden. */
-export const MAX_MANDANTEN_JE_ANFRAGE = 5000;
+/**
+ * Höchste Zahl Mandanten-IDs in mandantenübergreifenden Lesepfaden. Gemessen an
+ * der Rechenzeit, nicht an der Body-Größe: Alle Mandanten einer Anfrage liest
+ * der Dienst in einer Transaktion (Limit 30 s). 2 500 Mandanten mit Programm
+ * brauchten auf voll ausgelastetem Rechner 13 bis 19 s, 5 000 schon bei halber
+ * bis hoher Last 17 bis 29 s, also ohne Reserve (Messwerte: ADR 0001 §3.3).
+ */
+export const MAX_MANDANTEN_JE_ANFRAGE = 2500;
 /**
  * Höchste Zahl aller Einträge einer Mandantenliste (`mandantIds` + `bt` + `hb`):
  * Jede UUID belegt in kompaktem JSON 39 Bytes, 6 700 Einträge passen also

@@ -1,8 +1,14 @@
-import { describe, expect, it } from 'vitest';
-import { DienstFehler, KontextEingabeSchema, StandSchema } from '@tcms/contract';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  ArbeitskorbAntwortSchema,
+  DienstFehler,
+  KontextEingabeSchema,
+  StandSchema,
+} from '@tcms/contract';
 import {
   alsJson,
   antwortNach,
+  langeAntwortNach,
   mitListenBezug,
   nurKanzlei,
   pruefeEingabe,
@@ -35,6 +41,59 @@ describe('Hilfen lesepfade', () => {
     expect(e).toBeInstanceOf(VertragsFehler);
     expect(e).not.toBeInstanceOf(DienstFehler);
     expect(String((e as Error).message)).not.toContain('geheim');
+  });
+
+  describe('langeAntwortNach', () => {
+    const korb = (beschreibungen: unknown[]) => ({
+      heute: '2026-10-16',
+      durchfuehrungen: [],
+      gegenzeichnungen: [],
+      vierAugen: [],
+      p153: [],
+      p153BeiAnderen: { anzahl: 1, mandantIds: [M] },
+      ereignisse: [],
+      beschreibungen,
+      mandantenZustaendig: 1,
+    });
+    const viele = Array.from({ length: 1001 }, (_, i) => ({
+      mandant: { id: M, name: 'Muster' },
+      id: `b${i}`,
+      nummer: `${i}.0`,
+      angefordertVon: null,
+      angefordertAm: new Date(i),
+    }));
+
+    it('dasselbe Ergebnis wie antwortNach, in der Reihenfolge der Listen', async () => {
+      const antwort = await langeAntwortNach(ArbeitskorbAntwortSchema, 't', korb(viele));
+      expect(antwort).toEqual(antwortNach(ArbeitskorbAntwortSchema, 't', alsJson(korb(viele))));
+      expect(antwort.beschreibungen).toHaveLength(viele.length);
+    });
+
+    it('weist unbekannte Felder an jeder Stelle ab', async () => {
+      const geheim = { ...viele[0], geheim: 'x' };
+      for (const wert of [
+        { ...korb(viele), geheim: 'x' },
+        { ...korb(viele), geheim: [] },
+        korb([geheim, ...viele]),
+        korb([...viele, geheim]),
+      ])
+        await expect(langeAntwortNach(ArbeitskorbAntwortSchema, 't', wert)).rejects.toThrow(
+          VertragsFehler,
+        );
+    });
+
+    it('prüft in Abschnitten und gibt dazwischen die Ereignisschleife frei', async () => {
+      // Jede Zeitabfrage liegt hinter der Grenze: nach jedem Abschnitt eine Pause.
+      let zeit = 0;
+      vi.spyOn(performance, 'now').mockImplementation(() => (zeit += 1000));
+      const pause = vi.spyOn(globalThis, 'setImmediate');
+      try {
+        await langeAntwortNach(ArbeitskorbAntwortSchema, 't', korb(viele));
+        expect(pause).toHaveBeenCalledTimes(6);
+      } finally {
+        vi.restoreAllMocks();
+      }
+    });
   });
 
   it('pruefeEingabe: UNGUELTIG mit Feldern', () => {

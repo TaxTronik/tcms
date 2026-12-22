@@ -4,21 +4,21 @@
 // Personenvergleiche, nur Objekte; Zuständigkeit und Namen ergänzt die
 // kanzleikonsole.
 //
-// Kosten: Die Kontexte werden blockweise geladen (`jeAktuellerKontext`, je
-// Block eine feste Zahl Abfragen) und sofort zu einer Zeile verdichtet; nur
-// die Zeilen bleiben im Speicher. Messung bei 500 Mandanten siehe Bericht und
-// `portfolio.perf.test.ts`.
+// Kosten: Die Kontexte werden blockweise geladen (`jeUeberblickKontext`, nur
+// was die Zeile braucht) und sofort zu einer Zeile verdichtet; nur die Zeilen
+// bleiben im Speicher. Messwerte: ADR 0001 §3.3, `portfolio.perf.test.ts`.
 // =============================================================================
 
 import { PortfolioAntwortSchema, type MandantenListe, type PortfolioAntwort } from '@tcms/contract';
 import { isoDatum, PAKET, PHASEN, tageZwischen, type AnzeigeStatus } from '@tcms/domain';
+import { VORLAUF_TAGE } from '../../kern/kontext-rohdaten';
+import { jeUeberblickKontext, type UeberblickKontext } from '../../kern/kontext-ueberblick';
 import { periodeFuerKanzlei } from '../../kern/nachkontrolle-label';
-import { jeAktuellerKontext, type TcmsKontext } from '../../kern/tcms-kontext';
 import { heuteDatum } from '../../kern/zeit';
 import type { DienstKontext } from '../../kontext';
 import { kannBearbeiten } from '../../rechte';
 import type { Akteur } from '@tcms/contract';
-import { alsJson, antwortNach } from './hilfen';
+import { langeAntwortNach } from './hilfen';
 import { zugaengeAusListe } from './zugang';
 
 type Zeile = PortfolioAntwort['zeilen'][number];
@@ -37,10 +37,13 @@ type ZeileRoh = Omit<Zeile, 'zeitraum' | 'naechsterTermin'> & {
   } | null;
 };
 
+/** Wie `localeCompare(…, 'de')`, aber je Vergleich ohne neue Sortierregeln. */
+const NAMEN = new Intl.Collator('de');
+
 const OFFEN: readonly AnzeigeStatus[] = ['FAELLIG', 'IN_DURCHFUEHRUNG', 'ZURUECKGEWIESEN'];
 
 /** Verdichtet einen Kontext zur Portfoliozeile (Logik wie bisher in der Demo). */
-export function portfolioZeile(ctx: TcmsKontext, akteur: Akteur, heute: Date): ZeileRoh {
+export function portfolioZeile(ctx: UeberblickKontext, akteur: Akteur, heute: Date): ZeileRoh {
   const m = ctx.mandant;
   const basis = {
     mandant: { id: m.id, name: m.name, rechtsform: m.rechtsform },
@@ -79,7 +82,7 @@ export function portfolioZeile(ctx: TcmsKontext, akteur: Akteur, heute: Date): Z
   const faellig = d.filter(
     (x) =>
       OFFEN.includes(x.anzeige) ||
-      (x.anzeige === 'GEPLANT' && tageZwischen(heute, x.faelligAm) <= 14),
+      (x.anzeige === 'GEPLANT' && tageZwischen(heute, x.faelligAm) <= VORLAUF_TAGE),
   ).length;
   const zurGegenzeichnung = d.filter((x) => x.anzeige === 'ZUR_GEGENZEICHNUNG').length;
   // Vertrauliche Feststellungen (RT-01): Der Status ist auch maskiert sichtbar,
@@ -188,16 +191,15 @@ export async function ladePortfolio(
   const zugaenge = zugaengeAusListe(ctx.akteur, eingabe);
   const heute = heuteDatum(ctx.uhr);
   const zeilen: ZeileRoh[] = [];
-  await jeAktuellerKontext(ctx, zugaenge, (k, akteur) =>
+  await jeUeberblickKontext(ctx, zugaenge, (k, akteur) =>
     zeilen.push(portfolioZeile(k, akteur, heute)),
   );
   zeilen.sort((a, b) => {
     if (a.hatProgramm !== b.hatProgramm) return a.hatProgramm ? -1 : 1;
-    return b.prioritaet - a.prioritaet || a.mandant.name.localeCompare(b.mandant.name, 'de');
+    return b.prioritaet - a.prioritaet || NAMEN.compare(a.mandant.name, b.mandant.name);
   });
-  return antwortNach(
-    PortfolioAntwortSchema,
-    'ladePortfolio',
-    alsJson({ heute: isoDatum(heute), zeilen }),
-  );
+  return langeAntwortNach(PortfolioAntwortSchema, 'ladePortfolio', {
+    heute: isoDatum(heute),
+    zeilen,
+  });
 }

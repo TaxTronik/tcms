@@ -7,6 +7,7 @@
 import { DienstFehler, nichtBerechtigt, type Akteur, type MandantBezug } from '@tcms/contract';
 
 import type { Schema } from '../../kern/eingabe';
+import { takt } from '../../kern/takt';
 
 export { pruefeEingabe } from '../../kern/eingabe';
 export type { Schema } from '../../kern/eingabe';
@@ -28,6 +29,34 @@ export function antwortNach<T>(schema: Schema<T>, bereich: string, wert: unknown
   const p = schema.safeParse(wert);
   if (!p.success) throw new VertragsFehler(bereich);
   return p.data;
+}
+
+const LISTEN_ABSCHNITT = 200;
+
+/**
+ * Wie `antwortNach(schema, bereich, alsJson(wert))` für Antworten über sehr viele
+ * Mandanten: Die Listen der obersten Ebene werden in Abschnitten abgebildet und
+ * geprüft, dazwischen läuft die Ereignisschleife weiter (`takt`). Nur für Schemas
+ * ohne Regel über eine ganze Liste (Länge, Eindeutigkeit).
+ */
+export async function langeAntwortNach<T extends object>(
+  schema: Schema<T>,
+  bereich: string,
+  wert: Record<string, unknown>,
+): Promise<T> {
+  const listen = Object.entries(wert).filter((e): e is [string, unknown[]] => Array.isArray(e[1]));
+  const ohneListen = { ...wert, ...Object.fromEntries(listen.map(([feld]) => [feld, []])) };
+  const pruefe = (teil: object) =>
+    antwortNach(schema, bereich, alsJson({ ...ohneListen, ...teil })) as Record<string, unknown[]>;
+  const antwort = pruefe({});
+  const atme = takt();
+  for (const [feld, liste] of listen) {
+    for (let i = 0; i < liste.length; i += LISTEN_ABSCHNITT) {
+      antwort[feld]!.push(...pruefe({ [feld]: liste.slice(i, i + LISTEN_ABSCHNITT) })[feld]!);
+      await atme();
+    }
+  }
+  return antwort as T;
 }
 
 /** `Date` → ISO-8601 (UTC); `null` bleibt `null`. */

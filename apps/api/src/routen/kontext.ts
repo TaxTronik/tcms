@@ -33,6 +33,7 @@ export function dienstKontext(
     uhr: echteUhr,
     personen: keinPersonenVerzeichnis,
     ablage: verweisAblage,
+    abbruch: ctx.abbruch,
     // Schlüssel der Bestätigungscodes nur für die Routen, die Codes ausstellen oder prüfen.
     ...(codes ? { codes } : {}),
   };

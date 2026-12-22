@@ -91,6 +91,8 @@ export interface DienstKontext {
   uhr: Uhr;
   personen: PersonenVerzeichnis;
   ablage: NachweisAblage;
+  /** Bricht lange Lesevorgänge ab, deren Ergebnis niemand mehr abwartet; wirft seinen Grund. */
+  abbruch?: AbortSignal;
   /**
    * Schlüsselbund der Bestätigungscodes (`TCMS_CODE_SCHLUESSEL`, Hinweis H5).
    * Nur Operationen, die Codes ausstellen oder prüfen, brauchen ihn; fehlt er
