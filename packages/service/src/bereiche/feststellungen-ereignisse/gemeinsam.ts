@@ -13,6 +13,7 @@ import { mitAudit, type Protokoll } from '../../audit';
 import type { DienstKontext } from '../../kontext';
 import { alsKonflikt as alsDbKonflikt, istDbKonflikt } from '../../kern/konflikt';
 import { naechsteFeststellungsnummer } from '../../kern/nummern';
+import { auditGrenze, heuteDatum, leseStand, tagesende } from '../../kern/zeit';
 import { auswirkungBeimAnlegen, kannLesen, type Auswirkung } from '../../rechte';
 
 // ---------------------------------------------------------------------------
@@ -107,6 +108,32 @@ export async function programmVon(tx: Tx, mandantId: string): Promise<{ id: stri
     orderBy: { createdAt: 'desc' },
     select: { id: true },
   });
+}
+
+/**
+ * Kopf jedes Lesers: Kanzleizugriff, dann der Stichtag. `ende` begrenzt fachliche
+ * Zeitpunkte, `auditEnde` die Audit-Einträge (echte Zeit, `kern/zeit.ts`).
+ */
+export function lesezugriff(ctx: DienstKontext, e: { mandantId: string; stand?: string }) {
+  const mandantId = e.mandantId.toLowerCase();
+  pruefeKanzleiZugriff(ctx, mandantId);
+  const heute = heuteDatum(ctx.uhr);
+  const { stand, historisch } = leseStand(e.stand, heute);
+  return {
+    mandantId,
+    stand,
+    historisch,
+    ende: tagesende(stand),
+    auditEnde: auditGrenze(stand, heute),
+    kopf: { stand: isoTag(stand), historisch },
+  };
+}
+
+/** Wie `lesezugriff`, dazu der Mandant im Tenant und sein Programm (Listen, Länder). */
+export async function listenzugriff(ctx: DienstKontext, e: { mandantId: string; stand?: string }) {
+  const zugriff = lesezugriff(ctx, e);
+  await pruefeMandant(ctx.tx, zugriff.mandantId);
+  return { ...zugriff, programm: await programmVon(ctx.tx, zugriff.mandantId) };
 }
 
 // ---------------------------------------------------------------------------

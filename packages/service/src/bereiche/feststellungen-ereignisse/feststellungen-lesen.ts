@@ -44,7 +44,6 @@ import {
   wuerdigungZumStand,
 } from '../../kern/rueckrechnung';
 import { vorhandenZumStand } from '../../kern/rueckrechnung-plan';
-import { auditGrenze, heuteDatum, leseStand, tagesende } from '../../kern/zeit';
 import type { DienstKontext } from '../../kontext';
 import { beteiligteVon, kannVertraulichLesen } from '../../rechte';
 import {
@@ -52,11 +51,10 @@ import {
   isoTagOderNull,
   isoZeit,
   isoZeitOderNull,
+  lesezugriff,
+  listenzugriff,
   namenListe,
-  programmVon,
   pruefe,
-  pruefeKanzleiZugriff,
-  pruefeMandant,
   text,
   wuerdigungMerkmal,
 } from './gemeinsam';
@@ -91,12 +89,6 @@ function massnahmeAm(m: MassnahmeRoh, ende: Date): MassnahmeZeile | null {
     erledigtVon: erledigt ? m.erledigtVon : null,
     createdAt: isoZeit(m.createdAt),
   };
-}
-
-function stichtag(ctx: DienstKontext, stand: string | undefined) {
-  const heute = heuteDatum(ctx.uhr);
-  const s = leseStand(stand, heute);
-  return { ...s, heute, ende: tagesende(s.stand) };
 }
 
 // ---------------------------------------------------------------------------
@@ -143,18 +135,10 @@ export async function ladeFeststellungen(
   eingabe: FeststellungenLesen,
 ): Promise<FeststellungListe> {
   const e = pruefe(FeststellungenLesenSchema, eingabe);
-  const mandantId = e.mandantId.toLowerCase();
-  pruefeKanzleiZugriff(ctx, mandantId);
-  await pruefeMandant(ctx.tx, mandantId);
-  const { stand, historisch, heute, ende } = stichtag(ctx, e.stand);
-  const kopf = { stand: isoTag(stand), historisch };
-  const programm = await programmVon(ctx.tx, mandantId);
+  const { mandantId, historisch, ende, auditEnde, kopf, programm } = await listenzugriff(ctx, e);
   if (!programm) return { ...kopf, programmId: null, feststellungen: [], namen: [] };
   // Status zum Stichtag wie Kontext und Detail (spätere Statuswechsel, Verwerfen).
-  const spaeter = await ladeSpaetereEintraege(ctx.tx, [programm.id], {
-    historisch,
-    auditEnde: auditGrenze(stand, heute),
-  });
+  const spaeter = await ladeSpaetereEintraege(ctx.tx, [programm.id], { historisch, auditEnde });
 
   const roh = await ctx.tx.feststellung.findMany({
     where: { programmId: programm.id },
@@ -179,7 +163,7 @@ export async function ladeFeststellungen(
           objektTyp: 'Feststellung',
           objektId: { in: ueberschrieben },
           aktion: 'tcms.feststellung.p153_entschieden',
-          at: { lte: auditGrenze(stand, heute) },
+          at: { lte: auditEnde },
         },
         select: { objektId: true, at: true, actorId: true, detail: true },
         orderBy: { pos: 'asc' },
@@ -363,10 +347,7 @@ export async function ladeFeststellung(
   eingabe: FeststellungLesen,
 ): Promise<FeststellungDetail> {
   const e = pruefe(FeststellungLesenSchema, eingabe);
-  const mandantId = e.mandantId.toLowerCase();
-  pruefeKanzleiZugriff(ctx, mandantId);
-  const { stand, historisch, heute, ende } = stichtag(ctx, e.stand);
-  const kopf = { stand: isoTag(stand), historisch };
+  const { mandantId, stand, historisch, ende, auditEnde, kopf } = lesezugriff(ctx, e);
   const tx = ctx.tx;
   const f = await tx.feststellung.findFirst({
     where: { id: e.feststellungId, programm: { mandantId } },
@@ -392,8 +373,6 @@ export async function ladeFeststellung(
   };
   if (f.vertraulich && !darf) return maskiert;
 
-  // Audit-Zeitstempel sind echte Zeit; Vergleiche mit Audit-Einträgen über auditGrenze.
-  const auditEnde = auditGrenze(stand, heute);
   const audits = await tx.auditEvent.findMany({
     where: {
       OR: [

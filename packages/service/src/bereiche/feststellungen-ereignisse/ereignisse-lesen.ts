@@ -42,7 +42,6 @@ import {
   type FruehererEintrag,
   type SpaeterEintrag,
 } from '../../kern/rueckrechnung';
-import { auditGrenze, heuteDatum, leseStand, tagesende } from '../../kern/zeit';
 import type { DienstKontext } from '../../kontext';
 import { liestAlleVertraulichen } from '../../rechte';
 import { ereignisRecht, folgenMitWirkung, type EreignisSchritt } from './ereignisse';
@@ -51,8 +50,9 @@ import {
   isoTagOderNull,
   isoZeit,
   isoZeitOderNull,
+  lesezugriff,
+  listenzugriff,
   namenListe,
-  programmVon,
   pruefe,
   pruefeKanzleiZugriff,
   pruefeMandant,
@@ -65,12 +65,6 @@ const AKTION_ERFASST = 'tcms.ereignis.erfasst';
 const ANLAGE_AKTIONEN = [AKTION_GEMELDET, AKTION_ERFASST];
 /** Entstehung eines Ereignisses im Audit (Meldung, Erfassung, Profiländerung). */
 const MELDUNG_AKTIONEN = [...ANLAGE_AKTIONEN, 'tcms.ereignis.angelegt'];
-
-function stichtag(ctx: DienstKontext, stand: string | undefined) {
-  const heute = heuteDatum(ctx.uhr);
-  const s = leseStand(stand, heute);
-  return { ...s, heute, ende: tagesende(s.stand) };
-}
 
 type EreignisRoh = {
   id: string;
@@ -123,14 +117,9 @@ export async function ladeEreignisse(
   eingabe: EreignisseLesen,
 ): Promise<EreignisListe> {
   const x = pruefe(EreignisseLesenSchema, eingabe);
-  const mandantId = x.mandantId.toLowerCase();
-  pruefeKanzleiZugriff(ctx, mandantId);
-  await pruefeMandant(ctx.tx, mandantId);
-  const { stand, historisch, heute, ende } = stichtag(ctx, x.stand);
-  const kopf = { stand: isoTag(stand), historisch };
-  const programm = await programmVon(ctx.tx, mandantId);
+  const { historisch, ende, auditEnde, kopf, programm } = await listenzugriff(ctx, x);
   if (!programm) return { ...kopf, programmId: null, ereignisse: [], namen: [] };
-  const auditZeit = { historisch, auditEnde: auditGrenze(stand, heute) };
+  const auditZeit = { historisch, auditEnde };
   const spaeter = await ladeSpaetereEintraege(ctx.tx, [programm.id], auditZeit);
   const frueher = await ladeFruehereEintraege(ctx.tx, [programm.id], auditZeit, spaeter);
   const nachStand = (id: string) => spaeter.get(id) ?? [];
@@ -275,9 +264,7 @@ export async function ladeEreignis(
   eingabe: EreignisLesen,
 ): Promise<EreignisDetail> {
   const x = pruefe(EreignisLesenSchema, eingabe);
-  const mandantId = x.mandantId.toLowerCase();
-  pruefeKanzleiZugriff(ctx, mandantId);
-  const { stand, historisch, heute, ende } = stichtag(ctx, x.stand);
+  const { mandantId, stand, historisch, ende, auditEnde, kopf } = lesezugriff(ctx, x);
   const tx = ctx.tx;
   const e = await tx.ereignis.findFirst({
     where: { id: x.ereignisId, programm: { mandantId } },
@@ -331,8 +318,6 @@ export async function ladeEreignis(
   const dJe = new Map(durchf.map((d) => [d.id, d]));
   const fJe = new Map(festst.map((f) => [f.id, f]));
 
-  // Audit-Zeitstempel sind echte Zeit (auditGrenze, kern/zeit.ts).
-  const auditEnde = auditGrenze(stand, heute);
   const bisEnde = (a: { at: Date }) => a.at.getTime() <= auditEnde.getTime();
   const eintraege = (id: string, danach: boolean): FruehererEintrag[] =>
     audits
@@ -383,19 +368,7 @@ export async function ladeEreignis(
               code: d.kontrolle.code,
               periodeLabel: d.periodeLabel,
               faelligAm: isoTag(d.faelligAm),
-              anzeige: statusAm(
-                {
-                  status: d.status,
-                  periodeBis: d.periodeBis,
-                  faelligAm: d.faelligAm,
-                  begonnenAm: d.begonnenAm,
-                  eingereichtAm: d.eingereichtAm,
-                  zurueckgewiesenAm: d.zurueckgewiesenAm,
-                  abgeschlossenAm: d.abgeschlossenAm,
-                  entfallenAm: d.entfallenAm,
-                },
-                stand,
-              ),
+              anzeige: statusAm(d, stand),
             }
           : null,
         feststellung: objektId ? (fJe.get(objektId) ?? null) : null,
@@ -477,8 +450,7 @@ export async function ladeEreignis(
       : { erlaubt: false, verweigerung: null };
   return {
     ...basis,
-    stand: isoTag(stand),
-    historisch,
+    ...kopf,
     rechte: {
       abschliessen: recht('abschliessen'),
       verwerfen: {
