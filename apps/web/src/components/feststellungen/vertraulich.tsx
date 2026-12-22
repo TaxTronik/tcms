@@ -1,8 +1,9 @@
 'use client';
 
-import { useActionState, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { EyeOff } from 'lucide-react';
 import { setzeVertraulich } from '@/server/actions/feststellungen';
+import { useAktionsFormular } from '../ui/formular';
 
 /** Schalter „vertraulich" (nur Berufsträger; gesperrt sichtbar mit Grund). */
 export function VertraulichSchalter({
@@ -16,13 +17,13 @@ export function VertraulichSchalter({
   wert: boolean;
   gesperrtGrund: string | null;
 }) {
-  const [state, action, pending] = useActionState(setzeVertraulich, null);
+  const { state, pending, formular } = useAktionsFormular(setzeVertraulich);
   const ref = useRef<HTMLFormElement>(null);
   // Sofortige Rückmeldung; nach der Revalidierung gilt wieder der Serverwert.
   const [an, setAn] = useState(wert);
   useEffect(() => setAn(wert), [wert, state]);
   return (
-    <form ref={ref} action={action}>
+    <form {...formular} ref={ref}>
       <input type="hidden" name="mandantId" value={mandantId} />
       <input type="hidden" name="id" value={id} />
       <input type="hidden" name="wert" value={an ? '1' : '0'} />

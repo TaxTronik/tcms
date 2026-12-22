@@ -19,6 +19,7 @@ import {
 import { aktualisiereMandant, KEIN_RECHT } from '../aktion';
 import { DEMO_PORTS, demoPersonen, kontakteMitRolle, zustaendigkeit } from '../demo';
 import type { Ergebnis } from '../ergebnis';
+import { feld } from '../formular';
 import { demoAkteur } from '../sitzung';
 
 // =============================================================================
@@ -112,14 +113,13 @@ export async function speichereAbschnitt(_prev: Ergebnis, fd: FormData): Promise
   const bloecke: Abschnitt['bloecke'] = [];
   for (const [i, b] of struktur.entries()) {
     if (b.typ === 'text') {
-      const t = fd.get(`text_${i}`);
-      bloecke.push({ typ: 'text', text: typeof t === 'string' ? t : '' });
+      bloecke.push({ typ: 'text', text: feld(fd, `text_${i}`) });
     } else if (fd.get(`entfernen_${i}`) !== 'on') {
       bloecke.push({ typ: 'baustein', art: b.art });
     }
   }
-  const neu = fd.get('text_neu');
-  if (typeof neu === 'string' && neu.trim() && !bloecke.some((b) => b.typ === 'text')) {
+  const neu = feld(fd, 'text_neu');
+  if (neu.trim() && !bloecke.some((b) => b.typ === 'text')) {
     bloecke.unshift({ typ: 'text', text: neu });
   }
   if (p.data.neuerBaustein) {
@@ -189,7 +189,7 @@ export async function reviewZurueckweisen(_prev: Ergebnis, fd: FormData): Promis
   const p = Ids.extend({ begruendung: z.string().trim().min(30) }).safeParse({
     mandantId: fd.get('mandantId'),
     versionId: fd.get('versionId'),
-    begruendung: fd.get('begruendung'),
+    begruendung: feld(fd, 'begruendung'),
   });
   if (!p.success) return { fehler: 'Bitte eine Begründung mit mindestens 30 Zeichen angeben.' };
   const r = await imDemo(p.data.mandantId, (ctx) => weiseBeschreibungsreviewZurueck(ctx, p.data));

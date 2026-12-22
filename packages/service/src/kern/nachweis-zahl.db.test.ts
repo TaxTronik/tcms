@@ -111,6 +111,7 @@ describe.skipIf(!AKTIV)('Nachweis-Zählung nur für die geladenen Durchführunge
         turnusNachher: 'MONATLICH',
         heute,
         zeitpunkt: heute,
+        anlass: 'Test',
       });
     });
     expect(z.danach).toBe(z.vorher);

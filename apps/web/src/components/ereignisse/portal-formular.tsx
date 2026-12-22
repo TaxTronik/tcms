@@ -1,11 +1,16 @@
 'use client';
 
-import { useActionState, useState } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
 import { Check, Send, Upload } from 'lucide-react';
 import { meldeEreignis } from '@/server/actions/portal-ereignis';
+import { FRUEHESTER_TAG } from '@tcms/contract/basis';
 import { Icon } from '../icon';
 import { Gesperrt } from '../feststellungen/dialog';
+import { useDateiAblage } from '../ui/ablage';
+import { useAktionsFormular } from '../ui/formular';
+import { textLage } from '../ui/text';
+import { ZaehlerFeld } from '../ui/textfeld';
 
 export interface Kachel {
   code: string;
@@ -21,6 +26,9 @@ export interface AnlagenGrenzen {
   /** Summe je Meldung, abgestimmt auf das Body-Limit der Server Actions. */
   zusammenBytes: number;
 }
+
+/** Beschreibung einer Meldung (Vertrag: 10 bis 4.000 Zeichen). */
+const BESCHREIBUNG = { min: 10, max: 4000 };
 
 const MB = (bytes: number) => Math.round(bytes / 1024 / 1024);
 
@@ -49,21 +57,25 @@ export function PortalEreignisFormular({
   sperrHinweis: string | null;
   grenzen: AnlagenGrenzen;
 }) {
-  const [state, action, pending] = useActionState(meldeEreignis, null);
+  const { state, pending, formular } = useAktionsFormular(meldeEreignis);
   const [typ, setTyp] = useState<string | null>(null);
   const [titel, setTitel] = useState('');
   const [beschreibung, setBeschreibung] = useState('');
   const [datum, setDatum] = useState(heuteIso);
   const [dateien, setDateien] = useState<File[]>([]);
+  const ablage = useDateiAblage(setDateien, !darf || pending);
 
   const artOk = !!typ;
-  const detailsOk = titel.trim().length >= 5 && beschreibung.trim().length >= 10 && !!datum;
+  const detailsOk =
+    textLage(titel, 5, 200).ok &&
+    textLage(beschreibung, BESCHREIBUNG.min, BESCHREIBUNG.max).ok &&
+    !!datum;
   const anlagenProblem = anlagenHinweis(dateien, grenzen);
   const bereit = artOk && detailsOk && !anlagenProblem;
   const gewaehlt = kacheln.find((k) => k.code === typ);
 
   return (
-    <form action={action} className="col" style={{ gap: 16 }}>
+    <form {...formular} className="col" style={{ gap: 16 }}>
       <fieldset
         disabled={!darf || pending}
         style={{ border: 0, padding: 0, margin: 0, minWidth: 0, gap: 16 }}
@@ -146,6 +158,7 @@ export function PortalEreignisFormular({
                 type="date"
                 name="datum"
                 className="input"
+                min={FRUEHESTER_TAG}
                 style={{ width: 'auto' }}
                 value={datum}
                 onChange={(e) => setDatum(e.target.value)}
@@ -168,32 +181,30 @@ export function PortalEreignisFormular({
                 maxLength={200}
               />
             </div>
-            <div>
-              <label className="label-sm" htmlFor="p3-beschreibung">
-                Beschreibung
-              </label>
-              <textarea
-                id="p3-beschreibung"
-                name="beschreibung"
-                className="input"
-                placeholder="z. B. Wir verkaufen ab November zusätzlich Kochbücher über den eigenen Shop und Amazon …"
-                value={beschreibung}
-                onChange={(e) => setBeschreibung(e.target.value)}
-                required
-                minLength={10}
-                maxLength={4000}
-              />
-              <div className="hint">
-                Was ändert sich? Ab wann? Schätzung der Größenordnung, wenn bekannt.
-              </div>
-            </div>
+            <ZaehlerFeld
+              id="p3-beschreibung"
+              name="beschreibung"
+              label="Beschreibung"
+              labelClass="label-sm"
+              placeholder="z. B. Wir verkaufen ab November zusätzlich Kochbücher über den eigenen Shop und Amazon …"
+              wert={beschreibung}
+              onChange={setBeschreibung}
+              {...BESCHREIBUNG}
+              hinweis="Was ändert sich? Ab wann? Schätzung der Größenordnung, wenn bekannt."
+            />
             <div>
               <span className="label-sm">Anlagen (optional)</span>
               <label
                 className="upload-zone"
-                style={{ display: 'block', cursor: darf ? 'pointer' : 'not-allowed' }}
+                style={{
+                  display: 'block',
+                  cursor: darf ? 'pointer' : 'not-allowed',
+                  ...ablage.stil,
+                }}
+                {...ablage.flaeche}
               >
                 <input
+                  ref={ablage.feld}
                   type="file"
                   name="anlagen"
                   multiple

@@ -39,7 +39,7 @@ function ueberblick(k: UeberblickKontext): UeberblickKontext {
     zeitraum: k.zeitraum && nur(k.zeitraum, 'monat', 'monate'),
     risiken: k.risiken.map((r) => nur(r, 'id', 'code', 'ueberAppetit')),
     durchfuehrungen: k.durchfuehrungen.map((d) =>
-      nur(d, 'id', 'code', 'titel', 'periodeLabel', 'faelligAm', 'anzeige'),
+      nur(d, 'id', 'code', 'titel', 'periodeLabel', 'anlass', 'faelligAm', 'anzeige'),
     ),
     feststellungen: k.feststellungen.map((f) =>
       f.maskiert ? f : nur(f, 'maskiert', 'id', 'status', 'schwere', 'p153Offen'),

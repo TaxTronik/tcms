@@ -114,13 +114,14 @@ describe('Eigenständigkeit der kopierbaren Dateien', () => {
     expect(importe('fehler-basis.ts')).toEqual(['zod']);
   });
 
-  it('json.ts und zeichen.ts importieren nichts aus dem Paket', () => {
-    for (const datei of ['json.ts', 'zeichen.ts']) {
-      expect(
-        importe(datei).filter((z) => z.startsWith('.')),
-        datei,
-      ).toEqual([]);
-    }
+  it('json.ts importiert nichts aus dem Paket, zeichen.ts nur ./basis', () => {
+    const ausDemPaket = (datei: string) => importe(datei).filter((z) => z.startsWith('.'));
+    expect(ausDemPaket('json.ts')).toEqual([]);
+    expect(ausDemPaket('zeichen.ts')).toEqual(['./basis']);
+  });
+
+  it('basis.ts importiert nichts (auch Client-Komponenten laden es)', () => {
+    expect(importe('basis.ts')).toEqual([]);
   });
 });
 

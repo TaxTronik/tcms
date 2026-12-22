@@ -1,39 +1,11 @@
 'use client';
 
 import Link from 'next/link';
-import { useActionState, useState, type ReactNode } from 'react';
-import { useFormStatus } from 'react-dom';
+import { useState } from 'react';
 import type { Geschaeftsprofil } from '@tcms/domain';
-import type { Ergebnis } from '@/server/ergebnis';
 import { Icon } from '../icon';
+import { SubmitButton, useAktionsFormular, type Aktion } from '../ui/formular';
 import { ProfilFormular, type PersonInfo } from './profil-formular';
-
-type Aktion = (prev: Ergebnis, fd: FormData) => Promise<Ergebnis>;
-
-function Senden({
-  children,
-  className = 'btn-primary',
-  title,
-  disabled,
-}: {
-  children: ReactNode;
-  className?: string;
-  title?: string;
-  disabled?: boolean;
-}) {
-  const { pending } = useFormStatus();
-  return (
-    <button
-      type="submit"
-      className={className}
-      disabled={disabled || pending}
-      title={title}
-      aria-busy={pending}
-    >
-      {children}
-    </button>
-  );
-}
 
 /** „Profil ändern": neuer Profilstand mit Gültig-ab-Datum; Trigger laut Fachkonzept § 4/§ 7. */
 export function ProfilAenderung({
@@ -55,11 +27,13 @@ export function ProfilAenderung({
   abbrechen: string;
 }) {
   const [profil, setProfil] = useState(start);
-  const [state, formAction] = useActionState(aktion, null);
+  // Merkmal des Stands, aus dem die Felder stammen: Es folgt keinem später geladenen (TS-05).
+  const [gesehen] = useState(profilStandId);
+  const { state, formular } = useAktionsFormular(aktion);
   return (
-    <form action={formAction}>
+    <form {...formular}>
       <input type="hidden" name="mandantId" value={mandantId} />
-      <input type="hidden" name="profilStandId" value={profilStandId} />
+      <input type="hidden" name="profilStandId" value={gesehen} />
       <input type="hidden" name="profil" value={JSON.stringify(profil)} />
       <div className="p-4">
         <ProfilFormular
@@ -109,9 +83,9 @@ export function ProfilAenderung({
         <Link href={abbrechen} className="btn-secondary">
           Abbrechen
         </Link>
-        <Senden>
+        <SubmitButton>
           <Icon name="Save" className="tx-icon-xs" /> Neuen Profilstand anlegen
-        </Senden>
+        </SubmitButton>
       </div>
     </form>
   );
@@ -133,9 +107,9 @@ export function RisikoAufnehmen({
   grund?: string;
   label?: string;
 }) {
-  const [state, formAction] = useActionState(aktion, null);
+  const { state, formular } = useAktionsFormular(aktion);
   return (
-    <form action={formAction} className="col-s" style={{ alignItems: 'flex-end' }}>
+    <form {...formular} className="col-s" style={{ alignItems: 'flex-end' }}>
       <input type="hidden" name="mandantId" value={mandantId} />
       <input type="hidden" name="code" value={code} />
       {state?.ok ? (
@@ -143,13 +117,13 @@ export function RisikoAufnehmen({
           <Icon name="Check" className="tx-icon-xs" /> aufgenommen
         </span>
       ) : (
-        <Senden
+        <SubmitButton
           className="btn-secondary btn-tiny"
           disabled={!darf}
           title={darf ? `${code} mit Katalogkontrollen ins Inventar aufnehmen` : grund}
         >
           <Icon name="Plus" className="tx-icon-xs" /> {label}
-        </Senden>
+        </SubmitButton>
       )}
       {state?.fehler ? (
         <span

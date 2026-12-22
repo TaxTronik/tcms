@@ -118,9 +118,13 @@ für KI-Werkzeuge.
   `akteurProfil`, `signiereMitProfil`, `pruefeMitProfil`; `signatur.ts` bindet
   nur das Profil des Tax-CMS), `fehler-basis.ts` (Statuscodes, Fehlerobjekt und
   Umschlag über zwei Grundlisten, `DienstFehlerBasis`; `fehler.ts` bindet die
-  Listen des Tax-CMS), `json.ts` und `zeichen.ts`. Der fibu-Dienst übernimmt sie
-  als vendorte Kopie; sie importieren deshalb nichts aus diesem Paket außer
-  `./json` (`__tests__/akteur-jws.test.ts` prüft das).
+  Listen des Tax-CMS), `json.ts`, `zeichen.ts` und `basis.ts`. Der fibu-Dienst
+  übernimmt sie als vendorte Kopie; sie importieren deshalb aus diesem Paket nur
+  `./json` (`akteur-jws.ts`) und `./basis` (`zeichen.ts`);
+  `__tests__/akteur-jws.test.ts` prüft das.
+  `src/basis.ts` (Subpfad `@tcms/contract/basis`) enthält Regeln ohne jeden Import
+  (`sichtbareLaenge`, `FRUEHESTER_TAG`, `FRUEHESTER_MONAT`) und ist das Einzige,
+  was Client-Komponenten aus dem Vertrag laden.
 - `apps/api` – interner HTTP-Dienst (Hono auf Node 24) für die kanzleikonsole:
   `erzeugeApp(deps)` mit Authentifizierungskette, Routentabelle
   (`routen.ts`, Mandantenbindung, Abgleich mit dem Endpunktregister),
@@ -155,6 +159,18 @@ für KI-Werkzeuge.
     Mandanten des Objekts (wie `cli`); Regeln stehen nur in `packages/service`.
   - `src/components/ui/*` – gemeinsame Bausteine (Badges, Heatmap, Drawer,
     Begründungsdialog, Stichtag-Selektor, Visualisierungen).
+  - Formulare und Dialoge nur über diese Bausteine (statisch geprüft in
+    `oberflaeche.test.ts`, außer Ablage und `GeladenerStand`): Absenden über `AktionsForm` bzw. `useAktionsFormular`
+    (`formular.tsx`; `<form action>` allein leert die Felder auch nach einer
+    Ablehnung), Dialoge und Drawer über `Ebene`/`Modal` (`dialog.tsx`,
+    `<dialog>` mit `showModal`, kein eigener Tastatur-Listener), Beträge über
+    `Betragsfeld` (nie `type="number"`), mehrzeilige Texte mit Zähler über
+    `ZaehlerFeld` (kein `maxLength`), Dateien über `useDateiAblage`, `min` an
+    jedem Datums- und Monatsfeld. Felder und das Merkmal des gesehenen Stands
+    (`bisher`, `standId`) stehen gemeinsam in `GeladenerStand`: Ein nachgeladener
+    Stand ersetzt entweder beide oder keines.
+  - Actions lesen Freitexte nur mit `feld` (`src/server/formular.ts`, CRLF → LF)
+    und kürzen Texte nie; Überlanges wird gemeldet.
 
 ## Fachliche Regeln (verbindlich)
 

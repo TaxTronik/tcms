@@ -6,11 +6,9 @@
 // =============================================================================
 
 import { z } from 'zod';
+import { FRUEHESTER_MONAT, FRUEHESTER_TAG } from './basis';
 
-/** Frühester Tag: Stichtage, Fristen, Ereignis- und Datenstände. */
-export const FRUEHESTER_TAG = '1990-01-01';
-/** Frühester Monat: Ein Lager oder eine Registrierung kann lange bestehen. */
-export const FRUEHESTER_MONAT = '1900-01';
+export { FRUEHESTER_MONAT, FRUEHESTER_TAG };
 
 /** Kalendertag `YYYY-MM-DD` einer Eingabe: gültiger Tag ab `FRUEHESTER_TAG`. */
 export const KalendertagSchema = z.iso

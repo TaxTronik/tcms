@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { FRUEHESTER_TAG } from '@tcms/contract';
 import {
   EREIGNIS_QUELLE_LABEL,
   EREIGNIS_STATUS_BADGE,
@@ -171,6 +172,7 @@ export default async function EreignisseSeite({
           className="input"
           style={{ width: 'auto' }}
           required
+          min={FRUEHESTER_TAG}
           defaultValue={seite.heuteIso}
         />
       </div>

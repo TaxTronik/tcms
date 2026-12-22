@@ -4,7 +4,9 @@ import { useState } from 'react';
 import { ShieldAlert, ShieldCheck, TriangleAlert } from 'lucide-react';
 import type { Paragraph153Entscheidung } from '@tcms/domain';
 import { entscheideP153 } from '@/server/actions/feststellungen';
-import { AktionsForm, SubmitButton } from '../ui/client';
+import { AktionsForm, GeladenerStand, SubmitButton } from '../ui/client';
+import { textLage, zaehlerText } from '../ui/text';
+import { ZaehlerFeld } from '../ui/textfeld';
 import { Gesperrt } from './dialog';
 
 export interface P153Option {
@@ -22,7 +24,8 @@ export interface P153Ergebnis {
   beleg: string;
 }
 
-const MIN = 30;
+/** Länge der Begründung laut Vertrag. */
+const BEGRUENDUNG = { min: 30, max: 4000 };
 
 /**
  * Fristfeld, für alle Optionen gleich benannt. Gesperrt mit Tooltip, sobald
@@ -99,6 +102,13 @@ export function P153Block({
 }) {
   const [wahl, setWahl] = useState<Paragraph153Entscheidung | null>(null);
   const [text, setText] = useState('');
+  const lage = textLage(text, BEGRUENDUNG.min, BEGRUENDUNG.max);
+  // Nach einer Entscheidung („weitere Klärung“ lässt den Block offen) und mit einem neu geladenen
+  // Stand: keine Vorauswahl aus dem vorherigen.
+  const leeren = () => {
+    setWahl(null);
+    setText('');
+  };
   const mitFrist = optionen.find((o) => o.wert === wahl)?.mitFrist ?? null;
   const gesperrt = !darf;
   const rot = { border: '#f3cdc7', bg: '#fbeae8', text: '#b42318' };
@@ -175,10 +185,12 @@ export function P153Block({
                 <span>{sperrHinweis}</span>
               </div>
             ) : null}
-            <AktionsForm action={entscheideP153}>
+            <AktionsForm action={entscheideP153} onErfolg={leeren}>
               <input type="hidden" name="mandantId" value={mandantId} />
               <input type="hidden" name="id" value={feststellungId} />
-              <input type="hidden" name="bisher" value={bisher ?? ''} />
+              <GeladenerStand stand={bisher ?? ''} onLaden={leeren}>
+                <input type="hidden" name="bisher" value={bisher ?? ''} />
+              </GeladenerStand>
               <fieldset
                 disabled={gesperrt}
                 style={{ border: 0, padding: 0, margin: 0 }}
@@ -237,22 +249,16 @@ export function P153Block({
                 </div>
                 <div className="g12 mt-3" style={{ gap: 12 }}>
                   <div className="gc-8">
-                    <label className="label-sm" htmlFor={`p153-begruendung-${feststellungId}`}>
-                      Begründung <span className="text-muted">(mindestens {MIN} Zeichen)</span>
-                    </label>
-                    <textarea
+                    <ZaehlerFeld
                       id={`p153-begruendung-${feststellungId}`}
                       name="begruendung"
-                      className="input"
+                      label="Begründung"
+                      labelClass="label-sm"
                       placeholder="Begründung der Entscheidung (Pflichtfeld)"
-                      value={text}
-                      onChange={(e) => setText(e.target.value)}
-                      minLength={MIN}
-                      required
+                      wert={text}
+                      onChange={setText}
+                      {...BEGRUENDUNG}
                     />
-                    <div className="hint mono" style={{ textAlign: 'right' }}>
-                      {text.trim().length}/{MIN}
-                    </div>
                   </div>
                   <P153Frist
                     feldId={`p153-frist-${feststellungId}`}
@@ -267,12 +273,14 @@ export function P153Block({
                         ? (sperrGrund ?? 'gesperrt')
                         : !wahl
                           ? 'Bitte eine der vier Optionen wählen'
-                          : text.trim().length < MIN
-                            ? `Begründung mit mindestens ${MIN} Zeichen`
-                            : null
+                          : lage.zuKurz
+                            ? `Begründung mit mindestens ${BEGRUENDUNG.min} Zeichen`
+                            : lage.zuLang
+                              ? `Begründung: ${zaehlerText(lage, BEGRUENDUNG.min, BEGRUENDUNG.max)}`
+                              : null
                     }
                   >
-                    <SubmitButton disabled={gesperrt || !wahl || text.trim().length < MIN}>
+                    <SubmitButton disabled={gesperrt || !wahl || !lage.ok}>
                       Entscheidung dokumentieren
                     </SubmitButton>
                   </Gesperrt>

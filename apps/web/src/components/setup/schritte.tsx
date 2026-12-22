@@ -8,9 +8,13 @@ import {
   type GovernanceTyp,
   type Klasse,
 } from '@tcms/domain';
-import type { Ergebnis } from '@/server/ergebnis';
+import { FRUEHESTER_TAG } from '@tcms/contract/basis';
 import { Icon } from '../icon';
 import { GtBadge, KlasseBadge } from '../ui/badges';
+import { Betragsfeld } from '../ui/betragsfeld';
+import { BEGRUENDUNG_MAX, textLage } from '../ui/text';
+import type { Aktion } from '../ui/formular';
+import { ZaehlerFeld } from '../ui/textfeld';
 import { ProfilFormular, TextChips, type PersonInfo } from '../profil/profil-formular';
 import {
   dauerText,
@@ -21,8 +25,6 @@ import {
   type SetupEntwurf,
 } from './anzeige';
 import { SetupForm } from './setup-form';
-
-type Aktion = (prev: Ergebnis, fd: FormData) => Promise<Ergebnis>;
 
 interface Basis {
   aktion: Aktion;
@@ -139,6 +141,7 @@ export function SchrittTeilbereich({
               <input
                 id="stichtag"
                 type="date"
+                min={FRUEHESTER_TAG}
                 className="input"
                 style={{ width: 'auto' }}
                 value={zr.angemessenheitStichtag}
@@ -152,6 +155,7 @@ export function SchrittTeilbereich({
               <input
                 id="wirksam-ab"
                 type="date"
+                min={FRUEHESTER_TAG}
                 className="input"
                 style={{ width: 'auto' }}
                 value={zr.wirksamAb}
@@ -165,6 +169,7 @@ export function SchrittTeilbereich({
               <input
                 id="wirksam-bis"
                 type="date"
+                min={FRUEHESTER_TAG}
                 className="input"
                 style={{ width: 'auto' }}
                 value={zr.wirksamBis}
@@ -237,6 +242,9 @@ export function SchrittProfil({
 // ---------------------------------------------------------------------------
 // Schritt 3: Compliance-Ziele
 // ---------------------------------------------------------------------------
+
+/** Obergrenze der Wesentlichkeitsgrenze laut Vertrag. */
+const MAX_WESENTLICHKEIT_EUR = 1e9;
 
 const APPETITE: Appetit[] = ['MITTEL', 'HOCH', 'GERING'];
 
@@ -318,20 +326,14 @@ export function SchrittZiele({
                       Wesentlichkeitsgrenze
                     </label>
                     <span className="row-s">
-                      <input
+                      <Betragsfeld
                         id={`w-${z.key}`}
-                        type="number"
-                        min={0}
-                        step={100}
-                        className="input mono"
-                        style={{ width: 120, textAlign: 'right' }}
-                        value={z.wesentlichkeitEur}
-                        onChange={(e) =>
-                          aendere(z.key, {
-                            wesentlichkeitEur:
-                              e.target.value === '' ? 0 : Math.round(Number(e.target.value)),
-                          })
-                        }
+                        ganzeEuro
+                        max={MAX_WESENTLICHKEIT_EUR}
+                        breite={140}
+                        style={{ textAlign: 'right' }}
+                        wert={z.wesentlichkeitEur}
+                        onWert={(n) => aendere(z.key, { wesentlichkeitEur: n ?? 0 })}
                       />
                       <span className="text-sm text-muted">€</span>
                     </span>
@@ -504,7 +506,9 @@ export function SchrittRisiken({
             <tbody>
               {zeilen.map((z) => {
                 const r = risiken[z.code]!;
-                const zuKurz = !r.uebernehmen && r.begruendung.trim().length < MIN_BEGRUENDUNG;
+                const zuKurz =
+                  !r.uebernehmen &&
+                  textLage(r.begruendung, MIN_BEGRUENDUNG, BEGRUENDUNG_MAX).zuKurz;
                 return (
                   <tr key={z.code}>
                     <td style={{ verticalAlign: 'top' }}>
@@ -524,8 +528,7 @@ export function SchrittRisiken({
                       </span>
                       {!r.uebernehmen ? (
                         <div className="mt-2">
-                          <textarea
-                            className="input"
+                          <ZaehlerFeld
                             rows={2}
                             style={{
                               fontSize: 13,
@@ -535,21 +538,19 @@ export function SchrittRisiken({
                             }}
                             placeholder={`Begründung der Ablehnung (mindestens ${MIN_BEGRUENDUNG} Zeichen)`}
                             aria-label={`Begründung der Ablehnung ${z.code}`}
-                            value={r.begruendung}
-                            onChange={(e) => setze(z.code, { begruendung: e.target.value })}
+                            wert={r.begruendung}
+                            onChange={(t) => setze(z.code, { begruendung: t })}
+                            min={MIN_BEGRUENDUNG}
+                            max={BEGRUENDUNG_MAX}
+                            required={false}
+                            fussClass="row-between text-11 text-muted mt-1"
+                            hinweis={
+                              <span style={zuKurz ? { color: '#b42318' } : undefined}>
+                                Ablehnen erfordert eine Begründung; sie wird mit Name und Zeitpunkt
+                                protokolliert.
+                              </span>
+                            }
                           />
-                          <div className="row-between text-11 mt-1">
-                            <span
-                              className={zuKurz ? '' : 'text-muted'}
-                              style={zuKurz ? { color: '#b42318' } : undefined}
-                            >
-                              Ablehnen erfordert eine Begründung; sie wird mit Name und Zeitpunkt
-                              protokolliert.
-                            </span>
-                            <span className="mono text-muted">
-                              {r.begruendung.trim().length}/{MIN_BEGRUENDUNG}
-                            </span>
-                          </div>
                         </div>
                       ) : null}
                     </td>

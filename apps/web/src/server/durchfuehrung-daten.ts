@@ -1,6 +1,14 @@
 import 'server-only';
 import { randomUUID } from 'node:crypto';
-import { DF_MIN_BEGRUENDUNG, DienstFehler, type PersonAkteur } from '@tcms/contract';
+import {
+  DF_MAX_BEGRUENDUNG,
+  DF_MAX_ERGEBNIS_KOMMENTAR,
+  DF_MAX_SCHRITT_KOMMENTAR,
+  DF_MAX_WERT_BEMERKUNG,
+  DF_MIN_BEGRUENDUNG,
+  DienstFehler,
+  type PersonAkteur,
+} from '@tcms/contract';
 import { leseDatei } from '@tcms/db/demo-ablage';
 import type { AnzeigeStatus, Kennzahl, Klasse, Werte, WertEintrag } from '@tcms/domain';
 import {
@@ -19,12 +27,13 @@ import {
   type NachweisVerweis,
 } from '@tcms/service';
 import { MAX_DATEI_BYTES, parseDezimal } from '@/components/durchfuehrung/werte';
+import { textLage, zaehlerText } from '@/components/ui/text';
 import { aktualisiereMandant } from './aktion';
 import { DEMO_PORTS, demoAblage, demoPersonen, zustaendigkeit } from './demo';
 import type { Ergebnis } from './ergebnis';
 import { brauchtKanzleiFuer, brauchtPortal } from './sitzung';
 import { dateinameBereinigt, mimeBereinigt } from './dateien';
-import { ausHistorischemStand } from './formular';
+import { ausHistorischemStand, feld as text } from './formular';
 
 // =============================================================================
 // Kontrolldurchführung (S8, P2) in der Demo: dünne Hülle um @tcms/service.
@@ -433,10 +442,7 @@ export function pruefungAus(d: DurchfuehrungDetail): EinreichPruefung {
 // Helfer der Server Actions
 // ---------------------------------------------------------------------------
 
-export function text(fd: FormData, key: string): string {
-  const v = fd.get(key);
-  return typeof v === 'string' ? v : '';
-}
+export { text };
 
 /**
  * Fehler des Service als Meldung der Action. Nicht sichtbare Objekte ergeben
@@ -500,7 +506,20 @@ export function leseNachweisdatei(n: Pick<NachweisVerweis, 'sha256'>): Promise<B
 const NUR_AKTUELL = 'Änderungen nur im aktuellen Stand möglich';
 const NICHT_GEFUNDEN_KANZLEI = 'Durchführung nicht gefunden.';
 const NICHT_GEFUNDEN_PORTAL = 'Diese Aufgabe wurde nicht gefunden.';
-const ZU_KURZ = `Bitte eine Begründung mit mindestens ${DF_MIN_BEGRUENDUNG} Zeichen angeben.`;
+
+/**
+ * Begründung einer Durchführung aus dem Formular (30 bis 4.000 Zeichen, wie der
+ * Zähler am Feld). Zu lange Texte werden gemeldet, nie gekürzt (Befund 58).
+ */
+export function leseBegruendung(
+  fd: FormData,
+  zuKurz = `Bitte eine Begründung mit mindestens ${DF_MIN_BEGRUENDUNG} Zeichen angeben.`,
+): { begruendung: string; fehler: string | null } {
+  const begruendung = text(fd, 'begruendung').trim();
+  const lage = textLage(begruendung, DF_MIN_BEGRUENDUNG, DF_MAX_BEGRUENDUNG);
+  const zuLang = `Begründung: ${zaehlerText(lage, DF_MIN_BEGRUENDUNG, DF_MAX_BEGRUENDUNG)}.`;
+  return { begruendung, fehler: lage.zuLang ? zuLang : lage.zuKurz ? zuKurz : null };
+}
 
 /** Akteur und Mandant der Handlung: Kanzlei mit Bezug auf den Mandanten des Formulars, Portal mit eigenem Mandanten. */
 export interface Handlung {
@@ -565,14 +584,25 @@ export async function speichernAls(h: Handlung, fd: FormData): Promise<Ergebnis>
     return alsErgebnis(e, h.nichtGefunden);
   }
   const einreichen = text(fd, 'absicht') === 'einreichen';
+  const zuLang: string[] = [];
+  /** Freitext bis zur Grenze des Vertrags; Überlanges wird gemeldet, nicht gekürzt. */
+  const freitext = (name: string, label: string, max: number) => {
+    const t = text(fd, name).trim();
+    if (t.length > max) zuLang.push(`${label} (${zaehlerText(textLage(t, 0, max), 0, max)})`);
+    return t;
+  };
   const schritte = d.schritte.map((_, i) => ({
     erledigt: fd.get(`schritt_${i}_erledigt`) === 'on',
-    kommentar: text(fd, `schritt_${i}_kommentar`).trim().slice(0, 2000),
+    kommentar: freitext(
+      `schritt_${i}_kommentar`,
+      `Kommentar zu Schritt ${i + 1}`,
+      DF_MAX_SCHRITT_KOMMENTAR,
+    ),
   }));
   const werte: { key: string; wert: number | null; bemerkung: string; erklaert: boolean }[] = [];
   const unlesbar: string[] = [];
   for (const k of d.kontrolle.kennzahlen) {
-    const bemerkung = text(fd, `bemerkung_${k.key}`).trim().slice(0, 1000);
+    const bemerkung = freitext(`bemerkung_${k.key}`, `Bemerkung ${k.label}`, DF_MAX_WERT_BEMERKUNG);
     const erklaert = fd.get(`erklaert_${k.key}`) === 'on';
     if (k.differenzAus) {
       werte.push({ key: k.key, wert: null, bemerkung, erklaert });
@@ -586,7 +616,9 @@ export async function speichernAls(h: Handlung, fd: FormData): Promise<Ergebnis>
     return { fehler: `Bitte Beträge im Format 1.234,56 eingeben: ${unlesbar.join(', ')}.` };
   const e = text(fd, 'ergebnis');
   const ergebnis = e === 'OHNE_BEFUND' || e === 'MIT_BEFUND' ? e : null;
-  const ergebnisKommentar = text(fd, 'ergebnisKommentar').trim().slice(0, 4000) || null;
+  const ergebnisKommentar =
+    freitext('ergebnisKommentar', 'Kommentar zum Ergebnis', DF_MAX_ERGEBNIS_KOMMENTAR) || null;
+  if (zuLang.length) return { fehler: `Bitte kürzen: ${zuLang.join(', ')}.` };
 
   // Gesehener Stand aus dem Formular (TS-05): Hat inzwischen jemand anderes
   // gespeichert, meldet der Service einen Konflikt statt zu überschreiben.
@@ -696,8 +728,8 @@ export async function entfernenAls(h: Handlung, fd: FormData): Promise<Ergebnis>
 
 /** Zurückweisen (Kanzlei-Prüfer:in) bzw. Zurückgeben (zweite Person beim Mandanten). */
 export async function zurueckweisenAls(h: Handlung, fd: FormData): Promise<Ergebnis> {
-  const begruendung = text(fd, 'begruendung').trim().slice(0, 4000);
-  if (begruendung.length < DF_MIN_BEGRUENDUNG) return { fehler: ZU_KURZ };
+  const { begruendung, fehler } = leseBegruendung(fd);
+  if (fehler) return { fehler };
   return handeln(h, fd, async (ctx, ziel) => {
     await dienstWeiseZurueck(ctx, { ...ziel, begruendung });
     return {

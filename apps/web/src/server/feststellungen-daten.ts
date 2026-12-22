@@ -15,6 +15,7 @@ import {
 import { aktualisiereMandant } from './aktion';
 import { DEMO_PORTS } from './demo';
 import type { Ergebnis } from './ergebnis';
+import { feld } from './formular';
 import { demoAkteur } from './sitzung';
 
 // =============================================================================
@@ -66,11 +67,7 @@ export function kontrollCode(text: string): string | null {
 
 const PRUEFEN = 'Bitte die Eingaben prüfen.';
 
-/** Text eines Formularfelds (leer, wenn nicht vorhanden oder keine Zeichenkette). */
-export function feld(fd: FormData, name: string): string {
-  const v = fd.get(name);
-  return typeof v === 'string' ? v : '';
-}
+export { feld };
 
 /** Leeres Feld → nicht angegeben. */
 export function optional(fd: FormData, name: string): string | undefined {

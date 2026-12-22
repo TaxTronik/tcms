@@ -150,7 +150,8 @@ describe.skipIf(!AKTIV)('Demo-Actions Einrichtung, Beschreibung, Freigaben', () 
       versionId,
       key: 'ziele',
       struktur,
-      text_0: 'Unsere Ziele.',
+      // Der Browser übermittelt Zeilenumbrüche als CRLF; gespeichert wird LF.
+      text_0: 'Unsere Ziele.\r\nZweite Zeile.',
       entfernen_1: 'on',
     };
     const bisher = geladen.abschnittMerkmale!.find((x) => x.key === 'ziele')!.sha256;
@@ -200,7 +201,7 @@ describe.skipIf(!AKTIV)('Demo-Actions Einrichtung, Beschreibung, Freigaben', () 
       letzteBearbeitung: DEMO_IDS.leon,
     });
     const ziele = v.abschnitte.find((a) => a.key === 'ziele')!;
-    expect(ziele.bloecke).toEqual([{ typ: 'text', text: 'Unsere Ziele.' }]);
+    expect(ziele.bloecke).toEqual([{ typ: 'text', text: 'Unsere Ziele.\nZweite Zeile.' }]);
   });
 
   it('Portal: Code im Postausgang (ID-Adresse), falscher Code zählt, richtiger Code gibt frei', async () => {

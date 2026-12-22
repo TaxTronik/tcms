@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { notFound } from 'next/navigation';
+import { DF_MAX_BEGRUENDUNG } from '@tcms/contract';
 import {
   ANZEIGE_BADGE,
   fmtDatum,
@@ -425,6 +426,7 @@ export default async function Kontrollaufgabe({
                     titel="Zur Überarbeitung zurückgeben"
                     hinweis="Bitte beschreiben Sie, was fehlt oder zu korrigieren ist. Die Anlagen werden für die Überarbeitung wieder freigegeben."
                     action={gibAufgabeZurueck}
+                    max={DF_MAX_BEGRUENDUNG}
                     felder={felder}
                     bestaetigen="Zurückgeben"
                     vierAugen={false}

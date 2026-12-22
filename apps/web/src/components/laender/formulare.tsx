@@ -1,7 +1,9 @@
 import Link from 'next/link';
+import { FRUEHESTER_MONAT, FRUEHESTER_TAG, MAX_LAND_EUR } from '@tcms/contract';
 import { EU_LAENDER, isoDatum, LAND_NAME } from '@tcms/domain';
 import { Icon } from '@/components/icon';
-import { AktionsForm, SubmitButton } from '@/components/ui/client';
+import { Betragsfeld } from '@/components/ui/betragsfeld';
+import { AktionsForm, GeladenerStand, SubmitButton } from '@/components/ui/client';
 import { landHinzufuegen, speichereLaender, speichereLandStand } from '@/server/actions/laender';
 import type { LandView } from '@/server/kontext';
 
@@ -35,14 +37,11 @@ function Felder({ w, heute, ip }: { w: Werte; heute: string; ip: string }) {
         <label className="label-sm" htmlFor={`${ip}-fernverkaeufeLfdEur`}>
           Fernverkäufe lfd. Jahr (€)
         </label>
-        <input
+        <Betragsfeld
           id={`${ip}-fernverkaeufeLfdEur`}
           name="fernverkaeufeLfdEur"
-          className="input mono"
-          type="number"
-          min={0}
-          step="0.01"
-          defaultValue={w.fernverkaeufeLfdEur}
+          max={MAX_LAND_EUR}
+          wert={w.fernverkaeufeLfdEur}
           required
         />
       </div>
@@ -50,14 +49,11 @@ function Felder({ w, heute, ip }: { w: Werte; heute: string; ip: string }) {
         <label className="label-sm" htmlFor={`${ip}-fernverkaeufeVorjahrEur`}>
           Fernverkäufe Vorjahr (€)
         </label>
-        <input
+        <Betragsfeld
           id={`${ip}-fernverkaeufeVorjahrEur`}
           name="fernverkaeufeVorjahrEur"
-          className="input mono"
-          type="number"
-          min={0}
-          step="0.01"
-          defaultValue={w.fernverkaeufeVorjahrEur}
+          max={MAX_LAND_EUR}
+          wert={w.fernverkaeufeVorjahrEur}
           required
         />
       </div>
@@ -70,6 +66,7 @@ function Felder({ w, heute, ip }: { w: Werte; heute: string; ip: string }) {
           name="lagerSeit"
           className="input"
           type="month"
+          min={FRUEHESTER_MONAT}
           defaultValue={w.lagerSeit ?? ''}
         />
         <div className="hint">leer = kein Lager im Land</div>
@@ -83,6 +80,7 @@ function Felder({ w, heute, ip }: { w: Werte; heute: string; ip: string }) {
           name="steuersaetzeGeprueftAm"
           className="input"
           type="date"
+          min={FRUEHESTER_TAG}
           max={heute}
           defaultValue={w.steuersaetzeGeprueftAm ? isoDatum(w.steuersaetzeGeprueftAm) : ''}
         />
@@ -126,7 +124,7 @@ function StandFeld({ heute, min, ip }: { heute: string; min?: string; ip: string
         className="input"
         type="date"
         max={heute}
-        min={min}
+        min={min ?? FRUEHESTER_TAG}
         defaultValue={heute}
         required
         style={{ maxWidth: 200 }}
@@ -154,10 +152,12 @@ export function LandStandForm({
     >
       <input type="hidden" name="mandantId" value={mandantId} />
       <input type="hidden" name="land" value={land.land} />
-      {/* Gesehener Stand: ein inzwischen erfasster wird nicht ungesehen überschrieben. */}
-      <input type="hidden" name="gesehenerStandId" value={land.id} />
-      <StandFeld heute={heute} min={isoDatum(land.stand)} ip="drawer" />
-      <Felder w={land} heute={heute} ip="drawer" />
+      <GeladenerStand stand={land.id}>
+        {/* Gesehener Stand: ein inzwischen erfasster wird nicht ungesehen überschrieben. */}
+        <input type="hidden" name="gesehenerStandId" value={land.id} />
+        <StandFeld heute={heute} min={isoDatum(land.stand)} ip="drawer" />
+        <Felder w={land} heute={heute} ip="drawer" />
+      </GeladenerStand>
       <div
         className="form-actions"
         style={{ justifyContent: 'space-between', alignItems: 'center' }}
@@ -204,6 +204,7 @@ export function SammelErfassung({
             name="stand"
             className="input"
             type="date"
+            min={FRUEHESTER_TAG}
             max={heute}
             defaultValue={heute}
             required
@@ -211,108 +212,107 @@ export function SammelErfassung({
           />
         </span>
       </div>
-      <div className="tbl-scroll">
-        <table className="tbl">
-          <thead>
-            <tr>
-              <th>Land</th>
-              <th className="td-num">Fernverkäufe lfd. Jahr (€)</th>
-              <th className="td-num">Vorjahr (€)</th>
-              <th>Lager seit</th>
-              <th>OSS</th>
-              <th>Lokale USt-Nr.</th>
-              <th>ZM-relevant</th>
-              <th>Steuersätze geprüft am</th>
-            </tr>
-          </thead>
-          <tbody>
-            {laender.map((l) => (
-              <tr key={l.land}>
-                <td style={{ padding: '8px 16px' }}>
-                  <input type="hidden" name="land" value={l.land} />
-                  <input type="hidden" name={`${l.land}.gesehenerStandId`} value={l.id} />
-                  <span className="text-sm font-m">{l.land}</span>{' '}
-                  <span className="text-xs text-muted">{LAND_NAME[l.land] ?? ''}</span>
-                </td>
-                <td style={{ padding: '8px 12px' }}>
-                  <input
-                    aria-label={`${l.land} Fernverkäufe lfd. Jahr`}
-                    name={`${l.land}.fernverkaeufeLfdEur`}
-                    className="input mono"
-                    type="number"
-                    min={0}
-                    step="0.01"
-                    defaultValue={l.fernverkaeufeLfdEur}
-                    style={{ ...KLEIN, textAlign: 'right', minWidth: 120 }}
-                  />
-                </td>
-                <td style={{ padding: '8px 12px' }}>
-                  <input
-                    aria-label={`${l.land} Fernverkäufe Vorjahr`}
-                    name={`${l.land}.fernverkaeufeVorjahrEur`}
-                    className="input mono"
-                    type="number"
-                    min={0}
-                    step="0.01"
-                    defaultValue={l.fernverkaeufeVorjahrEur}
-                    style={{ ...KLEIN, textAlign: 'right', minWidth: 110 }}
-                  />
-                </td>
-                <td style={{ padding: '8px 12px' }}>
-                  <input
-                    aria-label={`${l.land} Lager seit`}
-                    name={`${l.land}.lagerSeit`}
-                    className="input"
-                    type="month"
-                    defaultValue={l.lagerSeit ?? ''}
-                    style={{ ...KLEIN, minWidth: 130 }}
-                  />
-                </td>
-                <td style={{ padding: '8px 12px' }}>
-                  <input
-                    aria-label={`${l.land} OSS`}
-                    type="checkbox"
-                    className="checkbox"
-                    name={`${l.land}.oss`}
-                    defaultChecked={l.oss}
-                  />
-                </td>
-                <td style={{ padding: '8px 12px' }}>
-                  <input
-                    aria-label={`${l.land} lokale USt-Nr.`}
-                    type="checkbox"
-                    className="checkbox"
-                    name={`${l.land}.lokaleUstNr`}
-                    defaultChecked={l.lokaleUstNr}
-                  />
-                </td>
-                <td style={{ padding: '8px 12px' }}>
-                  <input
-                    aria-label={`${l.land} ZM-relevant`}
-                    type="checkbox"
-                    className="checkbox"
-                    name={`${l.land}.zmRelevant`}
-                    defaultChecked={l.zmRelevant}
-                  />
-                </td>
-                <td style={{ padding: '8px 12px' }}>
-                  <input
-                    aria-label={`${l.land} Steuersätze geprüft am`}
-                    name={`${l.land}.steuersaetzeGeprueftAm`}
-                    className="input"
-                    type="date"
-                    max={heute}
-                    defaultValue={
-                      l.steuersaetzeGeprueftAm ? isoDatum(l.steuersaetzeGeprueftAm) : ''
-                    }
-                    style={{ ...KLEIN, minWidth: 130 }}
-                  />
-                </td>
+      {/* Felder und gesehene Stände aller Länder gemeinsam. */}
+      <GeladenerStand stand={laender.map((l) => l.id).join()}>
+        <div className="tbl-scroll">
+          <table className="tbl">
+            <thead>
+              <tr>
+                <th>Land</th>
+                <th className="td-num">Fernverkäufe lfd. Jahr (€)</th>
+                <th className="td-num">Vorjahr (€)</th>
+                <th>Lager seit</th>
+                <th>OSS</th>
+                <th>Lokale USt-Nr.</th>
+                <th>ZM-relevant</th>
+                <th>Steuersätze geprüft am</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {laender.map((l) => (
+                <tr key={l.land}>
+                  <td style={{ padding: '8px 16px' }}>
+                    <input type="hidden" name="land" value={l.land} />
+                    <input type="hidden" name={`${l.land}.gesehenerStandId`} value={l.id} />
+                    <span className="text-sm font-m">{l.land}</span>{' '}
+                    <span className="text-xs text-muted">{LAND_NAME[l.land] ?? ''}</span>
+                  </td>
+                  <td style={{ padding: '8px 12px' }}>
+                    <Betragsfeld
+                      aria-label={`${l.land} Fernverkäufe lfd. Jahr`}
+                      name={`${l.land}.fernverkaeufeLfdEur`}
+                      max={MAX_LAND_EUR}
+                      wert={l.fernverkaeufeLfdEur}
+                      style={{ ...KLEIN, textAlign: 'right', minWidth: 120 }}
+                    />
+                  </td>
+                  <td style={{ padding: '8px 12px' }}>
+                    <Betragsfeld
+                      aria-label={`${l.land} Fernverkäufe Vorjahr`}
+                      name={`${l.land}.fernverkaeufeVorjahrEur`}
+                      max={MAX_LAND_EUR}
+                      wert={l.fernverkaeufeVorjahrEur}
+                      style={{ ...KLEIN, textAlign: 'right', minWidth: 110 }}
+                    />
+                  </td>
+                  <td style={{ padding: '8px 12px' }}>
+                    <input
+                      aria-label={`${l.land} Lager seit`}
+                      name={`${l.land}.lagerSeit`}
+                      className="input"
+                      type="month"
+                      min={FRUEHESTER_MONAT}
+                      defaultValue={l.lagerSeit ?? ''}
+                      style={{ ...KLEIN, minWidth: 130 }}
+                    />
+                  </td>
+                  <td style={{ padding: '8px 12px' }}>
+                    <input
+                      aria-label={`${l.land} OSS`}
+                      type="checkbox"
+                      className="checkbox"
+                      name={`${l.land}.oss`}
+                      defaultChecked={l.oss}
+                    />
+                  </td>
+                  <td style={{ padding: '8px 12px' }}>
+                    <input
+                      aria-label={`${l.land} lokale USt-Nr.`}
+                      type="checkbox"
+                      className="checkbox"
+                      name={`${l.land}.lokaleUstNr`}
+                      defaultChecked={l.lokaleUstNr}
+                    />
+                  </td>
+                  <td style={{ padding: '8px 12px' }}>
+                    <input
+                      aria-label={`${l.land} ZM-relevant`}
+                      type="checkbox"
+                      className="checkbox"
+                      name={`${l.land}.zmRelevant`}
+                      defaultChecked={l.zmRelevant}
+                    />
+                  </td>
+                  <td style={{ padding: '8px 12px' }}>
+                    <input
+                      aria-label={`${l.land} Steuersätze geprüft am`}
+                      name={`${l.land}.steuersaetzeGeprueftAm`}
+                      className="input"
+                      type="date"
+                      min={FRUEHESTER_TAG}
+                      max={heute}
+                      defaultValue={
+                        l.steuersaetzeGeprueftAm ? isoDatum(l.steuersaetzeGeprueftAm) : ''
+                      }
+                      style={{ ...KLEIN, minWidth: 130 }}
+                    />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </GeladenerStand>
       <div className="card-footer" style={{ flexWrap: 'wrap', gap: 10 }}>
         <span>
           Je Land entsteht ein neuer Stand; frühere Stände bleiben erhalten. Ein neu erfasstes Lager

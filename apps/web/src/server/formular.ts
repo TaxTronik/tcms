@@ -5,12 +5,23 @@ import { heute as heuteDerDemo } from './zeit';
 
 // =============================================================================
 // Gemeinsame Formularparser der Server Actions (ohne Next-Abhängigkeit, damit
-// testbar). Es gibt genau einen Parser für Beträge (`parseDezimal`, auch für
-// die Live-Anzeige im Browser) und genau eine Prüfung des Stichtags.
+// testbar). Es gibt genau einen Leser für Textfelder (`feld`), genau einen
+// Parser für Beträge (`parseDezimal`, auch für das Betragsfeld und die
+// Live-Anzeige im Browser) und genau eine Prüfung des Stichtags.
 // =============================================================================
 
 /** Abbruch einer Action mit einer Meldung an die Person (kein Dienstfehler). */
 export class FormularFehler extends Error {}
+
+/**
+ * Text eines Formularfelds (leer, wenn nicht vorhanden oder keine Zeichenkette).
+ * Beim Übermitteln macht der Browser aus jedem Zeilenumbruch CRLF; hier wird
+ * wieder LF daraus, sonst zählte der Dienst mehr Zeichen als der Zähler am Feld.
+ */
+export function feld(fd: FormData, name: string): string {
+  const v = fd.get(name);
+  return typeof v === 'string' ? v.replace(/\r\n?/g, '\n') : '';
+}
 
 /**
  * Betrag in deutscher Schreibweise („1.234,56“, „1234,56“, „1.234“, „-12,5 €“);
