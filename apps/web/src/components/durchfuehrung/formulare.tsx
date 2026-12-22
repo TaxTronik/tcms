@@ -7,18 +7,8 @@ import type { Ergebnis } from '@/server/ergebnis';
 import { Icon } from '../icon';
 import { useDateiAblage } from '../ui/ablage';
 import { DialogFormular } from '../ui/dialog';
-import { SubmitButton, useAktionsFormular, type Aktion } from '../ui/formular';
+import { SubmitButton, useAktionsFormular, VerdeckteFelder, type Aktion } from '../ui/formular';
 import { fmtGroesse, MAX_DATEI_BYTES } from './werte';
-
-function Felder({ felder }: { felder: Record<string, string> }) {
-  return (
-    <>
-      {Object.entries(felder).map(([k, v]) => (
-        <input key={k} type="hidden" name={k} value={v} />
-      ))}
-    </>
-  );
-}
 
 function Meldung({ state }: { state: Ergebnis }) {
   if (state?.fehler) {
@@ -70,7 +60,7 @@ export function EntwurfFormular({
       <div className="form-actions" style={{ flexWrap: 'wrap' }}>
         {links}
         <form {...formular} id={formId} className="row-s">
-          <Felder felder={felder} />
+          <VerdeckteFelder felder={felder} />
           <button
             type="submit"
             name="absicht"
@@ -126,7 +116,7 @@ export function AktionsKnopf({
   });
   return (
     <form {...formular} className="col" style={{ gap: 6, alignItems: 'flex-end' }}>
-      <Felder felder={felder} />
+      <VerdeckteFelder felder={felder} />
       <SubmitButton className={className} disabled={disabled} title={title}>
         {children}
       </SubmitButton>
@@ -157,7 +147,7 @@ export function EntfernenKnopf({
   });
   return (
     <form {...formular} className="row-s">
-      <Felder felder={felder} />
+      <VerdeckteFelder felder={felder} />
       {state?.fehler ? (
         <span className="text-xs" style={{ color: '#b42318' }} data-meldung="fehler">
           {state.fehler}
@@ -212,7 +202,7 @@ export function UploadFormular({
   const sie = variante === 'portal';
   return (
     <form {...formular} className="col" style={{ gap: 8 }}>
-      <Felder felder={felder} />
+      <VerdeckteFelder felder={felder} />
       <div
         className="upload-zone"
         style={{ ...(sie ? { padding: 24 } : {}), ...ablage.stil }}

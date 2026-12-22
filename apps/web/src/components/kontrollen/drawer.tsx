@@ -1,10 +1,8 @@
 import Link from 'next/link';
-import type { ReactNode } from 'react';
 import {
   anlassQuellen,
   AUSFUEHRUNG_LABEL,
   fmtDatum,
-  fmtDatumZeit,
   fmtEur,
   frequenzLabel,
   GOVERNANCE_ERKLAERUNG,
@@ -21,7 +19,6 @@ import {
   type Klasse,
 } from '@tcms/domain';
 import { DurchfuehrungLink } from '@/components/durchfuehrung/durchfuehrung-link';
-import { auditBezeichnung } from '@/components/audit/bezeichnungen';
 import { Icon } from '@/components/icon';
 import { GtBadge, KlasseBadge } from '@/components/ui/badges';
 import {
@@ -30,6 +27,15 @@ import {
   DetailDrawer,
   SubmitButton,
 } from '@/components/ui/client';
+import {
+  Abschnitt,
+  AntragAblehnen,
+  AuditSpur,
+  datumZeit,
+  DrawerKopf,
+  SELECT_KOMPAKT,
+} from '@/components/ui/detail';
+import { VerdeckteFelder } from '@/components/ui/formular';
 import {
   designBeurteilen,
   frequenzAbweichungAufheben,
@@ -46,38 +52,11 @@ import { DesignBadge, DurchfuehrungBadge, SchluesselBadge } from './badges';
 import { PLAN_UNVOLLSTAENDIG, ZurFortsetzung } from './plan-hinweis';
 import { auditKurztext, BETRIEB_BADGE, BETRIEB_KURZ, BETRIEB_LABEL } from './labels';
 
-const SEL = { padding: '5px 10px', fontSize: 13 } as const;
 const SPALTEN: { key: 'hoch' | 'mittel' | 'gering'; label: string; klassen: Klasse[] }[] = [
   { key: 'hoch', label: 'kritisch / hoch', klassen: ['KRITISCH', 'HOCH'] },
   { key: 'mittel', label: 'mittel', klassen: ['MITTEL'] },
   { key: 'gering', label: 'gering', klassen: ['GERING'] },
 ];
-
-function Abschnitt({
-  titel,
-  offen,
-  children,
-  rechts,
-}: {
-  titel: ReactNode;
-  offen?: boolean;
-  children: ReactNode;
-  rechts?: ReactNode;
-}) {
-  return (
-    <details className="details-box" open={offen}>
-      <summary>
-        <span className="grow">{titel}</span>
-        {rechts}
-      </summary>
-      <div className="details-body col">{children}</div>
-    </details>
-  );
-}
-
-function datumZeit(d: Date): string {
-  return d.getUTCHours() === 0 && d.getUTCMinutes() === 0 ? fmtDatum(d) : fmtDatumZeit(d);
-}
 
 function Personenwahl({
   name,
@@ -101,7 +80,7 @@ function Personenwahl({
         id={`pw-${name}`}
         name={name}
         className="input"
-        style={{ ...SEL, width: '100%' }}
+        style={{ ...SELECT_KOMPAKT, width: '100%' }}
         defaultValue={wert ?? ''}
       >
         {leer ? <option value="">{leer}</option> : null}
@@ -185,19 +164,14 @@ export function KontrolleDrawer({
     risiken.filter((r) => r.gt === gt && klassen.includes(r.bewertung.brutto.klasse));
 
   const kopf = (
-    <>
-      <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
-        <span className="text-base font-b text-primary">
-          {k.code} · {k.titel}
-        </span>
-        {k.schluessel ? <SchluesselBadge /> : null}
-        <span className="badge-gray">{PARTEI_LABEL[k.partei]}</span>
-      </div>
-      <div className="text-xs text-muted mt-1">
-        {KONTROLLART_LABEL[k.art]} · {AUSFUEHRUNG_LABEL[k.ausfuehrung]} · GT {k.gt ?? '—'} ·
-        Frequenz {frequenzLabel(k.frequenz)} · Stand v{k.version}
-      </div>
-    </>
+    <DrawerKopf
+      code={k.code}
+      titel={k.titel}
+      merkmale={`${KONTROLLART_LABEL[k.art]} · ${AUSFUEHRUNG_LABEL[k.ausfuehrung]} · GT ${k.gt ?? '—'} · Frequenz ${frequenzLabel(k.frequenz)} · Stand v${k.version}`}
+    >
+      {k.schluessel ? <SchluesselBadge /> : null}
+      <span className="badge-gray">{PARTEI_LABEL[k.partei]}</span>
+    </DrawerKopf>
   );
 
   return (
@@ -448,7 +422,7 @@ export function KontrolleDrawer({
                       id={`fa-turnus-${k.id}`}
                       name="turnus"
                       className="input"
-                      style={SEL}
+                      style={SELECT_KOMPAKT}
                       defaultValue={k.frequenz.turnus}
                     >
                       {(['MONATLICH', 'QUARTALSWEISE', 'JAEHRLICH', 'KEIN'] as const).map((t) => (
@@ -475,10 +449,7 @@ export function KontrolleDrawer({
             {offen ? (
               <>
                 <AktionsForm action={frequenzAbweichungEntscheiden} className="inline-form">
-                  {Object.entries({ ...felder, ...gesehen }).map(([n, v]) => (
-                    <input key={n} type="hidden" name={n} value={v} />
-                  ))}
-                  <input type="hidden" name="entscheidung" value="freigeben" />
+                  <VerdeckteFelder felder={{ ...felder, ...gesehen, entscheidung: 'freigeben' }} />
                   <SubmitButton
                     className="btn-primary btn-tiny"
                     disabled={!!sperre || !darfEntscheiden}
@@ -492,16 +463,12 @@ export function KontrolleDrawer({
                     <Icon name="Check" className="tx-icon-xs" /> Abweichung freigeben
                   </SubmitButton>
                 </AktionsForm>
-                {/* Die beantragende Person zieht ihren Antrag auf demselben Weg zurück. */}
-                <BegruendungsDialog
-                  ausloeser={darfEntscheiden ? 'Ablehnen…' : 'Zurückziehen…'}
-                  titel={darfEntscheiden ? 'Frequenzabweichung ablehnen' : 'Antrag zurückziehen'}
+                <AntragAblehnen
+                  zweitePerson={darfEntscheiden}
+                  titel="Frequenzabweichung ablehnen"
                   action={frequenzAbweichungEntscheiden}
                   felder={{ ...felder, ...gesehen, entscheidung: 'ablehnen' }}
-                  bestaetigen={darfEntscheiden ? 'Ablehnen' : 'Zurückziehen'}
-                  vierAugen={false}
-                  disabled={!!sperre}
-                  disabledGrund={sperre ?? undefined}
+                  sperre={sperre}
                 />
               </>
             ) : null}
@@ -605,10 +572,7 @@ export function KontrolleDrawer({
             </summary>
             <div className="details-body">
               <AktionsForm action={verantwortlicheAendern} className="col">
-                {Object.entries(felder).map(([n, v]) => (
-                  <input key={n} type="hidden" name={n} value={v} />
-                ))}
-                <input type="hidden" name="partei" value={k.partei} />
+                <VerdeckteFelder felder={{ ...felder, partei: k.partei }} />
                 <fieldset
                   disabled={!!sperre}
                   style={{ border: 0, padding: 0, margin: 0 }}
@@ -766,18 +730,7 @@ export function KontrolleDrawer({
               Keine protokollierten Änderungen an dieser Kontrolle.
             </p>
           ) : null}
-          {(detail?.audit ?? []).map((a) => (
-            <div key={a.pos} className="row" style={{ alignItems: 'flex-start' }}>
-              <span className="text-xs mono text-muted shrink0">{datumZeit(a.at)}</span>
-              <span className="text-xs text-secondary shrink0">{a.actorName}</span>
-              <span className="text-sm grow">
-                {auditBezeichnung(a.aktion)}
-                {auditKurztext(a.detail) ? (
-                  <span className="text-11 text-muted"> · {auditKurztext(a.detail)}</span>
-                ) : null}
-              </span>
-            </div>
-          ))}
+          <AuditSpur zeilen={detail?.audit ?? []} kurztext={auditKurztext} />
         </Abschnitt>
       </div>
     </DetailDrawer>

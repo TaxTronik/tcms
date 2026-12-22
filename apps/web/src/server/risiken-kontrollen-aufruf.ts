@@ -1,5 +1,5 @@
 import 'server-only';
-import { DienstFehler } from '@tcms/contract';
+import { DienstFehler, type RisikoDetail } from '@tcms/contract';
 import { imDienst, type DienstKontext } from '@tcms/service';
 import { DEMO_PORTS } from './demo';
 import { brauchtKanzleiFuer, demoAkteur } from './sitzung';
@@ -64,4 +64,26 @@ export async function liesImDienst<T>(
     if (e instanceof DienstFehler && e.code === 'NICHT_GEFUNDEN') return null;
     throw e;
   }
+}
+
+export const datumOder = (iso: string | null) => (iso ? new Date(iso) : null);
+
+/** Eintrag der Audit-Spur eines Risikos oder einer Kontrolle in Anzeigeform. */
+export interface AuditZeile {
+  pos: number;
+  at: Date;
+  actorName: string;
+  aktion: string;
+  detail: Record<string, unknown>;
+}
+
+/** Audit-Spur aus der Antwort des Service; Namen stehen in derselben Antwort. */
+export function alsAuditSpur(d: Pick<RisikoDetail, 'audit' | 'namen'>): AuditZeile[] {
+  return d.audit.map((a) => ({
+    pos: a.pos,
+    at: new Date(a.at),
+    actorName: (a.actorId && d.namen[a.actorId]) || '—',
+    aktion: a.aktion,
+    detail: a.detail,
+  }));
 }

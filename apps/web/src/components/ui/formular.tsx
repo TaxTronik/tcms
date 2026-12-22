@@ -144,6 +144,11 @@ export function SubmitButton({
   );
 }
 
+/** Verdeckte Felder eines Formulars (Objekt, Mandant, gesehener Stand …). */
+export function VerdeckteFelder({ felder }: { felder: Record<string, string> }) {
+  return Object.entries(felder).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />);
+}
+
 /** Zustand des umgebenden `AktionsForm` für `GeladenerStand`. */
 const Eingaben = createContext({
   /** Hat die Person seit dem letzten Erfolg etwas eingegeben? */

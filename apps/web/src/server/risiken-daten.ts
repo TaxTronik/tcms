@@ -2,7 +2,12 @@ import 'server-only';
 import { isoDatum } from '@tcms/domain';
 import { ladeRisiken, ladeRisiko } from '@tcms/service';
 import type { TcmsKontext } from './kontext';
-import { liesImDienst } from './risiken-kontrollen-aufruf';
+import {
+  alsAuditSpur,
+  datumOder,
+  liesImDienst,
+  type AuditZeile,
+} from './risiken-kontrollen-aufruf';
 
 // =============================================================================
 // Zusatzdaten für Risikoinventar (S4) und Risikodetail (S5) aus @tcms/service
@@ -45,14 +50,6 @@ export interface RisikoStandView {
   erstelltVon: string | null;
 }
 
-export interface AuditZeile {
-  pos: number;
-  at: Date;
-  actorName: string;
-  aktion: string;
-  detail: Record<string, unknown>;
-}
-
 export interface RisikoDetail {
   staende: RisikoStandView[];
   audit: AuditZeile[];
@@ -61,7 +58,6 @@ export interface RisikoDetail {
 }
 
 const datum = (iso: string) => new Date(iso);
-const datumOder = (iso: string | null) => (iso ? new Date(iso) : null);
 
 /** Hinweise und Akzeptanzen je Risiko-ID zum Stichtag des Kontexts (ein Service-Aufruf). */
 export async function ladeRisikenZusatz(ctx: TcmsKontext): Promise<{
@@ -121,13 +117,7 @@ export async function ladeRisikoDetail(
       gueltigBis: datumOder(s.gueltigBis),
       erstelltVon: s.erstelltVon,
     })),
-    audit: d.audit.map((a) => ({
-      pos: a.pos,
-      at: datum(a.at),
-      actorName: (a.actorId && d.namen[a.actorId]) || '—',
-      aktion: a.aktion,
-      detail: a.detail,
-    })),
+    audit: alsAuditSpur(d),
     aktivAb: datum(d.aktivAb),
     herkunft: d.risiko.herkunft,
   };
