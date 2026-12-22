@@ -546,7 +546,7 @@ export function SchrittRisiken({
                             required={false}
                             fussClass="row-between text-11 text-muted mt-1"
                             hinweis={
-                              <span style={zuKurz ? { color: '#b42318' } : undefined}>
+                              <span style={zuKurz ? { color: 'var(--ton-rot)' } : undefined}>
                                 Ablehnen erfordert eine Begründung; sie wird mit Name und Zeitpunkt
                                 protokolliert.
                               </span>
@@ -899,7 +899,7 @@ export function SchrittKontrollen({
                                 {k.schluessel ? (
                                   <span
                                     className="font-b"
-                                    style={{ color: '#b42318' }}
+                                    style={{ color: 'var(--ton-rot)' }}
                                     title="Pflicht bei Schlüsselkontrolle"
                                   >
                                     *

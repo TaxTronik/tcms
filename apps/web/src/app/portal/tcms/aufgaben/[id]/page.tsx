@@ -298,7 +298,9 @@ export default async function Kontrollaufgabe({
           {offen && (offeneSchritte > 0 || fehlendeAnlagen > 0) ? (
             <div
               className="row-s text-xs mt-2"
-              style={{ color: d.anzeige === 'UEBERFAELLIG' ? '#b42318' : 'rgb(var(--text-muted))' }}
+              style={{
+                color: d.anzeige === 'UEBERFAELLIG' ? 'var(--ton-rot)' : 'rgb(var(--text-muted))',
+              }}
             >
               <Icon
                 name={d.anzeige === 'UEBERFAELLIG' ? 'TriangleAlert' : 'Info'}

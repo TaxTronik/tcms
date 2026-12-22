@@ -67,7 +67,7 @@ function Dokument({
 function CodeStatus({ f, jetzt }: { f: FreigabeEintrag; jetzt: Date }) {
   if (f.codeGesperrt)
     return (
-      <span className="text-xs" style={{ color: '#b42318' }}>
+      <span className="text-xs" style={{ color: 'var(--ton-rot)' }}>
         Der Bestätigungscode ist nach mehreren Fehlversuchen gesperrt. Bitte wenden Sie sich an Ihre
         Kanzlei.
       </span>
@@ -76,7 +76,7 @@ function CodeStatus({ f, jetzt }: { f: FreigabeEintrag; jetzt: Date }) {
     return <span className="text-xs text-muted">Noch kein Bestätigungscode angefordert.</span>;
   if (f.codeAblauf.getTime() < jetzt.getTime())
     return (
-      <span className="text-xs" style={{ color: '#b42318' }}>
+      <span className="text-xs" style={{ color: 'var(--ton-rot)' }}>
         Der Code ist am {fmtDatum(f.codeAblauf)} abgelaufen.
       </span>
     );

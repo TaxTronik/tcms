@@ -196,7 +196,7 @@ export default async function LaenderMonitor({ params, searchParams }: MandantSe
                           <span className="text-xs text-muted">{LAND_NAME[l.land] ?? ''}</span>
                         </Link>
                         {fehlt ? (
-                          <div className="text-11 mt-1" style={{ color: '#b42318' }}>
+                          <div className="text-11 mt-1" style={{ color: 'var(--ton-rot)' }}>
                             Lager seit {fmtMonatJahr(l.lagerSeit)} ohne Registrierung
                             {fest[0] ? (
                               <>

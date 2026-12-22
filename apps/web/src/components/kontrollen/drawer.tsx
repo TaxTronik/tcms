@@ -333,7 +333,7 @@ export function KontrolleDrawer({
                           style={{
                             padding: '7px 8px',
                             whiteSpace: 'normal',
-                            ...(drin.length ? { backgroundColor: 'rgb(var(--brand-50))' } : {}),
+                            ...(drin.length ? { backgroundColor: 'var(--auswahl)' } : {}),
                             ...(massgeblich
                               ? { boxShadow: 'inset 0 0 0 2px rgb(var(--brand-500))' }
                               : {}),

@@ -26,7 +26,7 @@ export function TurnusVerstrichen({ seit }: { seit: Date }) {
   return (
     <span
       className="text-11"
-      style={{ color: '#b42318' }}
+      style={{ color: 'var(--ton-rot)' }}
       title="Fälligkeit der ersten Durchführung, die nach der letzten geplanten Periode anstünde"
     >
       Turnus verstrichen seit {fmtDatum(seit)}

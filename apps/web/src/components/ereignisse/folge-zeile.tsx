@@ -86,7 +86,7 @@ export function VorschlagZeile({
           {f.text}
         </span>
         {hinweis ? (
-          <span className="text-11" style={{ display: 'block', color: '#b42318' }}>
+          <span className="text-11" style={{ display: 'block', color: 'var(--ton-rot)' }}>
             {hinweis}
           </span>
         ) : null}

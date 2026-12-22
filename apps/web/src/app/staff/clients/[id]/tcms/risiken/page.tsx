@@ -72,7 +72,7 @@ function NettoZelle({
         <span className="text-11 text-muted">berechnet: {KLASSE_LABEL[berechnet.klasse]}</span>
       ) : null}
       {notiz ? (
-        <span className="text-11" style={{ color: '#b42318' }}>
+        <span className="text-11" style={{ color: 'var(--ton-rot)' }}>
           {notiz}
         </span>
       ) : null}
@@ -300,7 +300,7 @@ export default async function Risikoinventar({ params, searchParams }: MandantSe
                     className="row-s"
                     title={`Netto ${betriebAktiv ? 'Betrieb' : 'Design'} ${KLASSE_LABEL[r.netto]} über Risikoappetit ${KLASSE_LABEL[ctx.appetit]}${ak ? ` · ${AKZEPTANZ_STATUS_LABEL[ak.status]}` : ''}`}
                   >
-                    <span style={{ color: '#b42318', display: 'inline-flex' }}>
+                    <span style={{ color: 'var(--ton-rot)', display: 'inline-flex' }}>
                       <Icon name="Flag" className="tx-icon-xs" />
                     </span>
                     {ak ? (

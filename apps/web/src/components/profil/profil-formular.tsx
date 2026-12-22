@@ -724,7 +724,7 @@ export function ProfilFormular({
             />
           </div>
           {ohneReg.length ? (
-            <p className="hint" style={{ color: '#b42318' }}>
+            <p className="hint" style={{ color: 'var(--ton-rot)' }}>
               Hinweis:{' '}
               {ohneReg
                 .map((l) => `Lager ${l.land} seit ${l.seit.slice(5, 7)}/${l.seit.slice(0, 4)}`)

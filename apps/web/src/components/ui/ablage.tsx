@@ -31,7 +31,7 @@ export function useDateiAblage(onDateien: (dateien: File[]) => void, gesperrt = 
   const feld = useRef<HTMLInputElement>(null);
   const [ziehen, setZiehen] = useState(false);
   const stil: CSSProperties | undefined = ziehen
-    ? { borderColor: 'rgb(var(--brand-500))', background: 'rgb(var(--brand-50))' }
+    ? { borderColor: 'rgb(var(--brand-500))', background: 'var(--auswahl)' }
     : undefined;
   return {
     /** Referenz des Dateifelds. */

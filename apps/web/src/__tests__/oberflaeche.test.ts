@@ -9,6 +9,8 @@
 //                  Importe).
 //   Formulare      Absenden, Dialoge, Betrags- und Datumsfelder nur über die
 //                  gemeinsamen Bausteine (`components/ui`).
+//   Farben         Textfarben und helle Flächen nur über Token mit dunkler Variante
+//                  (app.css), nie fest im Bauteil.
 //   Actions        Jede exportierte Server Action ('use server') bildet zuerst
 //                  den Akteur der angemeldeten Person (Sitzung), bevor sie den
 //                  Dienst oder die Datenbank aufruft. Ausnahmen begründet in
@@ -293,6 +295,83 @@ describe('Formularbausteine', () => {
       'components/probe.tsx maxLength am mehrzeiligen Feld kürzt still',
       'components/probe.tsx <dialog> statt Ebene/Modal',
     ]);
+  });
+});
+
+// -----------------------------------------------------------------------------
+// Farben: lesbar im hellen und im dunklen Design
+// -----------------------------------------------------------------------------
+
+/** Feste Textfarben, helle Flächen und Töne, die im dunklen Design unlesbar sind. */
+const FESTE_FARBE = /#[0-9a-f]{6}\b|--brand-(?:50|100|700)\)/i;
+/** Punkte und Diagrammflächen ohne Text darin. */
+const OHNE_TEXT = /backgroundColor: '#(?:6d28d9|7c3aed)'|farbe: '#(?:10b981|f59e0b)'/;
+
+/** Relative Leuchtdichte (WCAG) einer Farbe „r g b“. */
+function leuchtdichte(rgb: number[]): number {
+  const [r, g, b] = rgb.map((v) => {
+    const x = v / 255;
+    return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+}
+const kontrast = (a: number[], b: number[]) => {
+  const [x, y] = [leuchtdichte(a), leuchtdichte(b)].sort((m, n) => n - m);
+  return (x! + 0.05) / (y! + 0.05);
+};
+
+describe('Farben im hellen und dunklen Design', () => {
+  it('Bauteile legen keine Textfarbe und keine helle Fläche fest', () => {
+    const treffer = QUELLEN.flatMap((d) =>
+      d.text
+        .split('\n')
+        .map((z, i) => ({ z, ort: `${d.pfad}:${i + 1}` }))
+        .filter(({ z }) => FESTE_FARBE.test(z) && !OHNE_TEXT.test(z))
+        .map(({ z, ort }) => `${ort} ${z.trim()}`),
+    );
+    expect(treffer).toEqual([]);
+  });
+
+  it('Text ist auf Karte und ausgewählter Fläche in beiden Designs lesbar', () => {
+    const css = ['taxtronik.css', 'app.css']
+      .map((n) => readFileSync(join(SRC, 'app', n), 'utf8'))
+      .join('\n');
+    const token = (dunkel: boolean): Map<string, string> => {
+      const m = new Map<string, string>();
+      for (const [, sel, block] of css.matchAll(/^(:root|\.dark) \{([^}]*)\}/gm))
+        if (sel === ':root' || dunkel)
+          for (const [, k, v] of block!.matchAll(/(--[\w-]+):\s*([^;]+);/g)) m.set(k!, v!.trim());
+      return m;
+    };
+    for (const dunkel of [false, true]) {
+      const t = token(dunkel);
+      const karte = t.get('--surface-card')!.split(' ').map(Number);
+      /** Farbwert über der Karte: Token „r g b“, `rgb(var(--x) / a)`, `rgb(r g b / a)` oder Hex. */
+      const farbe = (name: string): number[] => {
+        const v = t.get(name) ?? '';
+        const hex = /^#([0-9a-f]{6})$/i.exec(v);
+        if (hex) return [0, 2, 4].map((i) => parseInt(hex[1]!.slice(i, i + 2), 16));
+        const [, innen = v, alpha = '1'] = /^rgb\((.+?)(?: \/ ([\d.]+))?\)$/.exec(v) ?? [];
+        const verweis = /^var\((--[\w-]+)\)$/.exec(innen);
+        const rgb = verweis ? farbe(verweis[1]!) : innen.split(' ').map(Number);
+        return rgb.map((x, i) => x * Number(alpha) + karte[i]! * (1 - Number(alpha)));
+      };
+      const paare: [string, string][] = [
+        ['--text-primary', '--auswahl'],
+        ['--text-muted', '--auswahl'],
+        ['--ton-blau', '--auswahl'],
+        ['--ton-rot', '--ton-rot-flaeche'],
+        ...['--ton-rot', '--ton-gruen', '--ton-lila', '--ton-blau'].map((x): [string, string] => [
+          x,
+          '--surface-card',
+        ]),
+      ];
+      for (const [vorn, hinten] of paare)
+        expect(
+          kontrast(farbe(vorn), farbe(hinten)),
+          `${dunkel ? 'dunkel' : 'hell'}: ${vorn} auf ${hinten}`,
+        ).toBeGreaterThanOrEqual(4.5);
+    }
   });
 });
 

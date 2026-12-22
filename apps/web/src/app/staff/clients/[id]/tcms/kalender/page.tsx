@@ -268,13 +268,11 @@ export default async function Kalender({ params, searchParams }: MandantSeitePro
                           minWidth: 52,
                           ...(jetzt
                             ? {
-                                color: 'rgb(var(--brand-700))',
+                                color: 'var(--ton-blau)',
                                 boxShadow: 'inset 0 -2px 0 rgb(var(--brand-600))',
                               }
                             : {}),
-                          ...(imZeitraum(m) && !jetzt
-                            ? { backgroundColor: 'rgb(var(--brand-50))' }
-                            : {}),
+                          ...(imZeitraum(m) && !jetzt ? { backgroundColor: 'var(--auswahl)' } : {}),
                         }}
                       >
                         {MON_KURZ[m.getUTCMonth()]}
@@ -327,9 +325,7 @@ export default async function Kalender({ params, searchParams }: MandantSeitePro
                         <td
                           key={ym(m)}
                           style={
-                            imZeitraum(m)
-                              ? { backgroundColor: 'rgb(var(--brand-50) / 0.45)' }
-                              : undefined
+                            imZeitraum(m) ? { backgroundColor: 'var(--auswahl-zart)' } : undefined
                           }
                         >
                           {liste.length === 0 ? (
@@ -425,7 +421,7 @@ export default async function Kalender({ params, searchParams }: MandantSeitePro
                     style={
                       ym(m) === ym(standMonat)
                         ? {
-                            color: 'rgb(var(--brand-700))',
+                            color: 'var(--ton-blau)',
                             boxShadow: 'inset 0 -2px 0 rgb(var(--brand-600))',
                           }
                         : undefined

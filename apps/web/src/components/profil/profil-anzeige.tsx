@@ -262,7 +262,7 @@ export function ProfilDiffListe({ diff }: { diff: FrageDiff[] }) {
           </div>
           {d.neu.map((z) => (
             <div key={`n-${z}`} className="text-xs row-s" style={{ alignItems: 'flex-start' }}>
-              <span className="mono" style={{ color: '#166534', width: 10 }}>
+              <span className="mono" style={{ color: 'var(--ton-gruen)', width: 10 }}>
                 +
               </span>
               <span>{z}</span>
@@ -274,7 +274,7 @@ export function ProfilDiffListe({ diff }: { diff: FrageDiff[] }) {
               className="text-xs row-s text-muted"
               style={{ alignItems: 'flex-start' }}
             >
-              <span className="mono" style={{ color: '#b42318', width: 10 }}>
+              <span className="mono" style={{ color: 'var(--ton-rot)', width: 10 }}>
                 −
               </span>
               <span style={{ textDecoration: 'line-through' }}>{z}</span>

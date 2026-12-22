@@ -388,7 +388,11 @@ function Zeile({ z }: { z: PortfolioZeile }) {
             {z.ueberfaellig > 0 ? (
               <>
                 {' · '}
-                <Link href={`${href}/kontrollen`} className="unstyled" style={{ color: '#b42318' }}>
+                <Link
+                  href={`${href}/kontrollen`}
+                  className="unstyled"
+                  style={{ color: 'var(--ton-rot)' }}
+                >
                   {z.ueberfaellig} überfällig
                 </Link>
               </>
@@ -396,7 +400,7 @@ function Zeile({ z }: { z: PortfolioZeile }) {
           </span>
         )}
         {z.zurGegenzeichnung > 0 ? (
-          <div className="text-11 mt-1" style={{ color: '#6d28d9', whiteSpace: 'nowrap' }}>
+          <div className="text-11 mt-1" style={{ color: 'var(--ton-lila)', whiteSpace: 'nowrap' }}>
             {z.zurGegenzeichnung} zur Gegenzeichnung
           </div>
         ) : null}

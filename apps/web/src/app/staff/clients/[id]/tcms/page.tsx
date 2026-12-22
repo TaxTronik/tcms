@@ -423,7 +423,9 @@ export default async function Cockpit({ params, searchParams }: MandantSeiteProp
                         <td>
                           <span
                             className="text-sm"
-                            style={d.anzeige === 'UEBERFAELLIG' ? { color: '#b42318' } : undefined}
+                            style={
+                              d.anzeige === 'UEBERFAELLIG' ? { color: 'var(--ton-rot)' } : undefined
+                            }
                           >
                             {fmtDatum(d.faelligAm)} · {relativTage(tage)}
                           </span>

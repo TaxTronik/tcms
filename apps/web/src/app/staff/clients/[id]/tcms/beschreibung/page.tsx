@@ -451,12 +451,12 @@ export default async function BeschreibungSeite({ params, searchParams }: Mandan
               {eingefroren ? (
                 <>
                   {hashOk === true ? (
-                    <span className="row-s text-sm" style={{ color: '#166534' }}>
+                    <span className="row-s text-sm" style={{ color: 'var(--ton-gruen)' }}>
                       <Icon name="CheckCircle2" className="tx-icon-xs" /> Hash geprüft: Inhalt
                       unverändert
                     </span>
                   ) : hashOk === false ? (
-                    <span className="row-s text-sm" style={{ color: '#b42318' }}>
+                    <span className="row-s text-sm" style={{ color: 'var(--ton-rot)' }}>
                       <Icon name="TriangleAlert" className="tx-icon-xs" /> Hash weicht vom
                       gespeicherten Inhalt ab
                     </span>

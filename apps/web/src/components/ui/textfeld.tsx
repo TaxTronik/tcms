@@ -81,7 +81,7 @@ export function ZaehlerFeld({
         <span
           id={`${feldId}-zaehler`}
           className="mono shrink0"
-          style={lage.zuLang ? { color: '#b42318' } : undefined}
+          style={lage.zuLang ? { color: 'var(--ton-rot)' } : undefined}
         >
           {zaehler}
         </span>

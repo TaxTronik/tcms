@@ -652,7 +652,7 @@ export default async function FeststellungDetailSeite({
                           Verantwortlich: {personKurzname(ctx, m.verantwortlich)} · Frist{' '}
                           {fmtDatum(m.frist)}
                           {m.status === 'OFFEN' ? (
-                            <span style={ueber ? { color: '#b42318' } : undefined}>
+                            <span style={ueber ? { color: 'var(--ton-rot)' } : undefined}>
                               {' '}
                               ({relativTage(tage)})
                             </span>

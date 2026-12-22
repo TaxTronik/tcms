@@ -149,7 +149,7 @@ export function EntfernenKnopf({
     <form {...formular} className="row-s">
       <VerdeckteFelder felder={felder} />
       {state?.fehler ? (
-        <span className="text-xs" style={{ color: '#b42318' }} data-meldung="fehler">
+        <span className="text-xs" style={{ color: 'var(--ton-rot)' }} data-meldung="fehler">
           {state.fehler}
         </span>
       ) : null}

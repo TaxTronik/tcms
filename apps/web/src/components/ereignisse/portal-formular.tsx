@@ -109,7 +109,7 @@ export function PortalEreignisFormular({
                       ...(aktiv
                         ? {
                             borderColor: 'rgb(var(--brand-300))',
-                            backgroundColor: 'rgb(var(--brand-50))',
+                            backgroundColor: 'var(--auswahl)',
                           }
                         : {}),
                     }}
@@ -132,7 +132,7 @@ export function PortalEreignisFormular({
                       className={`text-xs ${aktiv ? 'font-b' : 'font-m'}`}
                       style={{
                         display: 'block',
-                        ...(aktiv ? { color: 'rgb(var(--brand-700))' } : {}),
+                        ...(aktiv ? { color: 'var(--ton-blau)' } : {}),
                       }}
                     >
                       {k.label}

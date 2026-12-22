@@ -197,7 +197,7 @@ export default async function ArbeitskorbSeite() {
                         <span className="text-sm mono">{fmtDatum(d.faelligAm)}</span>
                         <div
                           className="text-11 mt-1"
-                          style={d.tage < 0 ? { color: '#b42318' } : undefined}
+                          style={d.tage < 0 ? { color: 'var(--ton-rot)' } : undefined}
                         >
                           {relativTage(d.tage)}
                         </div>

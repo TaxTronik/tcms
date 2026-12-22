@@ -236,7 +236,7 @@ export default async function Kontrollmatrix({ params, searchParams }: MandantSe
                         {!k.pflichtattributeOk ? (
                           <div
                             className="text-11"
-                            style={{ color: '#b42318' }}
+                            style={{ color: 'var(--ton-rot)' }}
                             title={k.pflichtattributeLuecken.join(', ')}
                           >
                             Pflichtattribute unvollständig
@@ -317,7 +317,7 @@ export default async function Kontrollmatrix({ params, searchParams }: MandantSe
                                 href={mitStand(`${basis}/feststellungen/${f.id}`)}
                                 className="text-11"
                                 style={{
-                                  color: !f.maskiert && f.p153Offen ? '#b42318' : undefined,
+                                  color: !f.maskiert && f.p153Offen ? 'var(--ton-rot)' : undefined,
                                 }}
                               >
                                 → {f.nummer}
@@ -337,7 +337,9 @@ export default async function Kontrollmatrix({ params, searchParams }: MandantSe
                       <td style={{ ...P, whiteSpace: 'nowrap' }} className="text-sm">
                         {n ? (
                           <span
-                            style={n.anzeige === 'UEBERFAELLIG' ? { color: '#b42318' } : undefined}
+                            style={
+                              n.anzeige === 'UEBERFAELLIG' ? { color: 'var(--ton-rot)' } : undefined
+                            }
                             className={n.anzeige === 'UEBERFAELLIG' ? '' : 'text-secondary'}
                             title={`${n.periodeLabel} · ${n.anzeige.toLowerCase()}`}
                           >

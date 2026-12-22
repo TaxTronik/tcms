@@ -423,7 +423,7 @@ export default async function FeststellungenSeite({ params, searchParams }: Mand
                       <td className="text-sm" style={{ ...ZELLE, whiteSpace: 'nowrap' }}>
                         {f.aeltesteFrist ? (
                           <span
-                            style={ueberfaellig ? { color: '#b42318' } : undefined}
+                            style={ueberfaellig ? { color: 'var(--ton-rot)' } : undefined}
                             title={ueberfaellig ? 'Frist überschritten' : undefined}
                           >
                             {fmtDatum(f.aeltesteFrist)}

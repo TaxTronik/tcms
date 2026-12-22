@@ -243,7 +243,7 @@ export function LandDrawerInhalt({
               <span className="row-s shrink0" title="Netto (maßgeblich für den Appetit)">
                 <KlasseBadge klasse={r.netto} />
                 {r.ueberAppetit ? (
-                  <span style={{ color: '#b42318', display: 'inline-flex' }}>
+                  <span style={{ color: 'var(--ton-rot)', display: 'inline-flex' }}>
                     <Icon
                       name="TriangleAlert"
                       className="tx-icon-xs"
