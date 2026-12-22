@@ -4,7 +4,9 @@ import { useActionState, useEffect, useId, useRef, useState, type ReactNode } fr
 import { useFormStatus } from 'react-dom';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Moon, Sun, X } from 'lucide-react';
+import { FRUEHESTER_TAG } from '@tcms/contract/basis';
 import type { Ergebnis } from '@/server/ergebnis';
+import { stichtagZiel } from './stichtag';
 
 // ----------------------------------------------------------------------------
 // Darstellung hell/dunkel (localStorage, kein Flackern dank Bootstrap-Skript)
@@ -44,15 +46,36 @@ export function StichtagSelector({ stand, heute }: { stand: string; heute: strin
   const pathname = usePathname();
   const params = useSearchParams();
   const id = useId();
-  const setze = (wert: string | null) => {
+  // Die Eingabe bleibt hier, bis sie fertig ist: Beim Tippen meldet das Feld auch Zwischenstände.
+  const [eingabe, setEingabe] = useState({ stand, wert: stand });
+  if (eingabe.stand !== stand) setEingabe({ stand, wert: stand });
+  const getippt = useRef(false);
+  const angefragt = useRef(stand);
+  useEffect(() => {
+    angefragt.current = stand;
+  }, [stand]);
+  const zeige = (wert: string) => {
+    const ziel = stichtagZiel(wert, angefragt.current, heute);
+    if (ziel === null) {
+      // Das Feld zeigt immer den Stichtag der Seite, nie eine liegen gebliebene Eingabe.
+      if (stichtagZiel(wert, '', heute) === null) setEingabe({ stand, wert: angefragt.current });
+      return;
+    }
+    angefragt.current = ziel || heute;
+    setEingabe({ stand, wert: ziel || heute });
     const p = new URLSearchParams(params.toString());
-    if (!wert || wert >= heute) p.delete('stand');
-    else p.set('stand', wert);
+    if (ziel) p.set('stand', ziel);
+    else p.delete('stand');
     const q = p.toString();
     router.push(q ? `${pathname}?${q}` : pathname);
   };
   return (
-    <span className="row-s">
+    <span
+      className="row-s"
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) zeige(eingabe.wert);
+      }}
+    >
       <label className="label-sm mb-0" htmlFor={id} style={{ marginBottom: 0 }}>
         Stichtag
       </label>
@@ -61,15 +84,28 @@ export function StichtagSelector({ stand, heute }: { stand: string; heute: strin
         type="date"
         className="input"
         style={{ width: 'auto', padding: '4px 8px', fontSize: 12 }}
-        value={stand}
+        value={eingabe.wert}
+        min={FRUEHESTER_TAG}
         max={heute}
-        onChange={(e) => setze(e.target.value || null)}
+        title="Getippte Daten gelten mit der Eingabetaste oder beim Verlassen des Felds"
+        onPointerDown={() => {
+          getippt.current = false;
+        }}
+        onKeyDown={(e) => {
+          getippt.current = true;
+          if (e.key === 'Enter') zeige(eingabe.wert);
+        }}
+        onChange={(e) => {
+          setEingabe({ stand, wert: e.target.value });
+          // Auswahl im Kalender ist fertig, sobald sie ankommt.
+          if (!getippt.current) zeige(e.target.value);
+        }}
       />
       <button
         type="button"
         className="text-xs text-muted"
         style={{ background: 'none', border: 0 }}
-        onClick={() => setze(null)}
+        onClick={() => zeige(heute)}
         title="Zum aktuellen Stand"
       >
         Heute
