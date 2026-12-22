@@ -375,10 +375,12 @@ class PoolAdapter extends PrismaPg {
       // Seine eigene beginnt vor ihm.
       const eigene = a?.begonnen === null ? a : undefined;
       const gibPlaetze = eigene ? await this.nimmPlaetze(eigene) : () => undefined;
-      // Prisma misst das Limit erst nach dem BEGIN, sein Zeitgeber rundet auf ganze ms.
-      const ablauf = performance.now() + (eigene?.limit ?? Infinity) - 1;
       try {
-        return versiegele(await beginne(isolation), ablauf, gibPlaetze);
+        const tx = await beginne(isolation);
+        // Wie Prisma erst nach dem BEGIN: Das Warten auf die Verbindung zählt nicht zum Limit.
+        // Der Zeitgeber von Prisma rundet auf ganze ms.
+        const ablauf = performance.now() + (eigene?.limit ?? Infinity) - 1;
+        return versiegele(tx, ablauf, gibPlaetze);
       } catch (e) {
         gibPlaetze();
         throw e;

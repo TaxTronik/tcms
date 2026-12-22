@@ -262,6 +262,36 @@ describe.skipIf(!AKTIV)('mitTenant: Zeitlimits der Datenbank', () => {
         expect(zeitlimitFehlercode(e)).toBeNull();
       });
     });
+
+    it('das Warten auf eine Verbindung zählt nicht zum Limit', async () => {
+      const eigener = erzeugeClient(process.env['DATABASE_URL'], { max: 1 });
+      const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+      await mitGesperrterZeile(async (tenant, id, los) => {
+        let belegt!: () => void;
+        const haelt = new Promise<void>((r) => (belegt = r));
+        const halter = mitTenant(randomUUID(), () => (belegt(), pause(600)), { client: eigener });
+        await haelt;
+        let begonnen!: () => void;
+        const beginn = new Promise<void>((r) => (begonnen = r));
+        const lauf = fehlerVon(
+          mitTenant(tenant, (tx) => (begonnen(), aendere(tx, tenant, id)), {
+            client: eigener,
+            timeoutMs: 1_000,
+            ...lange,
+          }),
+        );
+        await halter;
+        await beginn;
+        await pause(600); // samt Warten mehr als das Limit, ohne deutlich weniger
+        const abgemeldet = eigener.$disconnect();
+        await pause(50);
+        los();
+        const e = await lauf;
+        await abgemeldet;
+        expect(e).toBeInstanceOf(TenantFehler);
+        expect(zeitlimitFehlercode(e)).toBeNull();
+      });
+    });
   });
 
   it('`tx` nach dem Ende der Transaktion ist ein Programmierfehler, kein Zeitlimit', async () => {
