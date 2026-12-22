@@ -83,6 +83,8 @@ Akteursbestätigung: Größe (≤ 4 KiB) → Struktur → `kid` bekannt → Sign
 Claims (zod, strikt) → Zeitfenster → `req` gegen die tatsächliche Anfrage
 (Hash des rohen Bodys) → `jti` einmalig → Akteursart der Route und
 Mandantenbindung (3.3, 3.4). Erst danach wird der Body geparst.
+Mandantenübergreifende Listen warten zuletzt, nach allen Prüfungen und vor ihrer
+Transaktion, am Tor (Abschnitt 4).
 
 ### 3.3 Mandantenbindung
 
@@ -177,6 +179,17 @@ nummer)`). Ereignisnummern laufen je Programm, nicht je Kanzlei:
   Programmierfehler (etwa `tx` nach dem Ende der Transaktion) und bleibt `500`. Nicht gesetzt: `idle_in_transaction_session_timeout`
   (zwischen zwei Anweisungen begrenzt das Prisma-Limit, dessen ROLLBACK dann
   sofort läuft); Poolgröße bleibt der Standard von `pg` (10 je Prozess).
+- Tor vor den mandantenübergreifenden Listen (Portfolio, Arbeitskorb; `apps/api/src/tor.ts`): Eine
+  solche Anfrage liest und rechnet bei großen Kanzleien Sekunden; ohne Grenze belegten zehn davon
+  alle Poolverbindungen, und jede kleine Anfrage wartete mit. Je Prozess laufen höchstens zwei
+  gleichzeitig, bis zu acht warten höchstens 6 s – vor `mitTenant`, also ohne Poolverbindung und
+  ohne Transaktionslimit. Danach `503 ZEITLIMIT` mit `Retry-After: 6`, im Log der Grund
+  `TOR_VOLL` bzw. `TOR_WARTEZEIT` (und je zugelassener Liste die Wartezeit `torMs`). Beendet der
+  Aufrufer die Verbindung, wird sein Platz frei: wartend sofort, laufend nach dem nächsten Block von
+  50 Mandanten. Zehn gleichzeitige Portfolios zu 500 Mandanten samt einer kleinen Nebenanfrage
+  (Median): ein Platz 24 s / 25 ms, zwei 14 s / 70 ms, drei 13 s / 480 ms, ohne Tor 10 s / 4,9 s –
+  ab zwei Plätzen begrenzt der eine JavaScript-Thread. Warten und Lesen bleiben so unter dem
+  Zeitlimit der kanzleikonsole von 10 s je Aufruf.
 - Stiller Ausfall der Datenbank (Host, Failover, Netz): Die Zeitlimits oben wirken
   nur, wenn die Datenbank noch antwortet. Die Verbindungen nutzen deshalb TCP-Keepalive
   (nach 10 s Stille; das Image bricht eine tote Verbindung nach rund 20 s ab) und 15 s
@@ -349,7 +362,8 @@ Routentabelle weisen mehrdeutige Muster ab).
   (Status hat sich geändert, Doppelentscheidung), `413 ZU_GROSS`,
   `503 ZEITLIMIT` (Zeitlimit der Datenbank – Sperre oder Anweisung, 55P03 bzw.
   57014, keine Verbindung frei oder Transaktionslimit abgelaufen, Abschnitt 4 –,
-  nichts geändert, wiederholbar). Wo der
+  ebenso zu viele gleichzeitige Portfolio- oder Arbeitskorb-Anfragen, dann mit
+  Header `Retry-After` in Sekunden; nichts geändert, wiederholbar). Wo der
   Aufrufer den gesehenen Status mitschickt (Feststellung weiterschalten,
   `von`), ist ein auf diesem Stand fachlich gesperrter Schritt `400` mit
   Feldfehler, `409` nur die gleichzeitige Änderung.

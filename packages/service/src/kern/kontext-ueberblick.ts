@@ -8,7 +8,8 @@
 // lesbar. `kontext-ueberblick.db.test.ts` vergleicht beide Wege.
 //
 // Dauer: Der nächste Block wird gelesen, während dieser rechnet, und nach jedem
-// Mandanten darf die Ereignisschleife weiterlaufen (`takt`).
+// Mandanten darf die Ereignisschleife weiterlaufen (`takt`). Wartet niemand mehr
+// auf das Ergebnis (`ctx.abbruch`), endet das Lesen vor dem nächsten Block.
 // =============================================================================
 
 import type { Akteur } from '@tcms/contract';
@@ -191,6 +192,7 @@ async function jeKontext(
   let naechster = lade(0);
   try {
     for (let i = 0; naechster; i += groesse) {
+      ctx.abbruch?.throwIfAborted();
       const { mandanten, programme } = await naechster;
       // Der nächste Block wird gelesen, während dieser rechnet.
       naechster = lade(i + groesse);

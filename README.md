@@ -269,6 +269,11 @@ der Dienst alle Verbindungen, gibt dem Aufräumen höchstens 2 s und endet mit E
 Clients: Header nach höchstens 10 s, ganze Anfrage nach 30 s (`408`, Prüfraster 1 s), höchstens
 1 024 gleichzeitige Verbindungen (`apps/api/src/verbindung.ts`).
 
+Portfolio und Arbeitskorb lesen viele Mandanten auf einmal: Je Prozess laufen höchstens zwei solche
+Anfragen gleichzeitig, bis zu acht warten höchstens 6 s, ohne eine Poolverbindung zu belegen. Danach
+antwortet der Dienst `503 ZEITLIMIT` mit `Retry-After` (Log: `TOR_VOLL` bzw. `TOR_WARTEZEIT`; Werte und
+Messung in `apps/api/src/tor.ts`, ADR 0001 §4).
+
 **Endpunktregister.** Jeder Endpunkt steht genau einmal in `packages/contract/src/endpunkte.ts`
 (`ENDPUNKTE`: Methode, Pfadmuster, zugelassene Akteursarten `akteure`, `mandantenbezogen`, Schemas für
 Pfadparameter, Query, Body und Antwort, Erfolgsstatus; `portal` ist aus `akteure` abgeleitet). Jede nicht

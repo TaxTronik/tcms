@@ -12,7 +12,8 @@
 //   7. jti einmalig
 //   8. Akteursart der Route und Mandantenbindung (ADR §3.3) – sonst 404
 //   9. erst jetzt Pfadparameter, Query und JSON lesen und validieren
-//  10. Route in genau einer Tenant-Transaktion (`mitTenant`)
+//  10. Route in genau einer Tenant-Transaktion (`mitTenant`); mandantenübergreifende
+//      Listen warten davor am Tor (`tor.ts`), ohne eine Poolverbindung zu belegen
 // Jeder Authentifizierungsfehler (4, 6, 7) ergibt dieselbe Antwort
 // `401 NICHT_AUTHENTIFIZIERT` mit `Connection: close`; der Grund steht nur im
 // Log. Jede Antwort, bevor ein angekündigter Body gelesen wurde, schließt die
@@ -52,6 +53,7 @@ import {
   type Routen,
   type RoutenEintrag,
 } from './routen';
+import { Ausgelastet, Tor, TOR_ERNEUT_NACH_S, type TorGrenzen } from './tor';
 import { pruefeZiel, roheAnfrage } from './ziel';
 
 /**
@@ -73,6 +75,8 @@ export interface AppKonfiguration {
   version: string;
   /** Zeitlimit des DB-Pings im Health-Check, Standard 2000 ms. */
   healthZeitlimitMs?: number;
+  /** Grenzen der mandantenübergreifenden Listen, Standard `TOR_GRENZEN`. */
+  tor?: TorGrenzen;
 }
 
 export interface AppDeps<Tx = unknown> {
@@ -152,6 +156,7 @@ export function erzeugeApp<Tx = unknown>(deps: AppDeps<Tx>): Hono<{ Bindings: Bi
   const schluessel = deps.konfiguration.akteurSchluessel;
   if (schluessel.size === 0) throw new Error('Akteursbestätigung: keine Schlüssel konfiguriert');
   const tabelle = baueRoutentabelle(deps, log);
+  const tor = new Tor(deps.konfiguration.tor);
 
   async function verarbeite(
     c: Context<{ Bindings: Bindings }>,
@@ -219,10 +224,12 @@ export function erzeugeApp<Tx = unknown>(deps: AppDeps<Tx>): Hono<{ Bindings: Bi
     const eingabe = leseJson(route, body, c.req.raw.headers.get('content-type'));
 
     // 10. Route in genau einer Tenant-Transaktion.
-    const jetzt = deps.uhr.jetzt();
-    //     Ein 409 trägt genau die Konfliktgründe des Registereintrags (sonst 500).
-    const daten = await deps.daten
-      .mitTenant(akteur.tenantId, (tx) =>
+    const abbruch = abbruchSignal(c.req.raw);
+    const vorDemTor = performance.now();
+    const laufe = () => {
+      if (route.mandantenListe) felder.torMs = Math.round(performance.now() - vorDemTor);
+      const jetzt = deps.uhr.jetzt();
+      return deps.daten.mitTenant(akteur.tenantId, (tx) =>
         route.handler({
           tx,
           akteur,
@@ -231,11 +238,16 @@ export function erzeugeApp<Tx = unknown>(deps: AppDeps<Tx>): Hono<{ Bindings: Bi
           query,
           requestId,
           jetzt,
+          abbruch,
         }),
-      )
-      .catch((e: unknown) => {
+      );
+    };
+    //     Ein 409 trägt genau die Konfliktgründe des Registereintrags (sonst 500).
+    const daten = await (route.mandantenListe ? tor.durch(abbruch, laufe) : laufe()).catch(
+      (e: unknown) => {
         throw pruefeKonfliktGrund(route.konflikte, e);
-      });
+      },
+    );
     return antwort(route.status, { ok: true, daten }, requestId);
   }
 
@@ -264,6 +276,15 @@ export function erzeugeApp<Tx = unknown>(deps: AppDeps<Tx>): Hono<{ Bindings: Bi
     return antwort(500, { ok: false, fehler: { code: 'INTERN' } }, 'unbekannt');
   });
   return app;
+}
+
+/** Bricht mit `ClientAbbruch` ab, sobald der Aufrufer die Verbindung vor der Antwort beendet. */
+function abbruchSignal(anfrage: Request): AbortSignal {
+  const abbruch = new AbortController();
+  const beende = () => abbruch.abort(new ClientAbbruch());
+  if (anfrage.signal.aborted) beende();
+  else anfrage.signal.addEventListener('abort', beende, { once: true });
+  return abbruch.signal;
 }
 
 function antwort(
@@ -341,6 +362,13 @@ function fehlerAntwort(
     }
     if (e instanceof ClientAbbruch) felder.grund = 'CLIENT_ABBRUCH';
     felder.fehler = e.code;
+    if (e instanceof Ausgelastet) {
+      felder.grund = e.ursache;
+      return fehler(FEHLER_STATUS[e.code], f, requestId, {
+        ...zusatz,
+        'retry-after': String(TOR_ERNEUT_NACH_S),
+      });
+    }
     // Nach 413 immer schließen, auch ohne angekündigte Länge (gestreamter Body).
     return fehler(FEHLER_STATUS[e.code], f, requestId, e.code === 'ZU_GROSS' ? SCHLIESSEN : zusatz);
   }

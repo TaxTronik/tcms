@@ -204,6 +204,25 @@ describe.skipIf(!AKTIV)('Kontexte der mandantenübergreifenden Listen', () => {
     await expect(aufruf).rejects.toBe(fehler);
   });
 
+  it('bricht vor dem nächsten Block ab, wenn niemand mehr auf das Ergebnis wartet', async () => {
+    const abbruch = new AbortController();
+    const grund = new Error('Aufrufer weg');
+    const gelesen: string[] = [];
+    const aufruf = im(leitung, (ctx) =>
+      jeUeberblickKontext(
+        { ...ctx, abbruch: abbruch.signal },
+        demo,
+        (k) => {
+          gelesen.push(k.mandant.id);
+          abbruch.abort(grund);
+        },
+        { blockGroesse: 1 },
+      ),
+    );
+    await expect(aufruf).rejects.toBe(grund);
+    expect(gelesen).toHaveLength(1);
+  });
+
   describe('viele verschiedene Mandanten aus fester Saat', () => {
     let t: ZufallsTenant;
     beforeAll(async () => {

@@ -164,11 +164,17 @@ export interface Senden {
   headers?: Record<string, string>;
   /** ohne `incoming`-Binding (fremder Adapter) */
   ohneRoh?: boolean;
+  /** Ende der Verbindung vor der Antwort (wie vom Adapter) */
+  signal?: AbortSignal;
 }
 
 export function senden(app: Aufbau['app'], s: Senden): Promise<Response> {
   const methode = s.methode ?? 'GET';
-  const init: RequestInit & { duplex?: 'half' } = { method: methode, headers: s.headers };
+  const init: RequestInit & { duplex?: 'half' } = {
+    method: methode,
+    headers: s.headers,
+    signal: s.signal,
+  };
   if (s.body !== undefined) {
     init.body = s.body as RequestInit['body'];
     if (s.body instanceof ReadableStream) init.duplex = 'half';
@@ -189,6 +195,7 @@ export interface Bestaetigt {
   headers?: Record<string, string>;
   kid?: string;
   privateKey?: KeyObject;
+  signal?: AbortSignal;
 }
 
 /** Signiert die Bestätigung für genau diese Anfrage und liefert Header und Token. */
@@ -212,7 +219,13 @@ export function bestaetigung(b: Bestaetigt): { headers: Record<string, string>; 
 
 export function bestaetigtSenden(app: Aufbau['app'], b: Bestaetigt): Promise<Response> {
   const { headers } = bestaetigung(b);
-  return senden(app, { methode: b.methode, ziel: b.ziel, body: b.body, headers });
+  return senden(app, {
+    methode: b.methode,
+    ziel: b.ziel,
+    body: b.body,
+    headers,
+    signal: b.signal,
+  });
 }
 
 /** Strom, der zählt, wie viele Stücke gelesen wurden. */

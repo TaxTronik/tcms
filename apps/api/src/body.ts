@@ -11,8 +11,9 @@ import { DienstFehler } from '@tcms/contract';
 
 /**
  * Der Aufrufer hat die Verbindung beendet oder nicht rechtzeitig weitergesendet,
- * bevor der Body vollständig war. Die Antwort (400) erreicht ihn nicht mehr; im
- * Log steht der Grund `CLIENT_ABBRUCH` statt eines internen Fehlers.
+ * bevor der Body vollständig oder die Antwort fertig war. Die Antwort (400)
+ * erreicht ihn nicht mehr; im Log steht der Grund `CLIENT_ABBRUCH` statt eines
+ * internen Fehlers.
  */
 export class ClientAbbruch extends DienstFehler {
   constructor() {

@@ -16,6 +16,7 @@
 
 import {
   DienstFehler,
+  MandantenListeSchema,
   NUR_KANZLEI,
   pruefeAkteure,
   type Akteur,
@@ -40,6 +41,8 @@ export interface RoutenKontext<Tx, B, Q> {
   query: Q;
   requestId: string;
   jetzt: Date;
+  /** Bricht ab, wenn der Aufrufer die Antwort nicht mehr abwartet (lange Lesevorgänge). */
+  abbruch: AbortSignal;
 }
 
 export interface RoutenDefinition<
@@ -94,6 +97,8 @@ export interface RoutenEintrag<Tx> {
   akteure: readonly AkteurArt[];
   /** Pfad unter `/v1/mandanten/:mandantId/…`: Bindung an `cli.id` erzwungen. */
   mandantGebunden: boolean;
+  /** Liest eine Liste vieler Mandanten (`MandantenListeSchema`) und läuft deshalb durch das Tor. */
+  mandantenListe: boolean;
   body: z.ZodType | undefined;
   query: z.ZodType | undefined;
   params: z.ZodType | undefined;
@@ -140,6 +145,7 @@ export class RoutenTabelle<Tx> {
       ohneAkteur: undefined,
       akteure,
       mandantGebunden,
+      mandantenListe: def.body === MandantenListeSchema,
       body: def.body,
       query: def.query,
       params: def.params,
@@ -190,6 +196,7 @@ export class RoutenTabelle<Tx> {
       ohneAkteur: handler,
       akteure: Object.freeze([]),
       mandantGebunden: false,
+      mandantenListe: false,
       body: undefined,
       query: undefined,
       params: undefined,

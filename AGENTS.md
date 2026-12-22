@@ -34,7 +34,13 @@ für KI-Werkzeuge.
   Kern aller Bereiche in `src/kern/` (Export über `bereiche/lesepfade.ts`):
   `ladeKontext(ctx, { mandantId, stand? })` lädt den Tax-CMS-Kontext eines
   Mandanten zu einem Stichtag (prüft `kannLesen`, maskiert vertrauliche
-  Feststellungen), Nummernkreise (`kern/nummern.ts`: Ereignis- und
+  Feststellungen), die Kontexte vieler Mandanten für Portfolio und Arbeitskorb
+  (`kern/kontext-ueberblick.ts`: gleiche Berechnung `berechne`, gelesen nur, was die
+  Listen ausgeben; `kern/kontext-rohdaten.ts`: neue Spalten dort lesen oder bewusst
+  als Platzhalter auslassen, `kontext-ueberblick.db.test.ts` vergleicht beide Wege;
+  `kern/takt.ts` gibt beim Rechnen über viele Mandanten die Ereignisschleife frei),
+  die Zahl der Nachweise nur für genannte Durchführungen (`kern/nachweis-zahl.ts`),
+  Nummernkreise (`kern/nummern.ts`: Ereignis- und
   Feststellungsnummern je Programm, Wiedervorlagen je Tenant; Advisory-Lock je
   Nummernkreis erst nach den Elternzeilen), reine Stichtag-Helfer, die
   Rückrechnung historischer Stände aus den späteren Audit-Einträgen
@@ -111,7 +117,7 @@ für KI-Werkzeuge.
   `erzeugeDienst` (`dienst.ts`, alle Routen wie in Produktion), jti-Speicher
   (`jti.ts`), Konfiguration (`konfiguration.ts`), Start (`server.ts`),
   geordnetes Beenden (`beenden.ts`), Verbindungsgrenzen langsamer Clients
-  (`verbindung.ts`), Container-Healthcheck (`healthcheck.mjs`),
+  (`verbindung.ts`), Tor vor den mandantenübergreifenden Listen (`tor.ts`), Container-Healthcheck (`healthcheck.mjs`),
   Bundle (`scripts/build.mjs`) und Laufzeitbaum (`scripts/laufzeit.mjs`) des
   Images `tcms-api`. Keine Fachregeln: Routen rufen `packages/service`. Tests
   ohne Netz über `app.request(...)`, dazu Socket- und DB-Tests; jede Antwort
@@ -353,6 +359,10 @@ für KI-Werkzeuge.
   und Body-Hash → `jti` einmalig → Mandantenbindung (404) → erst dann Query
   und JSON → Route in genau einer `mitTenant`-Transaktion. Diese Reihenfolge
   nicht ändern, ohne ADR und Negativtests anzupassen.
+- Jeder Endpunkt mit einer Mandantenliste (`MandantenListeSchema` als Body) wartet vor `mitTenant`
+  am Tor (`tor.ts`: höchstens zwei gleichzeitig je Prozess, begrenzte Zahl und Dauer der Wartenden,
+  danach `503 ZEITLIMIT` mit `Retry-After`), nie mit offener Transaktion. Lange Lesevorgänge enden
+  mit `ctx.abbruch`, wenn der Aufrufer die Verbindung beendet; schreibende Operationen beachten es nie.
 - Ohne gültiges Dienst-Token wird kein Body-Byte gelesen. Jeder
   Authentifizierungsfehler ergibt dieselbe Antwort
   `401 NICHT_AUTHENTIFIZIERT` (mit `Connection: close`); der Grund steht nur
