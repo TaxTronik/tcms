@@ -52,16 +52,10 @@ import {
   effektiveFrequenz,
   neuerKontrollStand,
   offenerKontrollStand,
+  OHNE_ABWEICHUNG,
   planeDurchfuehrungenNeu,
   type KontrolleStandRoh,
 } from './planung';
-
-const OHNE_ABWEICHUNG = {
-  abweichungTurnus: null,
-  abweichungAnlass: null,
-  abweichungBegruendung: null,
-  abweichungFreigegebenVon: null,
-} as const;
 
 /**
  * Sperrt die Kontrolle (nur, wenn sie zum Programm des Mandanten gehört) und

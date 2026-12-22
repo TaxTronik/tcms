@@ -36,13 +36,11 @@ import {
   ereignistyp,
   fmtDatum,
   frequenzLabel,
-  gleicheFrequenz,
   gleichesProfil,
   kalenderjahr,
   katalogRisiko,
   kontrollenFuerRisiko,
   leiteFrequenzAb,
-  mindestensSoStreng,
   neuZuBewerten,
   perioden,
   profilDiff,
@@ -79,12 +77,7 @@ import {
   sperreRisiken,
 } from './gemeinsam';
 import { pruefeKanzleiPersonen } from './kontrollen';
-import {
-  effektiveFrequenz,
-  neuerKontrollStand,
-  planeDurchfuehrungenNeu,
-  planungshorizont,
-} from './planung';
+import { effektiveFrequenz, planungshorizont, wendeFrequenzAn } from './planung';
 
 const TAG_MS = 86_400_000;
 
@@ -618,55 +611,26 @@ export async function vorgeschlagenesRisikoAufnehmen(
             await tx.risikoKontrolle.create({ data: { risikoId, kontrolleId: bestehend.id } });
             verknuepft.push(kk.code);
           }
-          let stand = offenerStand(bestehend.staende);
+          const stand = offenerStand(bestehend.staende);
           if (!stand) continue;
           const idZuCode = new Map([...risikoIdJe.entries()].map(([c, id]) => [id, c]));
           const verkn = (m: Map<string, RisikoFuerFrequenz>) =>
             [...new Set([...bestehend.risiken.map((x) => idZuCode.get(x.risikoId)), e.code])]
               .filter((c): c is string => !!c && m.has(c))
               .map((c) => m.get(c)!);
-          // Effektive Frequenz wie in der Neubewertung (eine Regel, `planung.ts`): eine
-          // offene Abweichung zählt nicht, eine freigegebene schon.
           const vorher = effektiveFrequenz(stand, verkn(ohneNeues), turnus);
-          let nachher = effektiveFrequenz(stand, verkn(bruttoJe), turnus);
           const anlass = `Risiko ${e.code} aufgenommen`;
-          // Eine freigegebene Abweichung wurde gegen die bisherige Mindestfrequenz
-          // freigegeben; deckt sie die durch das neue Risiko geänderte nicht mehr, endet
-          // sie (Doppelbedingung wie in der Neubewertung, Befund 3).
-          if (
-            stand.abweichungTurnus != null &&
-            stand.abweichungFreigegebenVon &&
-            !gleicheFrequenz(vorher.ableitung.mindest, nachher.ableitung.mindest)
-          ) {
-            const abw = { turnus: stand.abweichungTurnus, anlass: stand.abweichungAnlass ?? false };
-            if (!mindestensSoStreng(abw, nachher.ableitung.mindest)) {
-              stand = await neuerKontrollStand(
-                tx,
-                stand,
-                {
-                  abweichungTurnus: null,
-                  abweichungAnlass: null,
-                  abweichungBegruendung: null,
-                  abweichungFreigegebenVon: null,
-                },
-                zeitpunkt,
-                ctx.akteur.id,
-              );
-              nachher = effektiveFrequenz(stand, verkn(bruttoJe), turnus);
-              protokolle.push({
-                aktion: 'tcms.kontrolle.abweichung_aufgehoben',
-                objektTyp: 'Kontrolle',
-                objektId: bestehend.id,
-                programmId: programm.id,
-                detail: {
-                  code: kk.code,
-                  abweichung: frequenzLabel(abw),
-                  mindest: frequenzLabel(nachher.ableitung.mindest),
-                  grund: anlass,
-                },
-              });
-            }
-          }
+          const folgen = await wendeFrequenzAn(tx, {
+            programm,
+            kontrolle: bestehend,
+            stand,
+            vorher,
+            risiken: verkn(bruttoJe),
+            anlass,
+            heute,
+            zeitpunkt,
+            personId: ctx.akteur.id,
+          });
           // Befund 35: Verknüpfung und Frequenzänderung stehen in der Spur der Kontrolle.
           if (neuVerknuepft) {
             protokolle.push({
@@ -680,52 +644,23 @@ export async function vorgeschlagenesRisikoAufnehmen(
                 risikoId,
                 frequenz: {
                   vorher: frequenzLabel(vorher.frequenz),
-                  nachher: frequenzLabel(nachher.frequenz),
+                  nachher: frequenzLabel(folgen.nachher.frequenz),
                 },
                 anlass,
               },
             });
           }
-          if (!gleicheFrequenz(vorher.frequenz, nachher.frequenz)) {
-            protokolle.push({
-              aktion: 'tcms.kontrolle.frequenz_geaendert',
-              objektTyp: 'Kontrolle',
-              objektId: bestehend.id,
-              programmId: programm.id,
-              detail: {
-                code: kk.code,
-                vorher: frequenzLabel(vorher.frequenz),
-                nachher: frequenzLabel(nachher.frequenz),
-                grund: nachher.ableitung.begruendung,
-                anlass,
-              },
-            });
-          }
-          if (vorher.frequenz.turnus !== nachher.frequenz.turnus) {
-            const plan = await planeDurchfuehrungenNeu(tx, {
-              programmId: programm.id,
-              kontrolleId: bestehend.id,
+          protokolle.push(...folgen.protokolle);
+          if (folgen.neuplanung) {
+            const { turnusVorher, turnusNachher, entfernt, angelegt } = folgen.neuplanung;
+            neuGeplant.push({
               code: kk.code,
-              standId: stand.id,
-              faelligNachTagen: stand.faelligNachTagen,
-              turnusVorher: vorher.frequenz.turnus,
-              turnusNachher: nachher.frequenz.turnus,
-              heute,
-              zeitpunkt,
-              anlass,
+              vorher: turnusVorher,
+              nachher: turnusNachher,
+              entfernt: entfernt.length,
+              angelegt: angelegt.length,
             });
-            if (plan) {
-              const { turnusVorher, turnusNachher, entfernt, angelegt } = plan.neuplanung;
-              neuGeplant.push({
-                code: kk.code,
-                vorher: turnusVorher,
-                nachher: turnusNachher,
-                entfernt: entfernt.length,
-                angelegt: angelegt.length,
-              });
-              anzahlDurchf += angelegt.length;
-              protokolle.push(plan.protokoll);
-            }
+            anzahlDurchf += angelegt.length;
           }
           continue;
         }

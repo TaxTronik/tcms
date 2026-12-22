@@ -72,7 +72,9 @@ für KI-Werkzeuge.
   Kontrollen, Geschäftsprofil, Fortsetzung des Wirksamkeitszeitraums). TS-05 dort: Zeile in der Transaktion sperren,
   Zustand unter der Sperre lesen, versionierte Änderungen nur auf dem
   gesehenen Stand (`standId`/`profilStandId`, sonst `KONFLIKT`), bedingte
-  Updates; Neuplanung löscht nur unberührte geplante Durchführungen.
+  Updates; Neuplanung löscht nur unberührte geplante Durchführungen. Was geänderte
+  Risiken für die Frequenz einer Kontrolle bedeuten (freigegebene Abweichung endet,
+  neue Planung, Protokoll), rechnet nur `wendeFrequenzAn` (Neubewertung und Aufnahme).
   Sperrreihenfolge (verbindlich für alle Bereiche; Kopf von
   `bereiche/risiken-kontrollen/gemeinsam.ts`): Idempotenz-/Anker-Advisory-Locks
   → Programm → Ereignis → Feststellung → Freigabe/BeschreibungVersion → Risiko

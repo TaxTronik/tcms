@@ -13,8 +13,11 @@ import type { Prisma, Tx } from '@tcms/db';
 import {
   addTage,
   brutto,
+  frequenzLabel,
+  gleicheFrequenz,
   isoDatum,
   leiteFrequenzAb,
+  mindestensSoStreng,
   nachTag,
   type Frequenz,
   type FrequenzAbleitung,
@@ -24,8 +27,9 @@ import {
 } from '@tcms/domain';
 import type { KontrollNeuplanung } from '@tcms/contract';
 import type { Protokoll } from '../../audit';
-import { gleicheAbweichung } from '../../kern/abweichung';
+import { antragDerAbweichung, gleicheAbweichung } from '../../kern/abweichung';
 import { geplanteDurchfuehrung, gleichePlanAb } from '../../kern/planung';
+import { gleicheId } from '../../rechte';
 import { konflikt, sperreDurchfuehrungen } from './gemeinsam';
 
 // Regel der Frequenzabweichung im Kern (eine Regel für Operation, Arbeitskorb und Historie).
@@ -44,11 +48,10 @@ export interface RisikoFuerPlanung {
   brutto: Klasse;
 }
 
-/** Kurzbeschreibung der Änderung eines Kontrollstands gegenüber dem Vorgänger. */
-export function aenderungenGegen(
-  vorher: KontrolleStandRoh | undefined,
-  s: KontrolleStandRoh,
-): string[] {
+/** Kurzbeschreibung der Änderung des Stands `i` gegenüber seinem Vorgänger (nach Version). */
+export function aenderungenGegen(staende: readonly KontrolleStandRoh[], i: number): string[] {
+  const s = staende[i]!;
+  const vorher = staende[i - 1];
   if (!vorher) return ['Kontrolle angelegt'];
   const out: string[] = [];
   if (vorher.design !== s.design || vorher.designAm?.getTime() !== s.designAm?.getTime())
@@ -61,13 +64,17 @@ export function aenderungenGegen(
   )
     out.push('Zuständigkeiten');
   if (!gleicheAbweichung(vorher, s)) {
-    if (s.abweichungTurnus == null)
+    if (s.abweichungTurnus == null) {
+      // Der Stand trägt die entscheidende Person: Die beantragende zieht zurück.
+      const selbst = gleicheId(antragDerAbweichung(staende, vorher).von, s.erstelltVon);
       out.push(
         vorher.abweichungFreigegebenVon
           ? 'Frequenzabweichung aufgehoben'
-          : 'Frequenzabweichung abgelehnt',
+          : selbst
+            ? 'Antrag auf Frequenzabweichung zurückgezogen'
+            : 'Frequenzabweichung abgelehnt',
       );
-    else if (!s.abweichungFreigegebenVon) out.push('Frequenzabweichung beantragt');
+    } else if (!s.abweichungFreigegebenVon) out.push('Frequenzabweichung beantragt');
     else out.push('Frequenzabweichung freigegeben');
   }
   if (
@@ -109,6 +116,11 @@ export async function aktuelleRisikenDerKontrolle(
   });
 }
 
+export interface EffektiveFrequenz {
+  ableitung: FrequenzAbleitung;
+  frequenz: Frequenz;
+}
+
 /** Effektive Frequenz wie im Kontext: freigegebene Abweichung, sonst strengere aus Vorlage und Matrix. */
 export function effektiveFrequenz(
   s: Pick<
@@ -121,7 +133,7 @@ export function effektiveFrequenz(
   >,
   risiken: readonly RisikoFuerPlanung[],
   programmTurnus: Turnus,
-): { ableitung: FrequenzAbleitung; frequenz: Frequenz } {
+): EffektiveFrequenz {
   const ableitung = leiteFrequenzAb(
     { turnus: s.vorlageTurnus, anlass: s.vorlageAnlass },
     risiken,
@@ -133,6 +145,14 @@ export function effektiveFrequenz(
       : ableitung.effektiv;
   return { ableitung, frequenz };
 }
+
+/** Felder eines Kontrollstands ohne Frequenzabweichung. */
+export const OHNE_ABWEICHUNG = {
+  abweichungTurnus: null,
+  abweichungAnlass: null,
+  abweichungBegruendung: null,
+  abweichungFreigegebenVon: null,
+} as const;
 
 /** Daten für einen neuen Kontrollstand als Fortschreibung des bisherigen (Regel 3). */
 export function fortschreibung(
@@ -356,4 +376,92 @@ export async function planeDurchfuehrungenNeu(
       },
     },
   };
+}
+
+/**
+ * Folgen geänderter Risiken für die Frequenz einer (gesperrten) Kontrolle: eine Regel für
+ * Neubewertung und Aufnahme eines Risikos. `vorher` ist die effektive Frequenz vor der
+ * Änderung, `risiken` sind die aktiven Risiken danach.
+ *
+ * Eine freigegebene Abweichung unter der Matrixfrequenz wurde gegen die bisherige
+ * Mindestfrequenz freigegeben. Ändert sich diese und deckt die Abweichung sie nicht mehr,
+ * endet sie (neuer Stand). Ändert sich der Turnus, werden die Durchführungen neu geplant.
+ */
+export async function wendeFrequenzAn(
+  tx: Tx,
+  a: {
+    programm: { id: string; erklaerungsTurnus: Turnus };
+    kontrolle: { id: string; code: string };
+    stand: KontrolleStandRoh;
+    vorher: EffektiveFrequenz;
+    risiken: readonly RisikoFuerPlanung[];
+    anlass: string;
+    heute: Date;
+    zeitpunkt: Date;
+    personId: string;
+  },
+): Promise<{
+  nachher: EffektiveFrequenz;
+  aufgehoben: boolean;
+  neuplanung: KontrollNeuplanung | null;
+  protokolle: Protokoll[];
+}> {
+  const { programm, kontrolle, vorher, anlass } = a;
+  const eintrag = (aktion: string, detail: Protokoll['detail']): Protokoll => ({
+    aktion,
+    objektTyp: 'Kontrolle',
+    objektId: kontrolle.id,
+    programmId: programm.id,
+    detail: { code: kontrolle.code, ...detail },
+  });
+  const protokolle: Protokoll[] = [];
+  let stand = a.stand;
+  let nachher = effektiveFrequenz(stand, a.risiken, programm.erklaerungsTurnus);
+  const mindest = nachher.ableitung.mindest;
+  const abweichung =
+    stand.abweichungTurnus != null && stand.abweichungFreigegebenVon
+      ? { turnus: stand.abweichungTurnus, anlass: stand.abweichungAnlass ?? false }
+      : null;
+  const aufgehoben =
+    abweichung != null &&
+    !gleicheFrequenz(vorher.ableitung.mindest, mindest) &&
+    !mindestensSoStreng(abweichung, mindest);
+  if (aufgehoben) {
+    stand = await neuerKontrollStand(tx, stand, OHNE_ABWEICHUNG, a.zeitpunkt, a.personId);
+    nachher = effektiveFrequenz(stand, a.risiken, programm.erklaerungsTurnus);
+    protokolle.push(
+      eintrag('tcms.kontrolle.abweichung_aufgehoben', {
+        abweichung: frequenzLabel(abweichung),
+        mindest: frequenzLabel(mindest),
+        grund: anlass,
+      }),
+    );
+  }
+  if (!gleicheFrequenz(vorher.frequenz, nachher.frequenz)) {
+    protokolle.push(
+      eintrag('tcms.kontrolle.frequenz_geaendert', {
+        vorher: frequenzLabel(vorher.frequenz),
+        nachher: frequenzLabel(nachher.frequenz),
+        grund: nachher.ableitung.begruendung,
+        anlass,
+      }),
+    );
+  }
+  const plan =
+    vorher.frequenz.turnus === nachher.frequenz.turnus
+      ? null
+      : await planeDurchfuehrungenNeu(tx, {
+          programmId: programm.id,
+          kontrolleId: kontrolle.id,
+          code: kontrolle.code,
+          standId: stand.id,
+          faelligNachTagen: stand.faelligNachTagen,
+          turnusVorher: vorher.frequenz.turnus,
+          turnusNachher: nachher.frequenz.turnus,
+          heute: a.heute,
+          zeitpunkt: a.zeitpunkt,
+          anlass,
+        });
+  if (plan) protokolle.push(plan.protokoll);
+  return { nachher, aufgehoben, neuplanung: plan?.neuplanung ?? null, protokolle };
 }

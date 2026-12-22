@@ -55,7 +55,6 @@ import {
   gleicheFrequenz,
   GOVERNANCE_LABEL,
   KLASSE_LABEL,
-  mindestensSoStreng,
   REICHWEITE_LABEL,
   SCHADEN_LABEL,
   WAHRSCHEINLICHKEIT_LABEL,
@@ -86,8 +85,8 @@ import {
 import {
   aktuelleRisikenDerKontrolle,
   effektiveFrequenz,
-  neuerKontrollStand,
-  planeDurchfuehrungenNeu,
+  wendeFrequenzAn,
+  type EffektiveFrequenz,
 } from './planung';
 
 // -----------------------------------------------------------------------------
@@ -337,7 +336,7 @@ async function bewerte(
       },
       orderBy: [{ code: 'asc' }, { id: 'asc' }],
     });
-    const vorher = new Map<string, ReturnType<typeof effektiveFrequenz>>();
+    const vorher = new Map<string, EffektiveFrequenz>();
     for (const k of kontrollen) {
       const ks = k.staende[0];
       if (ks)
@@ -473,86 +472,37 @@ async function bewerte(
     const neuplanungen: KontrollNeuplanung[] = [];
     const frequenzHinweise: string[] = [];
     for (const k of kontrollen) {
-      let ks = k.staende[0];
+      const stand = k.staende[0];
       const vor = vorher.get(k.id);
-      if (!ks || !vor) continue;
-      const risikenNeu = await aktuelleRisikenDerKontrolle(tx, k.id, zeitpunkt);
-      let jetzt = effektiveFrequenz(ks, risikenNeu, programm.erklaerungsTurnus);
-      // Eine freigegebene Abweichung unter der Matrixfrequenz wurde gegen die bisherige
-      // Mindestfrequenz freigegeben. Ändert sich diese, deckt die Freigabe sie nicht mehr.
-      if (
-        ks.abweichungTurnus != null &&
-        ks.abweichungFreigegebenVon &&
-        !gleicheFrequenz(vor.ableitung.mindest, jetzt.ableitung.mindest)
-      ) {
-        const abw = { turnus: ks.abweichungTurnus, anlass: ks.abweichungAnlass ?? false };
-        if (!mindestensSoStreng(abw, jetzt.ableitung.mindest)) {
-          ks = await neuerKontrollStand(
-            tx,
-            ks,
-            {
-              abweichungTurnus: null,
-              abweichungAnlass: null,
-              abweichungBegruendung: null,
-              abweichungFreigegebenVon: null,
-            },
-            zeitpunkt,
-            ctx.akteur.id,
-          );
-          jetzt = effektiveFrequenz(ks, risikenNeu, programm.erklaerungsTurnus);
-          protokolle.push({
-            aktion: 'tcms.kontrolle.abweichung_aufgehoben',
-            objektTyp: 'Kontrolle',
-            objektId: k.id,
-            programmId: programm.id,
-            detail: {
-              code: k.code,
-              abweichung: frequenzLabel(abw),
-              mindest: frequenzLabel(jetzt.ableitung.mindest),
-              grund: `Neubewertung ${risiko.code}`,
-            },
-          });
-          frequenzHinweise.push(
-            `${k.code}: Abweichung unter der geänderten Mindestfrequenz aufgehoben – bei Bedarf neu beantragen`,
-          );
-        }
-      }
-      if (!gleicheFrequenz(vor.frequenz, jetzt.frequenz)) {
-        protokolle.push({
-          aktion: 'tcms.kontrolle.frequenz_geaendert',
-          objektTyp: 'Kontrolle',
-          objektId: k.id,
-          programmId: programm.id,
-          detail: {
-            code: k.code,
-            vorher: frequenzLabel(vor.frequenz),
-            nachher: frequenzLabel(jetzt.frequenz),
-            grund: jetzt.ableitung.begruendung,
-            anlass: `Neubewertung ${risiko.code}`,
-          },
-        });
+      if (!stand || !vor) continue;
+      const {
+        nachher,
+        aufgehoben,
+        neuplanung,
+        protokolle: folgen,
+      } = await wendeFrequenzAn(tx, {
+        programm,
+        kontrolle: k,
+        stand,
+        vorher: vor,
+        risiken: await aktuelleRisikenDerKontrolle(tx, k.id, zeitpunkt),
+        anlass: `Neubewertung ${risiko.code}`,
+        heute,
+        zeitpunkt,
+        personId: ctx.akteur.id,
+      });
+      protokolle.push(...folgen);
+      if (aufgehoben) {
         frequenzHinweise.push(
-          `${k.code}: ${frequenzLabel(vor.frequenz)} → ${frequenzLabel(jetzt.frequenz)}`,
+          `${k.code}: Abweichung unter der geänderten Mindestfrequenz aufgehoben – bei Bedarf neu beantragen`,
         );
       }
-      if (vor.frequenz.turnus !== jetzt.frequenz.turnus) {
-        const plan = await planeDurchfuehrungenNeu(tx, {
-          programmId: programm.id,
-          kontrolleId: k.id,
-          code: k.code,
-          standId: ks.id,
-          faelligNachTagen: ks.faelligNachTagen,
-          turnusVorher: vor.frequenz.turnus,
-          turnusNachher: jetzt.frequenz.turnus,
-          heute,
-          zeitpunkt,
-          anlass: `Neubewertung ${risiko.code}`,
-        });
-        if (plan) {
-          neuplanungen.push(plan.neuplanung);
-          protokolle.push(plan.protokoll);
-        }
+      if (!gleicheFrequenz(vor.frequenz, nachher.frequenz)) {
+        frequenzHinweise.push(
+          `${k.code}: ${frequenzLabel(vor.frequenz)} → ${frequenzLabel(nachher.frequenz)}`,
+        );
       }
+      if (neuplanung) neuplanungen.push(neuplanung);
     }
     return {
       wert: {
