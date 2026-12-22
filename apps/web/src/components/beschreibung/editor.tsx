@@ -1,8 +1,7 @@
-import { Fragment } from 'react';
 import Link from 'next/link';
 import { BAUSTEIN_LABEL, type Abschnitt, type BausteinArt } from '@tcms/domain';
 import { Icon } from '@/components/icon';
-import { AktionsForm, SubmitButton } from '@/components/ui/client';
+import { AktionsForm, GeladenerStand, SubmitButton } from '@/components/ui/client';
 import { speichereAbschnitt } from '@/server/actions/beschreibung';
 import { BausteinBlock } from './baustein';
 import type { BausteinQuelle } from './typen';
@@ -38,8 +37,8 @@ export function AbschnittEditor({
       className="col"
       style={{ gap: 6 }}
     >
-      {/* Neuer Stand geladen: Felder und `bisher` gemeinsam neu, nie alter Text mit neuem Merkmal. */}
-      <Fragment key={bisher}>
+      {/* Felder und `bisher` gemeinsam: Getippter Text bleibt, aber nie mit dem Merkmal eines neuen Stands. */}
+      <GeladenerStand stand={bisher}>
         <input type="hidden" name="mandantId" value={mandantId} />
         <input type="hidden" name="versionId" value={versionId} />
         <input type="hidden" name="key" value={abschnitt.key} />
@@ -131,7 +130,7 @@ export function AbschnittEditor({
             </SubmitButton>
           </span>
         </div>
-      </Fragment>
+      </GeladenerStand>
     </AktionsForm>
   );
 }

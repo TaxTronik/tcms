@@ -1,40 +1,8 @@
 'use client';
 
-import { useActionState, type ReactNode } from 'react';
-import { useFormStatus } from 'react-dom';
-import type { Ergebnis } from '@/server/ergebnis';
+import type { ReactNode } from 'react';
 import { Icon } from '../icon';
-
-type Aktion = (prev: Ergebnis, fd: FormData) => Promise<Ergebnis>;
-
-function Knopf({
-  ziel,
-  className,
-  disabled,
-  title,
-  children,
-}: {
-  ziel: string;
-  className: string;
-  disabled?: boolean;
-  title?: string;
-  children: ReactNode;
-}) {
-  const { pending } = useFormStatus();
-  return (
-    <button
-      type="submit"
-      name="ziel"
-      value={ziel}
-      className={className}
-      disabled={disabled || pending}
-      title={title}
-      aria-busy={pending}
-    >
-      {children}
-    </button>
-  );
-}
+import { SubmitButton, useAktionsFormular, type Aktion } from '../ui/formular';
 
 /** Fehlermeldungen zeilenweise (Server liefert sie mit Zeilenumbruch getrennt). */
 export function FehlerListe({ text }: { text: string }) {
@@ -79,11 +47,21 @@ export function SetupForm({
   hinweis?: ReactNode;
   children: ReactNode;
 }) {
-  const [state, formAction] = useActionState(aktion, null);
+  const { state, formular } = useAktionsFormular(aktion);
   const letzter = schritt === 5;
   const sperre = darf ? undefined : gesperrtGrund;
   return (
-    <form action={formAction}>
+    <form {...formular}>
+      {/* Enter in einem Feld löst den ersten Absendeknopf aus: weiter, im letzten Schritt nur speichern. */}
+      <SubmitButton
+        name="ziel"
+        value={letzter ? 'speichern' : 'weiter'}
+        className="sr-only"
+        disabled={!darf}
+        unsichtbar
+      >
+        {letzter ? 'Entwurf speichern' : 'Weiter'}
+      </SubmitButton>
       <input type="hidden" name="mandantId" value={mandantId} />
       <input type="hidden" name="schritt" value={schritt} />
       <input type="hidden" name="gesehen" value={gesehen} />
@@ -110,8 +88,9 @@ export function SetupForm({
         <span className="text-xs text-muted" style={{ marginRight: 'auto' }}>
           {hinweis}
         </span>
-        <Knopf
-          ziel="zurueck"
+        <SubmitButton
+          name="ziel"
+          value="zurueck"
           className="btn-secondary"
           disabled={!darf || schritt === 1}
           title={
@@ -122,18 +101,36 @@ export function SetupForm({
           }
         >
           <Icon name="ArrowLeft" className="tx-icon-xs" /> Zurück
-        </Knopf>
-        <Knopf ziel="speichern" className="btn-secondary" disabled={!darf} title={sperre}>
+        </SubmitButton>
+        <SubmitButton
+          name="ziel"
+          value="speichern"
+          className="btn-secondary"
+          disabled={!darf}
+          title={sperre}
+        >
           <Icon name="Save" className="tx-icon-xs" /> Entwurf speichern
-        </Knopf>
+        </SubmitButton>
         {letzter ? (
-          <Knopf ziel="anlegen" className="btn-primary" disabled={!darf} title={sperre}>
+          <SubmitButton
+            name="ziel"
+            value="anlegen"
+            className="btn-primary"
+            disabled={!darf}
+            title={sperre}
+          >
             <Icon name="CheckCheck" className="tx-icon-xs" /> Tax-CMS Version 1 anlegen
-          </Knopf>
+          </SubmitButton>
         ) : (
-          <Knopf ziel="weiter" className="btn-primary" disabled={!darf} title={sperre}>
+          <SubmitButton
+            name="ziel"
+            value="weiter"
+            className="btn-primary"
+            disabled={!darf}
+            title={sperre}
+          >
             Weiter <Icon name="ChevronRight" className="tx-icon-xs" />
-          </Knopf>
+          </SubmitButton>
         )}
       </div>
     </form>

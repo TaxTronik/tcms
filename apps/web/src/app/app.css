@@ -107,6 +107,25 @@ button.link {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 12px;
 }
+/* Modale Ebene (<dialog>): füllt den Bildschirm; Hintergrund und Karte bzw. Drawer liegen darin. */
+.ebene {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  overflow: visible;
+  z-index: 90;
+}
+.ebene::backdrop {
+  background: none;
+}
 @media (max-width: 900px) {
   .app-sidebar {
     display: none;

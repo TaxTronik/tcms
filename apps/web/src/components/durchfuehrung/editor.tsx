@@ -4,6 +4,7 @@ import type { Kennzahl, Werte, WertEintrag } from '@tcms/domain';
 import { useMemo, useState, type ReactNode } from 'react';
 import { fmtEur } from '@tcms/domain';
 import { Icon } from '../icon';
+import { ZaehlerFeld } from '../ui/textfeld';
 import { ToleranzSkala } from '../ui/visual';
 import { alsEingabe, LAGE_BADGE, LAGE_TEXT, parseDezimal, werteZeilen } from './werte';
 
@@ -20,6 +21,9 @@ export interface EditorSchritt {
   erledigt: boolean;
   kommentar: string;
 }
+
+/** Obergrenze des Ergebniskommentars laut Vertrag. */
+const MAX_KOMMENTAR = 4000;
 
 const RAND = '1px solid rgb(var(--border-subtle))';
 
@@ -70,6 +74,7 @@ export function DurchfuehrungEditor({
     Object.fromEntries(kennzahlen.map((k) => [k.key, werte[k.key]?.erklaert ?? false])),
   );
   const [wahl, setWahl] = useState(ergebnis);
+  const [kommentar, setKommentar] = useState(ergebnisKommentar ?? '');
 
   const live: Werte = useMemo(() => {
     const out: Record<string, WertEintrag> = {};
@@ -137,7 +142,6 @@ export function DurchfuehrungEditor({
                 defaultValue={s.kommentar}
                 placeholder="Anmerkung (optional)"
                 aria-label={`Anmerkung zu Schritt ${i + 1}`}
-                maxLength={2000}
               />
             ) : s.kommentar ? (
               <div className="text-xs text-secondary mt-2">Anmerkung: {s.kommentar}</div>
@@ -196,7 +200,6 @@ export function DurchfuehrungEditor({
                   defaultValue={s.kommentar}
                   placeholder="Kommentar (optional)"
                   aria-label={`Kommentar zu Schritt ${i + 1}`}
-                  maxLength={2000}
                 />
               ) : s.kommentar ? (
                 <div className="text-xs text-secondary mt-1">Kommentar: {s.kommentar}</div>
@@ -324,7 +327,6 @@ export function DurchfuehrungEditor({
                               pruefbar ? 'Erläuterung der Abweichung' : 'Bemerkung (optional)'
                             }
                             aria-label={`Bemerkung ${z.def.label}`}
-                            maxLength={1000}
                           />
                           {pruefbar ? (
                             <span className="row-wrap">
@@ -447,24 +449,26 @@ export function DurchfuehrungEditor({
         )}
         {bearbeitbar ? (
           <div className="mt-2">
-            <textarea
-              className="input"
+            <ZaehlerFeld
               name="ergebnisKommentar"
               form={f}
-              defaultValue={ergebnisKommentar ?? ''}
+              wert={kommentar}
+              onChange={setKommentar}
+              min={wahl === 'MIT_BEFUND' ? minBefund : 0}
+              max={MAX_KOMMENTAR}
+              required={false}
               placeholder={
                 sie
                   ? 'Kommentar zu den Auffälligkeiten …'
                   : 'Beschreibung des Befunds bzw. Bemerkung zum Ergebnis …'
               }
               aria-label="Kommentar zum Ergebnis"
-              maxLength={4000}
+              hinweis={
+                sie
+                  ? `Nur bei Auffälligkeiten erforderlich (mindestens ${minBefund} Zeichen).`
+                  : `Bei „mit Befund“ Pflicht (mindestens ${minBefund} Zeichen); die Feststellung wird bei der Gegenzeichnung erfasst.`
+              }
             />
-            <div className="hint">
-              {sie
-                ? `Nur bei Auffälligkeiten erforderlich (mindestens ${minBefund} Zeichen).`
-                : `Bei „mit Befund“ Pflicht (mindestens ${minBefund} Zeichen); die Feststellung wird bei der Gegenzeichnung erfasst.`}
-            </div>
           </div>
         ) : ergebnisKommentar ? (
           <div className="text-sm text-secondary mt-2" style={{ whiteSpace: 'pre-wrap' }}>

@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { notFound } from 'next/navigation';
+import { DF_MAX_BEGRUENDUNG } from '@tcms/contract';
 import { fmtDatum, fmtDatumZeit, PARTEI_LABEL } from '@tcms/domain';
 import { Icon } from '@/components/icon';
 import { GtBadge, StatusBadge } from '@/components/ui/badges';
@@ -156,6 +157,7 @@ export default async function Kontrolldurchfuehrung({
       titel="Entfallen beantragen"
       hinweis="Nur mit Begründung, z. B. keine Umsätze im Zeitraum. Eine entfallene Durchführung zählt nicht als „ohne Befund“. Die Freigabe erteilt eine zweite Person (Berufsträger:in)."
       action={beantrageEntfallen}
+      max={DF_MAX_BEGRUENDUNG}
       felder={felder}
       bestaetigen="Antrag stellen"
       disabled={!r.entfallenBeantragen.erlaubt}
@@ -235,6 +237,7 @@ export default async function Kontrolldurchfuehrung({
           titel="Durchführung zurückweisen"
           hinweis="Die durchführende Person erhält die Begründung und kann die Angaben überarbeiten. Die Nachweise werden dafür wieder entsperrt; die eingereichte Fassung bleibt im Audit-Protokoll mit Hashes belegt."
           action={weiseDurchfuehrungZurueck}
+          max={DF_MAX_BEGRUENDUNG}
           felder={felder}
           bestaetigen="Zurückweisen"
           vierAugen={false}
@@ -284,6 +287,7 @@ export default async function Kontrolldurchfuehrung({
           titel="Nachtrag anlegen"
           hinweis="Der Nachtrag ist eine eigene, verknüpfte Durchführung derselben Periode und Kontrollversion. Die abgeschlossene Durchführung bleibt unverändert."
           action={legeNachtragAn}
+          max={DF_MAX_BEGRUENDUNG}
           felder={felder}
           bestaetigen="Nachtrag anlegen"
           vierAugen={false}
@@ -528,6 +532,7 @@ export default async function Kontrolldurchfuehrung({
                   ausloeserClass="btn-secondary btn-tiny"
                   titel="Antrag auf Entfallen ablehnen"
                   action={lehneEntfallenAb}
+                  max={DF_MAX_BEGRUENDUNG}
                   felder={felder}
                   bestaetigen="Ablehnen"
                   vierAugen={false}
