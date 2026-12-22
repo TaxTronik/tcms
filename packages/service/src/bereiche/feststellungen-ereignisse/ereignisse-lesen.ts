@@ -42,6 +42,7 @@ import {
   type FruehererEintrag,
   type SpaeterEintrag,
 } from '../../kern/rueckrechnung';
+import { pruefrundenZumStand } from '../../kern/rueckrechnung-durchfuehrung';
 import type { DienstKontext } from '../../kontext';
 import { liestAlleVertraulichen } from '../../rechte';
 import {
@@ -321,7 +322,9 @@ export async function ladeEreignis(
         orderBy: { id: 'asc' },
       })
     : [];
-  const dJe = new Map(durchf.map((d) => [d.id, d]));
+  const dJe = new Map(
+    (await pruefrundenZumStand(tx, durchf, { historisch, ende })).map((d) => [d.id, d]),
+  );
   const fJe = new Map(festst.map((f) => [f.id, f]));
 
   const bisEnde = (a: { at: Date }) => a.at.getTime() <= auditEnde.getTime();

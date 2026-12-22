@@ -29,6 +29,7 @@ import {
   richteEin,
   type Ablauf,
 } from '../bereiche/risiken-kontrollen/__tests__/ablauf';
+import { vorgeschlagenesRisikoAufnehmen } from '../bereiche/risiken-kontrollen/profil';
 import { wirksamkeitszeitraumFortsetzen } from '../bereiche/risiken-kontrollen/zeitraum';
 import {
   erfasseFeststellung,
@@ -171,6 +172,54 @@ describe.skipIf(process.env['DB_TESTS'] !== '1')('Rückblick: Durchführungen', 
     });
     await pruefe();
   });
+
+  it('Risiken im Einzeldetail: nur die zum Stichtag aufgenommenen, wie im Kontext', async () => {
+    const SPAETES = 'EC-UST-05';
+    const um = <T>(iso: string, fn: (w: Ablauf) => Promise<T>) =>
+      am(iso, () => {
+        w.stelle(iso);
+        return fn(w);
+      });
+    const w = await am('2026-01-10T09:00:00Z', () =>
+      richteEin({
+        am: '2026-01-10',
+        stichtag: '2026-01-31',
+        ab: '2026-02-01',
+        bis: '2026-12-31',
+        ablehnen: [SPAETES],
+      }),
+    );
+    const id = await durchfuehrungId(w, 'K-EC-06', 'Februar 2026');
+    /** Risiken der Kontrolle im Detail der Durchführung und im Kontext. */
+    const sicht = (stand?: string) =>
+      um(SPAETER, async () => {
+        const d = await im(w, btVon(w), (ctx) =>
+          ladeDurchfuehrung(ctx, { mandantId: w.mandant, durchfuehrungId: id, stand }),
+        );
+        const k = (await kontext(w, stand)).risiken
+          .filter((x) => x.kontrollIds.includes(d.kontrolle.id))
+          .map((x) => ({ id: x.id, code: x.code, titel: x.titel }));
+        expect(d.risiken).toEqual(k);
+        return k.map((x) => x.code);
+      });
+    const vorher = await sicht(STAND);
+    expect(vorher).not.toContain(SPAETES);
+    await um('2026-10-19T09:00:00Z', () =>
+      im(w, hbVon(w), (ctx) =>
+        vorgeschlagenesRisikoAufnehmen(ctx, {
+          mandantId: w.mandant,
+          code: SPAETES,
+          verantwortliche: {
+            berufstraeger: { id: w.bt, name: 'Person 1' },
+            hauptbearbeitung: { id: w.hb, name: 'Person 2' },
+            vertretung: { id: w.dritte, name: 'Person 3' },
+          },
+        }),
+      ),
+    );
+    expect(await sicht()).toEqual([...vorher, SPAETES].sort());
+    expect(await sicht(STAND)).toEqual(vorher);
+  }, 60_000);
 
   describe('nachgeplant und fortgesetzt', () => {
     const CODE = 'K-EC-19';

@@ -41,7 +41,9 @@ import {
   vertraulichZumStand,
   wuerdigungZumStand,
 } from '../../kern/rueckrechnung';
+import { pruefrundenZumStand, pruefrundeZumStand } from '../../kern/rueckrechnung-durchfuehrung';
 import { planZumStand, vorhandenZumStand } from '../../kern/rueckrechnung-plan';
+import { entscheidungZumStand } from '../../kern/vorschlaege';
 import type { DienstKontext } from '../../kontext';
 import { beteiligteVon, gleicheId, kannVertraulichLesen } from '../../rechte';
 import { gueltigerKontrollStand, zustaendigkeitsStand } from '../../kern/zustaendigkeit';
@@ -77,6 +79,14 @@ const vorStand = (d: Date | null | undefined, ende: Date): Date | null =>
   d && d.getTime() <= ende.getTime() ? d : null;
 
 type Nachweiszeile = Lage['d']['nachweise'][number];
+
+/** Gesperrt ab der Einreichung, offen nach einer Zurückweisung (`sperreNachweise`). */
+const NACHWEISE_GESPERRT: ReadonlySet<AnzeigeStatus> = new Set([
+  'ZUR_GEGENZEICHNUNG',
+  'OHNE_BEFUND',
+  'MIT_BEFUND',
+  'ENTFALLEN',
+]);
 
 /** Nachweis als Antwort: nur die Felder des Verweises und der Sperre (ADR 0001 §6). */
 export function nachweisAntwort(n: Nachweiszeile) {
@@ -230,6 +240,9 @@ async function gemeinsam(
   const bestaetigt =
     pruefschritt?.aktion === 'tcms.durchfuehrung.mandant_bestaetigt' ? pruefschritt : null;
   const zurueck = letztes('tcms.durchfuehrung.zurueckgewiesen');
+  // Prüfrunde zum Stichtag: spätere Einreichungen überschreiben Person und Zeitpunkte.
+  const z = historisch ? pruefrundeZumStand(d, [...imStand].reverse(), ende) : d;
+  const anzeige = statusAm(z, stand);
 
   // Inhalte nur, wenn die Durchführung zum Stichtag begonnen war (zuletzt
   // gespeicherte Fassung, Zwischenstände werden nicht versioniert).
@@ -240,11 +253,7 @@ async function gemeinsam(
   const werte = leseWerte(begonnen ? d.werte : {}, kennzahlen);
   const ergebnis = begonnen ? d.ergebnis : null;
   const ergebnisKommentar = begonnen ? d.ergebnisKommentar : null;
-  const durchgefuehrtVon = !historisch
-    ? d.durchgefuehrtVon
-    : (letztes('tcms.durchfuehrung.eingereicht')?.actorId ??
-      letztes('tcms.durchfuehrung.begonnen')?.actorId ??
-      (begonnen ? d.durchgefuehrtVon : null));
+  const durchgefuehrtVon = begonnen || vorStand(z.eingereichtAm, ende) ? z.durchgefuehrtVon : null;
 
   // Entfallen: Freigabe (alle) bzw. offener Antrag (nur Kanzlei), zum Stichtag.
   const entfallen = ((): { begruendung: string | null; von: string | null } => {
@@ -280,7 +289,7 @@ async function gemeinsam(
     periodeBis: isoDatum(d.periodeBis),
     faelligAm: isoDatum(d.faelligAm),
     status: d.status,
-    anzeige: statusAm(d, stand),
+    anzeige,
     ausserplanmaessig: d.ausserplanmaessig,
     inhalt: inhaltMerkmal(d),
     fassung: fassungMerkmal(d),
@@ -297,8 +306,9 @@ async function gemeinsam(
     ergebnisKommentar,
     durchgefuehrtVon,
     begonnenAm: isoN(historisch ? vorStand(d.begonnenAm, ende) : d.begonnenAm),
-    eingereichtAm: isoN(historisch ? vorStand(d.eingereichtAm, ende) : d.eingereichtAm),
-    mandantBestaetigtVon: historisch ? (bestaetigt?.actorId ?? null) : d.mandantBestaetigtVon,
+    eingereichtAm: isoN(historisch ? vorStand(z.eingereichtAm, ende) : d.eingereichtAm),
+    mandantBestaetigtVon:
+      !historisch || vorStand(z.eingereichtAm, ende) ? z.mandantBestaetigtVon : null,
     mandantBestaetigtAm: isoN(bestaetigt?.at),
     gegengezeichnetVon:
       historisch && !vorStand(d.abgeschlossenAm, ende) ? null : d.gegengezeichnetVon,
@@ -316,7 +326,10 @@ async function gemeinsam(
     entfallenAm: isoN(historisch ? vorStand(d.entfallenAm, ende) : d.entfallenAm),
     createdAt: iso(d.createdAt),
     vorhandenZumStand: gabEs(d),
-    nachweise: nachweiseImStand.map(nachweisAntwort),
+    nachweise: nachweiseImStand.map((n) => ({
+      ...nachweisAntwort(n),
+      gesperrt: historisch ? NACHWEISE_GESPERRT.has(anzeige) : n.gesperrt,
+    })),
     nachweiseAusgeblendet: d.nachweise.length - nachweiseImStand.length,
     original: original ?? null,
     pruefung: pruefeEinreichung({
@@ -414,6 +427,8 @@ const KURZFELDER = {
   zurueckgewiesenAm: true,
   abgeschlossenAm: true,
   entfallenAm: true,
+  durchgefuehrtVon: true,
+  mandantBestaetigtVon: true,
   createdAt: true,
 } as const;
 
@@ -553,13 +568,19 @@ export async function ladeDurchfuehrung(
     },
   );
 
+  // Nur zum Stichtag aufgenommene Risiken, wie im Kontext.
   const risiken = risikoLinks
-    .filter((rk) => rk.risiko.entscheidung === 'UEBERNOMMEN')
-    .map((rk) => {
-      const st = [...rk.risiko.staende]
+    .map((rk) => rk.risiko)
+    .filter(
+      (r) =>
+        entscheidungZumStand(r, g.ende) === 'UEBERNOMMEN' &&
+        !(r.inaktivAb && r.inaktivAb.getTime() <= g.ende.getTime()),
+    )
+    .flatMap((r) => {
+      const st = [...r.staende]
         .filter((s) => s.gueltigAb.getTime() <= g.ende.getTime())
         .sort((a, b) => b.gueltigAb.getTime() - a.gueltigAb.getTime())[0];
-      return { id: rk.risiko.id, code: rk.risiko.code, titel: st?.titel ?? rk.risiko.code };
+      return st ? [{ id: r.id, code: r.code, titel: st.titel }] : [];
     })
     .sort((a, b) => a.code.localeCompare(b.code));
 
@@ -574,6 +595,11 @@ export async function ladeDurchfuehrung(
     if (id) personen.add(id);
   }
   const namen = await namenAufloesen(ctx, personen);
+
+  const kurzliste = async (liste: typeof letzteRoh, hoechstens?: number) => {
+    const damals = liste.filter(g.gabEs).slice(0, hoechstens);
+    return (await pruefrundenZumStand(ctx.tx, damals, { historisch, ende: g.ende })).map(kurz);
+  };
 
   return {
     ...g.felder,
@@ -595,8 +621,8 @@ export async function ladeDurchfuehrung(
     nachtragZuId: d.nachtragZuId,
     feststellungen,
     risiken,
-    letzte: letzteRoh.filter(g.gabEs).slice(0, 3).map(kurz),
-    nachtraege: nachtraegeRoh.filter(g.gabEs).map(kurz),
+    letzte: await kurzliste(letzteRoh, 3),
+    nachtraege: await kurzliste(nachtraegeRoh),
     verlauf,
     beteiligte: lage.beteiligte,
     rechte: rechteZumStand(lage, historisch, namen.name),

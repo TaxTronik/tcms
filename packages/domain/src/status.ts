@@ -84,10 +84,10 @@ const OFFEN: readonly DurchfuehrungStatus[] = ['GEPLANT', 'IN_DURCHFUEHRUNG', 'Z
  * `stand` = heute. Zustände gelten ab dem Kalendertag (Europe/Berlin) ihres
  * Zeitstempels (`kalendertagVon`).
  *
- * Grenze: Gespeichert sind nur die letzte Einreichung und die letzte
- * Zurückweisung. Für Stichtage vor der letzten Zurückweisung einer erneut
- * eingereichten Durchführung (frühere Prüfrunden) gilt der Stand vor der
- * Einreichung (in Durchführung bzw. überfällig).
+ * Gespeichert sind nur die letzte Einreichung und die letzte Zurückweisung; der
+ * spätere der beiden Schritte bis zum Stichtag zählt. Für Stichtage in früheren
+ * Prüfrunden setzt der Dienst deren Zeitpunkte aus dem Audit ein
+ * (`pruefrundeZumStand`, kern/rueckrechnung-durchfuehrung.ts).
  */
 export function statusAm(d: DurchfuehrungZeit, stand: Date): AnzeigeStatus {
   const vor = (x: Date | null | undefined) => x != null && !nachTag(x, stand);
@@ -95,17 +95,17 @@ export function statusAm(d: DurchfuehrungZeit, stand: Date): AnzeigeStatus {
     return d.status;
   }
   if (d.status === 'ENTFALLEN' && vor(d.entfallenAm)) return 'ENTFALLEN';
-  const zurueckgewiesen = () => (nachTag(stand, d.faelligAm) ? 'UEBERFAELLIG' : 'ZURUECKGEWIESEN');
-  if (d.status === 'ZURUECKGEWIESEN') {
-    // Zurückgewiesen ab der Zurückweisung, davor (ab der Einreichung) zur Gegenzeichnung.
-    if (vor(d.zurueckgewiesenAm ?? d.eingereichtAm)) return zurueckgewiesen();
-    if (vor(d.eingereichtAm)) return 'ZUR_GEGENZEICHNUNG';
+  if (d.status !== 'GEPLANT' && d.status !== 'IN_DURCHFUEHRUNG') {
+    // Altbestand ohne Zeitpunkt der Zurückweisung: zurückgewiesen ab der Einreichung. Eine
+    // eingereichte Durchführung entfällt nur nach einer Zurückweisung.
+    const zurueckAm =
+      d.zurueckgewiesenAm ??
+      (d.status === 'ZURUECKGEWIESEN' || d.status === 'ENTFALLEN' ? d.eingereichtAm : null);
+    const eingereicht = vor(d.eingereichtAm);
+    if (vor(zurueckAm) && !(eingereicht && d.eingereichtAm! > zurueckAm!))
+      return nachTag(stand, d.faelligAm) ? 'UEBERFAELLIG' : 'ZURUECKGEWIESEN';
+    if (eingereicht) return 'ZUR_GEGENZEICHNUNG';
   }
-  const eingereicht =
-    d.status === 'ZUR_GEGENZEICHNUNG' || d.status === 'OHNE_BEFUND' || d.status === 'MIT_BEFUND';
-  if (eingereicht && vor(d.eingereichtAm)) return 'ZUR_GEGENZEICHNUNG';
-  // Erneut eingereicht: zwischen Zurückweisung und erneuter Einreichung zurückgewiesen.
-  if (eingereicht && vor(d.zurueckgewiesenAm)) return zurueckgewiesen();
   if (nachTag(stand, d.faelligAm)) return 'UEBERFAELLIG';
   const begonnen = vor(d.begonnenAm) && d.status !== 'GEPLANT';
   if (begonnen) return 'IN_DURCHFUEHRUNG';
