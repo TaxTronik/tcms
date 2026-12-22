@@ -9,5 +9,11 @@ export default defineConfig({
       'server-only': fileURLToPath(new URL('./src/test/server-only.ts', import.meta.url)),
     },
   },
-  test: { include: ['src/**/*.test.ts'] },
+  test: {
+    include: ['src/**/*.test.ts'],
+    // DB-Tests führen ganze Abläufe aus; unter Last (alle Suiten gleichzeitig)
+    // reichen die 5 s der Vorgabe nicht.
+    testTimeout: 30_000,
+    hookTimeout: 60_000,
+  },
 });
