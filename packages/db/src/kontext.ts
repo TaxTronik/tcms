@@ -134,9 +134,6 @@ const VERBINDUNG = {
   connectionTimeoutMillis: 15_000,
 } as const;
 
-/** Zeitpunkt der letzten Antwort der Datenbank je Client (`performance.now()`). */
-const letzteAntwort = new WeakMap<PrismaClient, () => number>();
-
 /** Eine Transaktion des Treiberadapters: genau eine Verbindung von BEGIN bis `release`. */
 type AdapterTransaktion = Awaited<
   ReturnType<Awaited<ReturnType<PrismaPg['connect']>>['startTransaction']>
@@ -580,9 +577,12 @@ export function erzeugeKontext(k: KontextKonfiguration) {
   const geprueft = new WeakSet<PrismaClient>();
   // Global wie der Laufzeitclient: Beide Seiten müssen denselben Speicher sehen,
   // auch wenn ein Bundler dieses Modul mehrfach lädt.
-  const anmeldungen = ((globalThis as unknown as Record<string, unknown>)[
-    `__${k.praefix}Anmeldungen`
-  ] ??= new AsyncLocalStorage<Anmeldung>()) as AsyncLocalStorage<Anmeldung>;
+  const jeProzess = <T>(name: string, erzeuge: () => T): T =>
+    ((globalThis as unknown as Record<string, unknown>)[`__${k.praefix}${name}`] ??=
+      erzeuge()) as T;
+  const anmeldungen = jeProzess('Anmeldungen', () => new AsyncLocalStorage<Anmeldung>());
+  /** Zeitpunkt der letzten Antwort der Datenbank je Client (`performance.now()`). */
+  const letzteAntwort = jeProzess('LetzteAntwort', () => new WeakMap<PrismaClient, () => number>());
 
   /** Prisma-Client für eine Verbindungs-URL (Laufzeit, Werkzeuge, Tests). */
   function erzeugeClient(url: string | undefined, pool: PoolOptionen = {}): PrismaClient {

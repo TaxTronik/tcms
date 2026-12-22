@@ -274,6 +274,15 @@ describe.skipIf(!AKTIV)('Laufzeitpool', () => {
       await pruefeLaufzeitpool({ client: c, hoechsteStilleMs: 50 });
     });
 
+    it('auch aus einer zweiten Kopie des Moduls: ausgelastet ist nicht blockiert', async () => {
+      const c = client(process.env['DATABASE_URL']!, { max: 1 });
+      await mitTenant(randomUUID(), pid, { client: c });
+      vi.resetModules(); // wie ein Bundler, der das Modul je Einstieg einbindet
+      const kopie = await import('../tenant');
+      expect(kopie.pruefeLaufzeitpool).not.toBe(pruefeLaufzeitpool);
+      await belegt(c, () => kopie.pruefeLaufzeitpool({ client: c, wartezeitMs: 100 }));
+    });
+
     it('nicht erreichbare Datenbank: Fehler, auch kurz nach der letzten Antwort', async () => {
       const c = client(proxyUrl, { max: 1 });
       await mitTenant(randomUUID(), pid, { client: c });
