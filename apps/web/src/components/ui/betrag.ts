@@ -15,8 +15,8 @@ export interface BetragRegel {
   ganzeEuro?: boolean;
 }
 
-/** Tausendergruppen mit Punkt wie in `parseDezimal` („1.234", „12.500.000"). */
-const GRUPPEN = /^-?\d{1,3}(\.\d{3})+$/;
+/** Tausendergruppen mit Punkt wie in `parseDezimal` („1.234", „12.500.000", „−1.234"). */
+const GRUPPEN = /^[-−]?\d{1,3}(\.\d{3})+$/;
 
 function nachkommastellen(eingabe: string): number {
   const s = eingabe.replace(/[\s€]/g, '');
