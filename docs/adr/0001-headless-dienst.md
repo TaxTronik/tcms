@@ -195,11 +195,15 @@ nummer)`). Ereignisnummern laufen je Programm, nicht je Kanzlei:
   nach 35 s auf (`query_timeout`, über dem höchsten `statement_timeout`). Eine
   Verbindung, auf der danach noch eine Anweisung offen ist, kommt nie in den Pool
   zurück: Ihre Transaktion könnte noch offen sein, und die nächste Anfrage bestätigte
-  deren Änderungen mit. Ist zuvor das Transaktionslimit abgelaufen (30 s), endet die Anfrage
-  mit `503 ZEITLIMIT`. Das ROLLBACK, das Prisma dann schickt, scheitert ebenfalls. Der Adapter
-  verwirft diesen Fehler: Er entsteht in einem Zeitgeber, niemand behandelt ihn, und Node
-  beendete den Prozess samt allen übrigen Anfragen. Die Datenbank rollt zurück, sobald die
-  Verbindung schließt. `GET /v1/health` prüft neben dem Pool für `akteur_jti` auch den
+  deren Änderungen mit. Ebenso eine, auf der die Datenbank COMMIT oder ROLLBACK abgebrochen hat:
+  Die nächste Anfrage scheiterte an der abgebrochenen Transaktion (25P02). Läuft das
+  Transaktionslimit ab (30 s), schickt Prisma ein ROLLBACK und wartet auch darauf. Bleibt die
+  Datenbank stumm, ohne dass Keepalive die Verbindung abbricht, gibt der Pool es erst nach
+  weiteren 35 s auf: Die Anfrage endet dann rund 65 s nach Beginn der Transaktion mit
+  `503 ZEITLIMIT`, und so lange sind Verbindung und Platz des Tenants belegt. Den Fehler des
+  ROLLBACK verwirft der Adapter: Er entsteht in einem Zeitgeber, niemand behandelt ihn, und
+  Node beendete den Prozess samt allen übrigen Anfragen. Die Datenbank rollt zurück, sobald
+  die Verbindung schließt. `GET /v1/health` prüft neben dem Pool für `akteur_jti` auch den
   Laufzeitpool (`pruefeLaufzeitpool`): Wird dort keine Verbindung frei, meldet es erst
   dann `fehler`, wenn seit 60 s (Transaktionslimit plus längste Anweisung) keine Antwort
   der Datenbank mehr kam – unter bloßer Überlast bleibt es `ok`.
