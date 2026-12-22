@@ -332,6 +332,32 @@ describe('Farben im hellen und dunklen Design', () => {
     expect(treffer).toEqual([]);
   });
 
+  it('Dunkle Textfarben der Stylesheets haben eine dunkle Variante oder eine eigene Fläche', () => {
+    const css = ['taxtronik.css', 'app.css']
+      .map((n) => readFileSync(join(SRC, 'app', n), 'utf8'))
+      .join('\n')
+      .replace(/\/\*[\s\S]*?\*\//g, '');
+    /** Je Selektor die zuletzt gesetzte Textfarbe und ob er eine eigene Fläche hat. */
+    const regeln = new Map<string, { farbe?: string; flaeche?: boolean }>();
+    for (const [, kopf, block] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g))
+      for (const sel of kopf!.split(',').map((x) => x.trim().replace(/\s+/g, ' '))) {
+        const r = regeln.get(sel) ?? {};
+        const farbe = /(?:^|[;\s])color:\s*([^;]+);/.exec(block!)?.[1];
+        if (farbe) r.farbe = farbe.trim();
+        if (/background(-color)?:/.test(block!)) r.flaeche = true;
+        regeln.set(sel, r);
+      }
+    expect(regeln.size).toBeGreaterThan(100);
+    const ohneVariante = [...regeln].filter(
+      ([sel, r]) =>
+        !sel.startsWith('.dark') &&
+        !r.flaeche &&
+        /^#(?!fff)|--brand-(?:700|900)\)/i.test(r.farbe ?? '') &&
+        !regeln.get(`.dark ${sel}`)?.farbe,
+    );
+    expect(ohneVariante.map(([sel, r]) => `${sel} ${r.farbe}`)).toEqual([]);
+  });
+
   it('Text ist auf Karte und ausgewählter Fläche in beiden Designs lesbar', () => {
     const css = ['taxtronik.css', 'app.css']
       .map((n) => readFileSync(join(SRC, 'app', n), 'utf8'))

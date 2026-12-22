@@ -210,6 +210,14 @@ button.link {
   background-color: rgb(var(--surface-card));
 }
 
+/* Mini-Schritte (Portal, Länder-Monitor): Text auch im dunklen Design lesbar */
+.steps-mini .st.done {
+  color: var(--ton-gruen);
+}
+.steps-mini .st.now {
+  color: var(--ton-blau);
+}
+
 /* Balken: Füllung als Block, auch wenn als <span> gerendert */
 .bar-fill {
   display: block;
