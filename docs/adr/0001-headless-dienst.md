@@ -118,7 +118,7 @@ Transaktion, am Tor (Abschnitt 4).
     0,1 s am Stück.
   - Es zählen die Programme, nicht die IDs: 5 000 IDs mit 1 000 Programmen
     brauchten bei voller Fremdlast 8,3 s und 5,1 s. Nachmessen:
-    `portfolio.perf.test.ts` (`PERF_TESTS=1`, bis zur Grenze).
+    `portfolio.perf.test.ts` (`PERF_TESTS=1`, 2 500 Mandanten).
 - Dieselben Lesepfade tragen je Mandant die Zuständigkeit wie `cli`:
   `bt` (Mandanten, für die die Person zuständige:r Berufsträger:in ist) und
   `hb` (Hauptbearbeitung) als Teilmengen von `mandantIds` im selben Body,
