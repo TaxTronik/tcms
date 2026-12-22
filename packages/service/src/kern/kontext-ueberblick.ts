@@ -193,19 +193,18 @@ async function jeKontext(
   try {
     for (let i = 0; naechster; i += groesse) {
       ctx.abbruch?.throwIfAborted();
-      const { mandanten, programme } = await naechster;
+      const block = await naechster;
       // Der nächste Block wird gelesen, während dieser rechnet.
       naechster = lade(i + groesse);
-      for (const m of mandanten) {
-        const akteur = zugangJe.get(m.id)!;
-        const roh = programme.get(m.id);
+      for (const { mandant, programm } of block) {
+        const akteur = zugangJe.get(mandant.id)!;
         fn(
           berechne(
             { heute, stand: heute, historisch: false },
             akteur,
-            m,
+            mandant,
             [],
-            roh === undefined ? null : leseProgramm(roh),
+            programm && leseProgramm(programm),
             KEINE_SPAETEREN,
             KEINE_FRUEHEREN,
             KEINE_NACHWEISE,
