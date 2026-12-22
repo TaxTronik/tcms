@@ -42,6 +42,7 @@ import { zweitePerson } from '@tcms/service';
 import type { StaffSeite } from '@/server/seite';
 import { kurzName } from '../risiken/labels';
 import { DesignBadge, DurchfuehrungBadge, SchluesselBadge } from './badges';
+import { PLAN_UNVOLLSTAENDIG, ZurFortsetzung } from './plan-hinweis';
 import {
   auditKurztext,
   BETRIEB_BADGE,
@@ -212,6 +213,13 @@ export function KontrolleDrawer({
             <strong>Überfällig:</strong> {k.naechste.periodeLabel}, fällig{' '}
             {fmtDatum(k.naechste.faelligAm)}. Netto (Betrieb) der verknüpften Risiken ohne Abschlag
             dieser Kontrolle.
+          </div>
+        ) : null}
+        {k.turnusVerstrichenSeit ? (
+          <div className="alert-warning text-sm" role="note">
+            <strong>Turnus verstrichen seit {fmtDatum(k.turnusVerstrichenSeit)}:</strong> Nach der
+            letzten Periode ist keine Durchführung geplant. Netto (Betrieb) der verknüpften Risiken
+            ohne Abschlag dieser Kontrolle. <ZurFortsetzung seite={seite} />
           </div>
         ) : null}
 
@@ -687,10 +695,7 @@ export function KontrolleDrawer({
             </p>
           ) : null}
           {k.planUnvollstaendig ? (
-            <p className="text-11 text-muted">
-              Der Plan wurde nach dem Stichtag geändert; die damals geplanten Perioden sind nicht
-              vollständig dokumentiert.
-            </p>
+            <p className="text-11 text-muted">{PLAN_UNVOLLSTAENDIG}</p>
           ) : null}
           {[...geplant, ...vergangen].map((d) => {
             const f = feststellungJeDurchfuehrung.get(d.id);

@@ -14,6 +14,7 @@ import {
 } from '@tcms/domain';
 import { DurchfuehrungLink } from '@/components/durchfuehrung/durchfuehrung-link';
 import { Icon } from '@/components/icon';
+import { PLAN_UNVOLLSTAENDIG } from '@/components/kontrollen/plan-hinweis';
 import { Leerzustand } from '@/components/ui/leer';
 import { TcmsKopf } from '@/components/tcms/kopf';
 import type { DurchfuehrungView } from '@/server/kontext';
@@ -50,6 +51,12 @@ function punktStil(a: AnzeigeStatus): { className: string; style?: CSSProperties
   return { className: 'dot-gray' };
 }
 
+/** Durch eine spätere Neuplanung entfernt (nur im Rückblick): hohler, gestrichelter Punkt. */
+const ENTFERNT_STIL: CSSProperties = {
+  backgroundColor: 'transparent',
+  border: '1.5px dashed rgb(var(--text-muted))',
+};
+
 function monatPlus(d: Date, n: number): Date {
   return utc(d.getUTCFullYear(), d.getUTCMonth() + n + 1, 1);
 }
@@ -65,11 +72,12 @@ function Punkt({ d, href }: { d: DurchfuehrungView; href: string }) {
       style={{ display: 'inline-flex', padding: 2 }}
     >
       <span
-        className={`status-dot ${p.className}`}
+        className={`status-dot ${d.entfernt ? '' : p.className}`}
         style={{
           width: 11,
           height: 11,
           ...p.style,
+          ...(d.entfernt ? ENTFERNT_STIL : {}),
           ...(d.ausserplanmaessig
             ? { outline: '1.5px solid rgb(var(--text-muted))', outlineOffset: 1 }
             : {}),
@@ -317,6 +325,11 @@ export default async function Kalender({
                       <div className="row-s text-11 text-muted" style={{ marginTop: 2 }}>
                         <span className="mono font-s">{k.gt ?? '—'}</span> ·{' '}
                         {frequenzLabel(k.frequenz)} · {PARTEI_LABEL[k.partei]}
+                        {k.planUnvollstaendig ? (
+                          <span className="badge-gray" title={PLAN_UNVOLLSTAENDIG}>
+                            Plan unvollständig
+                          </span>
+                        ) : null}
                       </div>
                     </td>
                     {monate.map((m) => {
@@ -385,7 +398,16 @@ export default async function Kalender({
               />{' '}
               außerplanmäßig
             </span>
+            {ctx.historisch ? (
+              <span className="row-s">
+                <span className="status-dot" style={{ width: 11, height: 11, ...ENTFERNT_STIL }} />{' '}
+                nach dem Stichtag entfernt (Neuplanung)
+              </span>
+            ) : null}
           </span>
+          {kontrollen.some((k) => k.planUnvollstaendig) ? (
+            <span>Plan unvollständig: {PLAN_UNVOLLSTAENDIG}</span>
+          ) : null}
           {p.wirksamAb && p.wirksamBis ? (
             <span>
               Hinterlegt: Wirksamkeitszeitraum {fmtDatum(p.wirksamAb)} – {fmtDatum(p.wirksamBis)}
