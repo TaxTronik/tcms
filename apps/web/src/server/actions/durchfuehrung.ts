@@ -15,6 +15,7 @@ import {
   handeln,
   hochladenAls,
   kanzleiHandlung,
+  leseBegruendung,
   speichernAls,
   text,
   zurueckweisenAls,
@@ -28,8 +29,6 @@ import type { Ergebnis } from '../ergebnis';
 // Rechte, Status, Vier-Augen und Audit prüft bzw. schreibt ausschließlich der
 // Service; die Hüllen liegen in durchfuehrung-daten.ts.
 // =============================================================================
-
-const ZU_KURZ = `Bitte eine Begründung mit mindestens ${DF_MIN_BEGRUENDUNG} Zeichen angeben.`;
 
 // ---------------------------------------------------------------------------
 // Kanzlei (S8)
@@ -92,8 +91,8 @@ export async function gegenzeichneDurchfuehrung(_prev: Ergebnis, fd: FormData): 
 }
 
 export async function beantrageEntfallen(_prev: Ergebnis, fd: FormData): Promise<Ergebnis> {
-  const begruendung = text(fd, 'begruendung').trim().slice(0, 4000);
-  if (begruendung.length < DF_MIN_BEGRUENDUNG) return { fehler: ZU_KURZ };
+  const { begruendung, fehler } = leseBegruendung(fd);
+  if (fehler) return { fehler };
   return handeln(await kanzleiHandlung(fd), fd, async (ctx, ziel) => {
     await dienstBeantrageEntfallen(ctx, { ...ziel, begruendung });
     return {
@@ -113,20 +112,22 @@ export async function gibEntfallenFrei(_prev: Ergebnis, fd: FormData): Promise<E
 /** Antrag ablehnen (zweite Person, Begründung ≥ 30) oder als antragstellende Person zurückziehen. */
 export async function lehneEntfallenAb(_prev: Ergebnis, fd: FormData): Promise<Ergebnis> {
   const h = await kanzleiHandlung(fd);
-  const begruendung = text(fd, 'begruendung').trim().slice(0, 4000);
+  const { begruendung, fehler } = leseBegruendung(fd);
+  // Ohne Begründung zieht die antragstellende Person zurück; das prüft der Service.
+  const zieheZurueck = begruendung.length === 0;
+  if (!zieheZurueck && fehler) return { fehler };
   return handeln(h, fd, async (ctx, ziel) => {
-    const zieheZurueck = begruendung.length === 0;
     await dienstLehneEntfallenAb(ctx, { ...ziel, ...(zieheZurueck ? {} : { begruendung }) });
     return { ok: zieheZurueck ? 'Antrag zurückgezogen.' : 'Antrag abgelehnt.' };
   });
 }
 
 export async function legeNachtragAn(_prev: Ergebnis, fd: FormData): Promise<Ergebnis> {
-  const begruendung = text(fd, 'begruendung').trim().slice(0, 4000);
-  if (begruendung.length < DF_MIN_BEGRUENDUNG)
-    return {
-      fehler: `Bitte den Anlass des Nachtrags mit mindestens ${DF_MIN_BEGRUENDUNG} Zeichen begründen.`,
-    };
+  const { begruendung, fehler } = leseBegruendung(
+    fd,
+    `Bitte den Anlass des Nachtrags mit mindestens ${DF_MIN_BEGRUENDUNG} Zeichen begründen.`,
+  );
+  if (fehler) return { fehler };
   const h = await kanzleiHandlung(fd);
   let ziel: string | null = null;
   const erg = await handeln(h, fd, async (ctx, z) => {

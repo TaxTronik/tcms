@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseDezimal } from '../components/durchfuehrung/werte';
-import { ausHistorischemStand, betrag, betragAbNull, FormularFehler } from './formular';
+import { ausHistorischemStand, betrag, betragAbNull, feld, FormularFehler } from './formular';
 
 // Eigene Logik der Demo-Hülle: ein Parser für Beträge (Befund 22) und die
 // Stichtagsprüfung der Formulare über den Tageswechsel (Befund 71).
@@ -105,5 +105,29 @@ describe('ausHistorischemStand (Regel 6, Bedienhilfe)', () => {
     expect(ausHistorischemStand(formular('2026-11-17'), tag('2026-11-17'))).toBe(false);
     expect(ausHistorischemStand(formular('2027-01-01'), tag('2026-11-17'))).toBe(false);
     expect(ausHistorischemStand(formular('gestern'), tag('2026-11-17'))).toBe(false);
+  });
+});
+
+describe('feld: Text eines Formularfelds', () => {
+  const lies = (wert: string | File | null) => {
+    const fd = new FormData();
+    if (typeof wert === 'string') fd.set('t', wert);
+    else if (wert) fd.set('t', wert);
+    return feld(fd, 't');
+  };
+
+  it('Zeilenumbrüche der Übermittlung (CRLF) werden wieder LF, sonst nichts geändert', () => {
+    expect(lies('erste\r\nzweite\r\n\r\ndritte')).toBe('erste\nzweite\n\ndritte');
+    expect(lies(' unverändert\n\t ')).toBe(' unverändert\n\t ');
+  });
+
+  it('der Dienst zählt so viele Zeichen wie der Zähler am Feld', () => {
+    const eingegeben = Array.from({ length: 100 }, () => 'a'.repeat(39)).join('\n');
+    expect(lies(eingegeben.replaceAll('\n', '\r\n'))).toHaveLength(eingegeben.length);
+  });
+
+  it('fehlendes Feld und Datei ergeben leeren Text', () => {
+    expect(lies(null)).toBe('');
+    expect(lies(new File(['x'], 'x.txt'))).toBe('');
   });
 });

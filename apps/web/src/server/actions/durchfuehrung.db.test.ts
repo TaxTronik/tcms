@@ -129,6 +129,39 @@ describe.skipIf(!AKTIV)('Demo der Kontrolldurchführung gegen PostgreSQL', () =>
     expect(d.werte).toMatchObject({ fernverkaeufe_lfd: { wert: 8500 } });
   });
 
+  it('zu lange Texte werden gemeldet, nie gekürzt gespeichert (Befund 58)', async () => {
+    als(DEMO_IDS.leon);
+    const protokoll = () => imDemo((tx) => tx.auditEvent.count({ where: { objektId: did } }));
+    const vorher = await protokoll();
+    const zuLang = { ...basis(), begruendung: 'a'.repeat(4434) };
+    const meldung = {
+      fehler: 'Begründung: 4.434 von höchstens 4.000 Zeichen – 434 zu viel.',
+    };
+    expect(await A.beantrageEntfallen(null, form(zuLang))).toEqual(meldung);
+    expect(await A.lehneEntfallenAb(null, form(zuLang))).toEqual(meldung);
+    expect(await A.legeNachtragAn(null, form(zuLang))).toEqual(meldung);
+    expect(await A.weiseDurchfuehrungZurueck(null, form(zuLang))).toEqual(meldung);
+    expect(
+      await A.beantrageEntfallen(null, form({ ...basis(), begruendung: '\u200b'.repeat(60) })),
+    ).toEqual({ fehler: 'Bitte eine Begründung mit mindestens 30 Zeichen angeben.' });
+    expect(
+      await A.speichereDurchfuehrung(
+        null,
+        form({
+          ...(await vollstaendig()),
+          absicht: 'speichern',
+          schritt_0_kommentar: 'b'.repeat(2001),
+          ergebnisKommentar: 'c'.repeat(4001),
+        }),
+      ),
+    ).toEqual({
+      fehler:
+        'Bitte kürzen: Kommentar zu Schritt 1 (2.001 von höchstens 2.000 Zeichen – 1 zu viel), ' +
+        'Kommentar zum Ergebnis (4.001 von höchstens 4.000 Zeichen – 1 zu viel).',
+    });
+    expect(await protokoll()).toBe(vorher);
+  });
+
   it('Upload: Datei in der Demo-Ablage, Verweis mit UUID im Service, Doppel übersprungen', async () => {
     als(DEMO_IDS.leon);
     const datei = () => {

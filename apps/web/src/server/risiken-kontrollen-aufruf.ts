@@ -13,11 +13,7 @@ import { brauchtKanzleiFuer, demoAkteur } from './sitzung';
 // gelesen und Fehler in Meldungen übersetzt.
 // =============================================================================
 
-/** Erstes Vorkommen eines Formularfelds als Text, sonst ''. */
-export function feld(fd: FormData, name: string): string {
-  const v = fd.get(name);
-  return typeof v === 'string' ? v : '';
-}
+export { feld } from './formular';
 
 export interface Meldungen {
   /** Text bei Eingabefehlern laut Schema (Feldfehler). */
