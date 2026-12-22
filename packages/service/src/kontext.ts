@@ -14,9 +14,11 @@ import {
 } from '@tcms/contract';
 import type { CodeSchluessel } from './bereiche/programm-beschreibung/code';
 import {
+  EINGABE_MELDUNG,
   eingabeFehlercode,
   mitTenant,
   pruefeTenantId,
+  ZEITLIMIT_MELDUNG,
   zeitlimitFehlercode,
   type TenantOptionen,
   type Tx,
@@ -202,10 +204,6 @@ function pruefeTenantIdOderFehler(id: unknown): string {
   }
 }
 
-/** Meldung, wenn die Datenbank eine Texteingabe nicht speichern kann (RT4-T-08). */
-export const EINGABE_NICHT_SPEICHERBAR =
-  'Die Eingabe enthält Zeichen, die nicht gespeichert werden können.';
-
 /**
  * Datenbankfehler wegen ungültiger Eingabe (`eingabeFehlercode`: 22P05, 22021,
  * 22P02, 22007, 22008) als `UNGUELTIG` statt als roher Fehler (sonst `500 INTERN`);
@@ -214,12 +212,9 @@ export const EINGABE_NICHT_SPEICHERBAR =
  */
 export function alsEingabefehler(e: unknown): unknown {
   if (e instanceof DienstFehler) return e;
-  return eingabeFehlercode(e) ? new DienstFehler('UNGUELTIG', EINGABE_NICHT_SPEICHERBAR) : e;
+  const code = eingabeFehlercode(e);
+  return code ? new DienstFehler('UNGUELTIG', EINGABE_MELDUNG[code]) : e;
 }
-
-/** Meldung, wenn die Anfrage an einem Zeitlimit der Datenbank endet (Befund 33). */
-export const ZEITLIMIT_MELDUNG =
-  'Die Anfrage konnte nicht rechtzeitig bearbeitet werden. Bitte erneut versuchen.';
 
 /**
  * Zeitlimit der Datenbank (`zeitlimitFehlercode`: Sperre, Anweisung, Verbindung,

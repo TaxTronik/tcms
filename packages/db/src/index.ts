@@ -37,10 +37,12 @@ export {
 export { AUDIT_SPERRE, schreibeAudit, schreibeAuditFolge, type AuditInput } from './audit';
 export {
   EINGABE_FEHLERCODES,
+  EINGABE_MELDUNG,
   eingabeFehlercode,
   KONFLIKT_FEHLERCODES,
   konfliktFehlercode,
   ZEITLIMIT_FEHLERCODES,
+  ZEITLIMIT_MELDUNG,
   ZeitlimitFehler,
   zeitlimitFehlercode,
   type EingabeFehlercode,

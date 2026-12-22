@@ -35,7 +35,12 @@ import {
   type Fehler,
   type PruefGrund,
 } from '@tcms/contract';
-import { eingabeFehlercode, zeitlimitFehlercode } from '@tcms/db';
+import {
+  EINGABE_MELDUNG,
+  eingabeFehlercode,
+  ZEITLIMIT_MELDUNG,
+  zeitlimitFehlercode,
+} from '@tcms/db';
 import { Hono, type Context } from 'hono';
 import { ZodError } from 'zod';
 import { ClientAbbruch, kuendigtBodyAn, leseBodyRoh, pruefeContentLength } from './body';
@@ -289,14 +294,6 @@ function fehler(
 
 const SCHLIESSEN: Readonly<Record<string, string>> = { connection: 'close' };
 
-/** Meldung bei Text, den die Datenbank nicht speichern kann (wie im Dienstkern, RT4-T-08). */
-const EINGABE_NICHT_SPEICHERBAR =
-  'Die Eingabe enthält Zeichen, die nicht gespeichert werden können.';
-
-/** Meldung bei einem Zeitlimit der Datenbank (wie im Dienstkern, Befund 33). */
-const ZEITLIMIT_MELDUNG =
-  'Die Anfrage konnte nicht rechtzeitig bearbeitet werden. Bitte erneut versuchen.';
-
 /**
  * Übersetzt jeden Fehler in den Umschlag; Details nur ins Log. `schliessen`:
  * Ein angekündigter Body wurde nicht (ganz) gelesen – Verbindung schließen,
@@ -355,12 +352,7 @@ function fehlerAntwort(
   if (dbCode !== null) {
     felder.fehler = 'UNGUELTIG';
     felder.dbFehler = dbCode;
-    return fehler(
-      400,
-      { code: 'UNGUELTIG', meldung: EINGABE_NICHT_SPEICHERBAR },
-      requestId,
-      zusatz,
-    );
+    return fehler(400, { code: 'UNGUELTIG', meldung: EINGABE_MELDUNG[dbCode] }, requestId, zusatz);
   }
   // Befund 33: Die Datenbank hat nach lock_timeout (55P03) bzw. statement_timeout
   // (57014) abgebrochen, keine Poolverbindung wurde frei (POOL_WARTEZEIT) oder das

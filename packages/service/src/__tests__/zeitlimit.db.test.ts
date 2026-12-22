@@ -7,7 +7,7 @@
 // =============================================================================
 
 import { DienstFehler } from '@tcms/contract';
-import { mitTenant, sperrSchluessel } from '@tcms/db';
+import { mitTenant, sperrSchluessel, ZEITLIMIT_MELDUNG } from '@tcms/db';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
   baueWelt,
@@ -18,7 +18,7 @@ import {
   TEST_PORTS,
   type Welt,
 } from '../bereiche/programm-beschreibung/testwelt';
-import { imDienst, ZEITLIMIT_MELDUNG, type DienstKontext } from '../kontext';
+import { imDienst, type DienstKontext } from '../kontext';
 
 const AKTIV = process.env['DB_TESTS'] === '1';
 

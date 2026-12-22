@@ -390,7 +390,8 @@ für KI-Werkzeuge.
   nutzen `KalendertagSchema` und `MonatSchema` (`datum.ts`, Untergrenze 1990 bzw. 1900); Antworten mit
   gespeicherten Angaben prüfen nur das Format. Scheitert trotzdem eine Eingabe an der Datenbank (22021, 22P05,
   22P02, 22007, 22008, `eingabeFehlercode` aus `@tcms/db`), antworten Dienst (`fehlerAntwort`) und
-  Dienstkern (`imDienst`, `imSystemdienst`) `UNGUELTIG`; ins Log nur der Code (`dbFehler`).
+  Dienstkern (`imDienst`, `imSystemdienst`) `UNGUELTIG` mit der Meldung zum Code (`EINGABE_MELDUNG`);
+  ins Log nur der Code (`dbFehler`).
   Ebenso antworten beide auf ein Zeitlimit der Datenbank (55P03 `lock_timeout` 5 s, 57014
   `statement_timeout` = halbes Transaktionslimit, höchstens 30 s, beide setzt `mitTenant` transaktionslokal;
   `zeitlimitFehlercode` aus `@tcms/db`) mit `503 ZEITLIMIT`; dazu zählen die Zeitlimits von Prisma,

@@ -28,8 +28,7 @@ async function ausgang(p: Promise<unknown>): Promise<string> {
     return 'angenommen';
   } catch (e) {
     if (e instanceof DienstFehler) {
-      expect(e.message).not.toContain('Geheimer');
-      return `DienstFehler ${e.code}`;
+      return `${e.code} ${e.message}`;
     }
     return `roh ${(e as { code?: string }).code ?? (e as Error).name}`;
   }
@@ -41,22 +40,34 @@ describe.skipIf(!AKTIV)('Dienstkern: Datenbankfehler ungültiger Texteingaben', 
     w = await baueWelt();
   });
 
-  const laeufe: [string, (tx: DienstKontext['tx']) => Promise<unknown>][] = [
-    ['22021 NUL in TEXT', (tx) => tx.$queryRaw`SELECT ${WERT}::text AS x`],
-    ['22P05 NUL in JSONB', (tx) => tx.$queryRaw`SELECT ${JSON.stringify({ a: WERT })}::jsonb AS x`],
-    ['22P02 ungültige Darstellung', (tx) => tx.$queryRaw`SELECT ${'Geheimer Wert'}::uuid AS x`],
-    ['22007 kein Datum', (tx) => tx.$queryRaw`SELECT ${'Geheimer Wert'}::text::date AS x`],
-    ['22008 Jahr 0000 (Befund 50)', (tx) => tx.$queryRaw`SELECT ${'0000-01-01'}::text::date AS x`],
+  const ZEICHEN = 'UNGUELTIG Die Eingabe enthält Zeichen, die nicht gespeichert werden können.';
+  const DATUM = 'UNGUELTIG Die Eingabe enthält ein ungültiges Datum.';
+  const laeufe: [string, string, (tx: DienstKontext['tx']) => Promise<unknown>][] = [
+    ['22021 NUL in TEXT', ZEICHEN, (tx) => tx.$queryRaw`SELECT ${WERT}::text AS x`],
+    [
+      '22P05 NUL in JSONB',
+      ZEICHEN,
+      (tx) => tx.$queryRaw`SELECT ${JSON.stringify({ a: WERT })}::jsonb AS x`,
+    ],
+    [
+      '22P02 ungültige Darstellung',
+      ZEICHEN,
+      (tx) => tx.$queryRaw`SELECT ${'Geheimer Wert'}::uuid AS x`,
+    ],
+    ['22007 kein Datum', DATUM, (tx) => tx.$queryRaw`SELECT ${'Geheimer Wert'}::text::date AS x`],
+    [
+      '22008 Jahr 0000 (Befund 50)',
+      DATUM,
+      (tx) => tx.$queryRaw`SELECT ${'0000-01-01'}::text::date AS x`,
+    ],
   ];
 
-  it.each(laeufe)('Person: %s → UNGUELTIG', async (_n, lauf) => {
-    expect(await ausgang(im(btA(w), (ctx) => lauf(ctx.tx)))).toBe('DienstFehler UNGUELTIG');
+  it.each(laeufe)('Person: %s → %s', async (_n, erwartet, lauf) => {
+    expect(await ausgang(im(btA(w), (ctx) => lauf(ctx.tx)))).toBe(erwartet);
   });
 
-  it.each(laeufe)('Systemakteur: %s → UNGUELTIG', async (_n, lauf) => {
-    expect(await ausgang(imSystem(system(w), (ctx: SystemKontext) => lauf(ctx.tx)))).toBe(
-      'DienstFehler UNGUELTIG',
-    );
+  it.each(laeufe)('Systemakteur: %s → %s', async (_n, erwartet, lauf) => {
+    expect(await ausgang(imSystem(system(w), (ctx: SystemKontext) => lauf(ctx.tx)))).toBe(erwartet);
   });
 
   it('andere Datenbankfehler bleiben unverändert (Division durch null)', async () => {

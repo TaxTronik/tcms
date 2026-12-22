@@ -18,6 +18,17 @@
 export const EINGABE_FEHLERCODES = ['22P05', '22021', '22P02', '22007', '22008'] as const;
 export type EingabeFehlercode = (typeof EINGABE_FEHLERCODES)[number];
 
+const NICHT_SPEICHERBAR = 'Die Eingabe enthält Zeichen, die nicht gespeichert werden können.';
+const KEIN_DATUM = 'Die Eingabe enthält ein ungültiges Datum.';
+/** Meldung je Code für Dienst und Dienstkern; nennt nie einen Eingabewert. */
+export const EINGABE_MELDUNG: Readonly<Record<EingabeFehlercode, string>> = {
+  '22021': NICHT_SPEICHERBAR,
+  '22P05': NICHT_SPEICHERBAR,
+  '22P02': NICHT_SPEICHERBAR,
+  '22007': KEIN_DATUM,
+  '22008': KEIN_DATUM,
+};
+
 /**
  * Zeitlimits der Transaktion (`mitTenant`, Befund 33). SQLSTATE der Datenbank:
  *
@@ -40,6 +51,10 @@ export const ZEITLIMIT_FEHLERCODES = [
   'TRANSAKTION_ABGELAUFEN',
 ] as const;
 export type ZeitlimitFehlercode = (typeof ZEITLIMIT_FEHLERCODES)[number];
+
+/** Meldung zu jedem Zeitlimit für Dienst und Dienstkern. */
+export const ZEITLIMIT_MELDUNG =
+  'Die Anfrage konnte nicht rechtzeitig bearbeitet werden. Bitte erneut versuchen.';
 
 /** Zeitlimit von Prisma, von `mitTenant` aus P2028 abgeleitet (`transaktionsZeitlimit`). */
 export class ZeitlimitFehler extends Error {
