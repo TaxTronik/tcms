@@ -52,6 +52,8 @@ const { ladeBeschreibungsDaten } = await import('../beschreibung-daten');
 const { default: Beschreibungsseite } = await import(
   '../../app/staff/clients/[id]/tcms/beschreibung/page'
 );
+const { default: Einrichtungsseite } = await import('../../app/staff/clients/[id]/tcms/setup/page');
+const { default: Portalfreigaben } = await import('../../app/portal/tcms/freigaben/page');
 
 const als = (personId: string) => {
   sitzung = erzeugeCookie(personId);
@@ -72,15 +74,28 @@ const umleitung = async (p: Promise<unknown>): Promise<string> => {
 };
 const imDemo = <T>(fn: Parameters<typeof mitTenant<T>>[1]) => mitTenant(DEMO_TENANT_ID, fn);
 const M = DEMO_IDS.roesterei;
-/** Zweite gesetzliche Vertretung für die Auswahl des Empfängers; nicht Teil des Seeds. */
-const ZWEITE_GV = {
-  mandantId: M,
-  kontaktId: DEMO_IDS.clara,
-  rolle: 'GESETZLICHER_VERTRETER',
-} as const;
+/**
+ * Zweite gesetzliche Vertretung für die Auswahl des Empfängers; nicht Teil des
+ * Seeds. Clara war zuerst Mitarbeiterin und ist beides (jede Rolle ist eine Zeile).
+ */
+const CLARA = { mandantId: M, kontaktId: DEMO_IDS.clara };
+const zweiteVertretung = () =>
+  imDemo((tx) =>
+    tx.mandantKontaktRolle.createMany({
+      data: [
+        { ...CLARA, rolle: 'MITARBEITER', createdAt: new Date('2026-10-16T08:00:00Z') },
+        { ...CLARA, rolle: 'GESETZLICHER_VERTRETER', createdAt: new Date('2026-10-16T09:00:00Z') },
+      ],
+    }),
+  );
+/** Personen eines Auswahlfelds in der Reihenfolge der Seite. */
+const optionen = (html: string, feld: RegExp): (string | undefined)[] => {
+  const auswahl = new RegExp(`<select[^>]*${feld.source}[^>]*>(.*?)</select>`).exec(html)?.[1];
+  return [...(auswahl ?? '').matchAll(/value="([^"]+)"/g)].map((m) => m[1]);
+};
 const zuruecksetzen = async () => {
   await setzeMandantOhneTcmsZurueck(M);
-  await imDemo((tx) => tx.mandantKontaktRolle.deleteMany({ where: ZWEITE_GV }));
+  await imDemo((tx) => tx.mandantKontaktRolle.deleteMany({ where: CLARA }));
 };
 
 describe.skipIf(!AKTIV)('Demo-Actions Einrichtung, Beschreibung, Freigaben', () => {
@@ -127,6 +142,19 @@ describe.skipIf(!AKTIV)('Demo-Actions Einrichtung, Beschreibung, Freigaben', () 
       p6: { zahlungswege: ['PayPal'] },
     };
     expect(await umleitung(schritt(2, { profil }))).toContain('schritt=3');
+    // Schritt 3 bietet jede gesetzliche Vertretung an, auch wenn sie zuerst eine andere Rolle hatte.
+    await zweiteVertretung();
+    const html = renderToStaticMarkup(
+      await Einrichtungsseite({
+        params: Promise.resolve({ id: M }),
+        searchParams: Promise.resolve({ schritt: '3' }),
+      }),
+    );
+    expect(optionen(html, /aria-label="Gesetzliche Vertretung"/)).toEqual([
+      DEMO_IDS.clara,
+      DEMO_IDS.lea,
+    ]);
+    expect(html).toMatch(/Gesetzliche Vertretung:<\/span> Clara /);
     expect(await umleitung(schritt(3, { ziele: e.ziele, freigabe: e.freigabe }))).toContain(
       'schritt=4',
     );
@@ -208,18 +236,13 @@ describe.skipIf(!AKTIV)('Demo-Actions Einrichtung, Beschreibung, Freigaben', () 
     });
     // Zwei gesetzliche Vertretungen (#66): Die Seite bietet beide an, die Anforderung geht an die
     // gewählte Person. Clara steht nach Namen vorn, Lea nach Anlagedatum.
-    await imDemo((tx) => tx.mandantKontaktRolle.create({ data: ZWEITE_GV }));
     const html = renderToStaticMarkup(
       await Beschreibungsseite({
         params: Promise.resolve({ id: M }),
         searchParams: Promise.resolve({}),
       }),
     );
-    const auswahl = /<select[^>]*name="empfaengerId"[^>]*>(.*?)<\/select>/.exec(html)?.[1] ?? '';
-    expect([...auswahl.matchAll(/value="([^"]+)"/g)].map((m) => m[1])).toEqual([
-      DEMO_IDS.lea,
-      DEMO_IDS.clara,
-    ]);
+    expect(optionen(html, /name="empfaengerId"/)).toEqual([DEMO_IDS.lea, DEMO_IDS.clara]);
     // Ohne Auswahl oder mit einer anderen Person entsteht keine Anforderung.
     expect(await beschreibung.freigabeAnfordern(null, form(ids))).toEqual({
       fehler: 'Bitte eine gesetzliche Vertretung wählen.',
@@ -257,6 +280,10 @@ describe.skipIf(!AKTIV)('Demo-Actions Einrichtung, Beschreibung, Freigaben', () 
     expect(await freigaben.codeAnfordern(null, form({ freigabeId: f.id }))).toEqual({
       fehler: 'Freigaben sind der gesetzlichen Vertretung vorbehalten.',
     });
+    // Das Portal nennt, wer freigeben darf.
+    expect(
+      renderToStaticMarkup(await Portalfreigaben({ searchParams: Promise.resolve({}) })),
+    ).toMatch(/vorbehalten \(Lea Probe, Clara [^,)]+\)/);
     als(DEMO_IDS.lea);
     expect(await freigaben.codeAnfordern(null, form({ freigabeId: f.id }))).toMatchObject({
       ok: expect.stringContaining('lea.probe@beispiel-roesterei.example'),

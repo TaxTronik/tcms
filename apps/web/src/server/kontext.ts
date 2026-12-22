@@ -1,6 +1,7 @@
 import 'server-only';
 import { cache } from 'react';
 import { DienstFehler } from '@tcms/contract';
+import { MANDANT_ROLLEN } from '@tcms/domain';
 import {
   imDienst,
   ladeKontext as ladeKernKontext,
@@ -87,15 +88,19 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Ergänzt den Service-Kontext um Personen und Zuständigkeit aus dem Demo-Verzeichnis. */
 function mitVerzeichnis(k: KernKontext): TcmsKontext {
   const personen = allePersonen();
-  // Mandantenpersonen: aktive Rollen aus MandantKontaktRolle (erste Rolle je Kontakt),
-  // Anzeige aus dem Verzeichnis.
+  // Mandantenpersonen: aktive Rollen aus MandantKontaktRolle, Anzeige aus dem Verzeichnis.
+  // Bei mehreren Rollen gilt die erste laut MANDANT_ROLLEN, nicht die zuerst erfasste: Wer
+  // später gesetzliche Vertretung wird, erscheint als solche.
   const mandantPersonen: PersonKurz[] = [];
-  for (const r of k.kontaktRollen) {
-    const x = demoPersonen.person(r.kontaktId);
-    if (x && !mandantPersonen.some((m) => m.id === x.id)) {
-      mandantPersonen.push(personKurz(x, r.rolle));
-      personen.set(x.id, personKurz(x, r.rolle));
-    }
+  for (const id of new Set(k.kontaktRollen.map((r) => r.kontaktId))) {
+    const x = demoPersonen.person(id);
+    if (!x) continue;
+    const rolle = MANDANT_ROLLEN.find((m) =>
+      k.kontaktRollen.some((r) => r.kontaktId === id && r.rolle === m),
+    );
+    const p = personKurz(x, rolle);
+    mandantPersonen.push(p);
+    personen.set(x.id, p);
   }
   const zust = zustaendigkeit(k.mandant.id);
   return {
@@ -140,7 +145,7 @@ export const ladeKontext = cache(
 /**
  * Aktive gesetzliche Vertretungen des Mandanten: die wählbaren Empfänger einer
  * Freigabe. Aus den Kontaktrollen, denn eine Person kann mehrere Rollen haben
- * (`mandantPersonen` nennt nur die erste).
+ * (`mandantPersonen` nennt je Person eine).
  */
 export function gesetzlicheVertretungen(
   ctx: Pick<TcmsKontext, 'kontaktRollen' | 'personen'>,

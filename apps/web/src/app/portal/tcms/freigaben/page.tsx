@@ -4,7 +4,7 @@ import { Icon } from '@/components/icon';
 import { ErledigtZeile, erledigtText, FreigabeKarte } from '@/components/portal/freigabe';
 import { Leerzustand } from '@/components/ui/leer';
 import { ladeFreigaben, ladePostausgang } from '@/server/freigaben-daten';
-import { ladeKontext } from '@/server/kontext';
+import { gesetzlicheVertretungen, ladeKontext } from '@/server/kontext';
 import { demoPersonen } from '@/server/demo';
 import { brauchtPortal, demoLoginErlaubt } from '@/server/sitzung';
 import { heute } from '@/server/zeit';
@@ -32,10 +32,7 @@ export default async function PortalFreigaben({
     .filter((f) => f.status === 'OFFEN')
     .sort((a, b) => Number(kann(b)) - Number(kann(a)));
   const erledigt = sichtbar.filter((f) => f.status !== 'OFFEN');
-  const gvNamen = (ctx?.mandantPersonen ?? [])
-    .filter((p) => p.mandantRolle === 'GESETZLICHER_VERTRETER')
-    .map((p) => p.name)
-    .join(', ');
+  const gvNamen = (ctx ? gesetzlicheVertretungen(ctx) : []).map((p) => p.name).join(', ');
   const live = uebersicht.live;
   // Codefristen laufen auf echter Zeit (actions/freigaben.ts).
   const zeit = new Date();

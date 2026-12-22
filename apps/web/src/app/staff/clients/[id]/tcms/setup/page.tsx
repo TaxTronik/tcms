@@ -37,7 +37,7 @@ import {
 import type { PersonInfo } from '@/components/profil/profil-formular';
 import { speichereSchritt } from '@/server/actions/setup';
 import { KEIN_RECHT } from '@/server/aktion';
-import { personName } from '@/server/kontext';
+import { gesetzlicheVertretungen, personName } from '@/server/kontext';
 import { berechnePlan, rollen, type Plan } from '@/server/programm-aufbau';
 import { ladeStaffSeite, NUR_AKTUELL } from '@/server/seite';
 import { ladeEinrichtung, umfeldAusKontext } from '@/server/setup-daten';
@@ -137,9 +137,9 @@ export default async function Einrichtungsassistent({
   const schritt = Number.isInteger(roh) && roh >= 1 ? Math.min(roh, max) : max;
   const plan = berechnePlan(entwurf, umfeld);
   const href = (n: number) => `${basis}/setup?schritt=${n}`;
-  const gvListe = umfeld.mandantPersonen
-    .filter((p) => p.mandantRolle === 'GESETZLICHER_VERTRETER')
-    .map((p) => ({ id: p.id, name: p.name }));
+  const gvListe = gesetzlicheVertretungen(ctx)
+    .map((p) => ({ id: p.id, name: p.name }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'de'));
   const gvName = (pid: string | null) => personName(ctx, pid);
   const formBasis = {
     aktion: speichereSchritt,
