@@ -126,6 +126,15 @@ describe('Abgeleiteter Status nach Zurückweisung', () => {
     const frueh = { ...d, faelligAm: utc(2026, 10, 31) };
     expect(statusAm(frueh, utc(2026, 10, 13))).toBe('ZURUECKGEWIESEN');
   });
+  it('erneut eingereicht in einer früheren Prüfrunde: der spätere Schritt zählt', () => {
+    // Zeitpunkte der zweiten Runde (aus dem Audit), die Zeile ist heute wieder zurückgewiesen.
+    const runde = { eingereichtAm: new Date('2026-10-13T09:00:00Z'), faelligAm: utc(2026, 10, 31) };
+    for (const status of ['ZURUECKGEWIESEN', 'ENTFALLEN', 'OHNE_BEFUND'] as const) {
+      const d = { ...zurueck, ...runde, status, entfallenAm: null };
+      expect(statusAm(d, utc(2026, 10, 12))).toBe('ZURUECKGEWIESEN');
+      expect(statusAm(d, utc(2026, 10, 14))).toBe('ZUR_GEGENZEICHNUNG');
+    }
+  });
   it('nach der Zurückweisung entfallen: davor zur Gegenzeichnung bzw. zurückgewiesen', () => {
     const d = {
       ...zurueck,

@@ -93,6 +93,7 @@ import {
   type FruehereEintraege,
   type SpaetereEintraege,
 } from './rueckrechnung';
+import { pruefrundenZumStand } from './rueckrechnung-durchfuehrung';
 import { planZumStand, vorhandenZumStand, type EntferntePeriode } from './rueckrechnung-plan';
 import { beschreibungZumStand, zielFreigabeZumStand } from './rueckrechnung-programm';
 import {
@@ -650,6 +651,22 @@ function entfernteDurchfuehrung(
     createdAt: stand.gueltigAb,
   };
 }
+
+/** Programm, dessen Durchführungen die Prüfrunde zum Stichtag tragen. */
+async function mitPruefrunden(tx: Tx, p: ProgrammRoh, ende: Date): Promise<ProgrammRoh> {
+  const alle = p.kontrollen.flatMap((k) => k.durchfuehrungen);
+  const je = new Map(
+    (await pruefrundenZumStand(tx, alle, { historisch: true, ende })).map((d) => [d.id, d]),
+  );
+  return {
+    ...p,
+    kontrollen: p.kontrollen.map((k) => ({
+      ...k,
+      durchfuehrungen: k.durchfuehrungen.map((d) => je.get(d.id) ?? d),
+    })),
+  };
+}
+
 type MandantRoh = { id: string; name: string; rechtsform: string; datevNr: string | null };
 type KontaktRoh = { kontaktId: string; rolle: MandantRolle; funktion: string | null };
 
@@ -680,13 +697,15 @@ export async function ladeKontext(
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     select: { kontaktId: true, rolle: true, funktion: true },
   });
-  const programm = await tx.tcmsProgramm.findFirst({
+  const heutiges = await tx.tcmsProgramm.findFirst({
     where: { mandantId },
     orderBy: { createdAt: 'desc' },
     include: PROGRAMM_INHALT,
   });
   // Historischer Stand: Zustände, die die Zeilen nur heute tragen, aus späteren
   // Audit-Einträgen zurückrechnen (kern/rueckrechnung.ts); im aktuellen Stand ohne Abfrage.
+  const programm =
+    heutiges && historisch ? await mitPruefrunden(tx, heutiges, tagesende(stand)) : heutiges;
   const auditZeit = { historisch, auditEnde: auditGrenze(stand, heute) };
   const spaeter = programm
     ? await ladeSpaetereEintraege(tx, [programm.id], auditZeit)
@@ -879,7 +898,7 @@ export function berechne(
         durchgefuehrtVon:
           !historisch || vor(d.begonnenAm) || vor(d.eingereichtAm) ? d.durchgefuehrtVon : null,
         gegengezeichnetVon: !historisch || vor(d.abgeschlossenAm) ? d.gegengezeichnetVon : null,
-        mandantBestaetigtVon: !historisch || vor(d.abgeschlossenAm) ? d.mandantBestaetigtVon : null,
+        mandantBestaetigtVon: !historisch || vor(d.eingereichtAm) ? d.mandantBestaetigtVon : null,
         eingereichtAm: vor(d.eingereichtAm),
         abgeschlossenAm: vor(d.abgeschlossenAm),
         nachweise: nachweiseJe.get(d.id) ?? 0,

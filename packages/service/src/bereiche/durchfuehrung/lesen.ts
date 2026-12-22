@@ -41,6 +41,7 @@ import {
   vertraulichZumStand,
   wuerdigungZumStand,
 } from '../../kern/rueckrechnung';
+import { pruefrundenZumStand, pruefrundeZumStand } from '../../kern/rueckrechnung-durchfuehrung';
 import { planZumStand, vorhandenZumStand } from '../../kern/rueckrechnung-plan';
 import type { DienstKontext } from '../../kontext';
 import { beteiligteVon, gleicheId, kannVertraulichLesen } from '../../rechte';
@@ -230,6 +231,8 @@ async function gemeinsam(
   const bestaetigt =
     pruefschritt?.aktion === 'tcms.durchfuehrung.mandant_bestaetigt' ? pruefschritt : null;
   const zurueck = letztes('tcms.durchfuehrung.zurueckgewiesen');
+  // Prüfrunde zum Stichtag: spätere Einreichungen überschreiben Person und Zeitpunkte.
+  const z = historisch ? pruefrundeZumStand(d, [...imStand].reverse(), ende) : d;
 
   // Inhalte nur, wenn die Durchführung zum Stichtag begonnen war (zuletzt
   // gespeicherte Fassung, Zwischenstände werden nicht versioniert).
@@ -240,11 +243,7 @@ async function gemeinsam(
   const werte = leseWerte(begonnen ? d.werte : {}, kennzahlen);
   const ergebnis = begonnen ? d.ergebnis : null;
   const ergebnisKommentar = begonnen ? d.ergebnisKommentar : null;
-  const durchgefuehrtVon = !historisch
-    ? d.durchgefuehrtVon
-    : (letztes('tcms.durchfuehrung.eingereicht')?.actorId ??
-      letztes('tcms.durchfuehrung.begonnen')?.actorId ??
-      (begonnen ? d.durchgefuehrtVon : null));
+  const durchgefuehrtVon = begonnen || vorStand(z.eingereichtAm, ende) ? z.durchgefuehrtVon : null;
 
   // Entfallen: Freigabe (alle) bzw. offener Antrag (nur Kanzlei), zum Stichtag.
   const entfallen = ((): { begruendung: string | null; von: string | null } => {
@@ -280,7 +279,7 @@ async function gemeinsam(
     periodeBis: isoDatum(d.periodeBis),
     faelligAm: isoDatum(d.faelligAm),
     status: d.status,
-    anzeige: statusAm(d, stand),
+    anzeige: statusAm(z, stand),
     ausserplanmaessig: d.ausserplanmaessig,
     inhalt: inhaltMerkmal(d),
     fassung: fassungMerkmal(d),
@@ -297,8 +296,9 @@ async function gemeinsam(
     ergebnisKommentar,
     durchgefuehrtVon,
     begonnenAm: isoN(historisch ? vorStand(d.begonnenAm, ende) : d.begonnenAm),
-    eingereichtAm: isoN(historisch ? vorStand(d.eingereichtAm, ende) : d.eingereichtAm),
-    mandantBestaetigtVon: historisch ? (bestaetigt?.actorId ?? null) : d.mandantBestaetigtVon,
+    eingereichtAm: isoN(historisch ? vorStand(z.eingereichtAm, ende) : d.eingereichtAm),
+    mandantBestaetigtVon:
+      !historisch || vorStand(z.eingereichtAm, ende) ? z.mandantBestaetigtVon : null,
     mandantBestaetigtAm: isoN(bestaetigt?.at),
     gegengezeichnetVon:
       historisch && !vorStand(d.abgeschlossenAm, ende) ? null : d.gegengezeichnetVon,
@@ -414,6 +414,8 @@ const KURZFELDER = {
   zurueckgewiesenAm: true,
   abgeschlossenAm: true,
   entfallenAm: true,
+  durchgefuehrtVon: true,
+  mandantBestaetigtVon: true,
   createdAt: true,
 } as const;
 
@@ -575,6 +577,11 @@ export async function ladeDurchfuehrung(
   }
   const namen = await namenAufloesen(ctx, personen);
 
+  const kurzliste = async (liste: typeof letzteRoh, hoechstens?: number) => {
+    const damals = liste.filter(g.gabEs).slice(0, hoechstens);
+    return (await pruefrundenZumStand(ctx.tx, damals, { historisch, ende: g.ende })).map(kurz);
+  };
+
   return {
     ...g.felder,
     programmId: lage.programmId,
@@ -595,8 +602,8 @@ export async function ladeDurchfuehrung(
     nachtragZuId: d.nachtragZuId,
     feststellungen,
     risiken,
-    letzte: letzteRoh.filter(g.gabEs).slice(0, 3).map(kurz),
-    nachtraege: nachtraegeRoh.filter(g.gabEs).map(kurz),
+    letzte: await kurzliste(letzteRoh, 3),
+    nachtraege: await kurzliste(nachtraegeRoh),
     verlauf,
     beteiligte: lage.beteiligte,
     rechte: rechteZumStand(lage, historisch, namen.name),

@@ -13,6 +13,7 @@ import {
   type NachkontrolleZeile,
 } from '@tcms/domain';
 import { massnahmenZurNachkontrolle } from '../../kern/rueckrechnung';
+import { pruefrundenZumStand } from '../../kern/rueckrechnung-durchfuehrung';
 
 type Durchfuehrung = Prisma.DurchfuehrungGetPayload<object>;
 
@@ -26,7 +27,7 @@ export async function ladeNachkontrolleLage(
   tx: Tx,
   nk: Durchfuehrung,
   massnahmen: readonly Massnahme[],
-  zum?: { stand: Date; ende: Date },
+  zum?: { stand: Date; ende: Date; historisch: boolean },
 ): Promise<NachkontrolleLage & { nachtrag: { id: string; periodeLabel: string } | null }> {
   // Ein Nachtrag übernimmt Kontrolle und Periode seines Originals: eine Abfrage für alle Stufen.
   const nachtraege = await tx.durchfuehrung.findMany({
@@ -38,6 +39,9 @@ export async function ladeNachkontrolleLage(
     },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
   });
+  const [kontrolle = nk, ...korrekturen] = zum
+    ? await pruefrundenZumStand(tx, [nk, ...nachtraege], zum)
+    : [nk, ...nachtraege];
   const zeile = (d: Durchfuehrung): NachkontrolleZeile => ({
     id: d.id,
     nachtragZuId: d.nachtragZuId,
@@ -47,8 +51,8 @@ export async function ladeNachkontrolleLage(
     angelegtAm: d.createdAt,
   });
   const lage = nachkontrolleLage(
-    zeile(nk),
-    nachtraege.map(zeile),
+    zeile(kontrolle),
+    korrekturen.map(zeile),
     zum
       ? massnahmenZurNachkontrolle(massnahmen, zum.ende)
       : massnahmen.map((m) => ({ angelegtAm: m.createdAt, erledigtAm: m.erledigtAm })),

@@ -433,7 +433,8 @@ export async function ladeFeststellung(
     const je = new Map(verknuepft.filter(gabEs).map((d) => [d.id, d]));
     nk = je.get(nachkontrolleZumStand(f, eigene, (id) => je.has(id)) ?? '') ?? null;
   }
-  const nkLage = nk && (await ladeNachkontrolleLage(tx, nk, f.massnahmen, { stand, ende }));
+  const nkLage =
+    nk && (await ladeNachkontrolleLage(tx, nk, f.massnahmen, { stand, ende, historisch }));
 
   const massnahmen = f.massnahmen
     .map((m) => massnahmeAm(m, ende))
