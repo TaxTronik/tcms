@@ -99,6 +99,8 @@ describe.skipIf(!AKTIV)('Laufzeitpool', () => {
     expect(options.query_timeout).toBeGreaterThan(ANWEISUNG_MAX_MS);
     // Erst meldet Prisma `POOL_WARTEZEIT`, dann erst gibt `pg` das Verbinden auf.
     expect(options.connectionTimeoutMillis).toBeGreaterThan(VERBINDUNG_WARTEZEIT_MS);
+    // Ausdrücklich gesetzt: Daraus folgen die Plätze je Tenant (FP-A8-04).
+    expect(options.max).toBe(10);
   });
 
   it('eine Verbindung ohne Antwort blockiert ihren Poolplatz nicht', async () => {

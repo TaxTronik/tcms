@@ -171,12 +171,20 @@ nummer)`). Ereignisnummern laufen je Programm, nicht je Kanzlei:
   einzelne Anweisung endet in der Datenbank, die Verbindung wird frei). Beide sind je Aufruf
   einstellbar (`sperrWartezeitMs`, `anweisungsdauerMs`). Die Abbrüche (55P03, 57014) beantworten Dienst und Dienstkern mit `503 ZEITLIMIT` und fester
   Meldung, ins Log nur der Code. Ebenso die beiden Zeitlimits von Prisma, die `mitTenant`
-  aus dessen Sammelcode P2028 ableitet (`ZeitlimitFehler`): keine Verbindung frei, bevor
+  aus dessen Sammelcode P2028 ableitet (`ZeitlimitFehler`): kein Platz oder keine Verbindung frei, bevor
   die Transaktion begann (`POOL_WARTEZEIT`, Überlast), und abgelaufenes
   Transaktionslimit (`TRANSAKTION_ABGELAUFEN`, zurückgerollt). Jedes andere P2028 ist ein
   Programmierfehler (etwa `tx` nach dem Ende der Transaktion) und bleibt `500`. Nicht gesetzt: `idle_in_transaction_session_timeout`
   (zwischen zwei Anweisungen begrenzt das Prisma-Limit, dessen ROLLBACK dann
-  sofort läuft); Poolgröße bleibt der Standard von `pg` (10 je Prozess).
+  sofort läuft).
+- Grenze gleichzeitiger Transaktionen (FP-A8-04): Der Laufzeitpool hat 10 Verbindungen je Prozess.
+  Je Tenant laufen höchstens 5 Transaktionen gleichzeitig, je Teil des Tenants, den der Aufrufer
+  nennt (`teilId`, in fibu der Mandant), höchstens 3 (`poolgrenzen` in `tenant.ts`; ohne Angabe
+  jeweils die Hälfte, aufgerundet). Sonst belegen Anfragen eines Tenants, die aufeinander warten,
+  den ganzen Pool, und andere Kanzleien warten mit. Weitere Aufrufe warten der Reihe nach, bevor
+  sie eine Verbindung nehmen; Platz und Verbindung zusammen müssen in den 10 s frei werden, sonst
+  `POOL_WARTEZEIT`. Der Platz wird mit der Verbindung frei, wie auch immer die Transaktion endet.
+  Ein Aufruf aus einer offenen Transaktion heraus zählt mit, wartet aber nicht auf einen Platz.
 - Stiller Ausfall der Datenbank (Host, Failover, Netz): Die Zeitlimits oben wirken
   nur, wenn die Datenbank noch antwortet. Die Verbindungen nutzen deshalb TCP-Keepalive
   (nach 10 s Stille; das Image bricht eine tote Verbindung nach rund 20 s ab) und 15 s

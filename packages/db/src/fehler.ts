@@ -27,8 +27,9 @@ export type EingabeFehlercode = (typeof EINGABE_FEHLERCODES)[number];
  * und die Zeitlimits von Prisma, die `mitTenant` als
  * `ZeitlimitFehler` meldet (`kontext.ts`):
  *
- *   POOL_WARTEZEIT           keine Verbindung innerhalb von `maxWaitMs` frei
- *                            (Überlast); die Transaktion hat nie begonnen
+ *   POOL_WARTEZEIT           kein Platz oder keine Verbindung innerhalb von
+ *                            `maxWaitMs` frei (Überlast, `Poolgrenzen`); die
+ *                            Transaktion hat nie begonnen
  *   TRANSAKTION_ABGELAUFEN   `timeoutMs` überschritten; Prisma hat zurückgerollt
  *
  * In allen Fällen ist nichts geändert. Dienst und Dienstkern antworten darauf
