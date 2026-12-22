@@ -12,6 +12,7 @@
 
 import { PortfolioAntwortSchema, type MandantenListe, type PortfolioAntwort } from '@tcms/contract';
 import { isoDatum, PAKET, PHASEN, tageZwischen, type AnzeigeStatus } from '@tcms/domain';
+import { periodeFuerKanzlei } from '../../kern/nachkontrolle-label';
 import { jeAktuellerKontext, type TcmsKontext } from '../../kern/tcms-kontext';
 import { heuteDatum } from '../../kern/zeit';
 import type { DienstKontext } from '../../kontext';
@@ -164,7 +165,7 @@ export function portfolioZeile(ctx: TcmsKontext, akteur: Akteur, heute: Date): Z
           datum: naechste.faelligAm,
           code: naechste.code,
           titel: naechste.titel,
-          periode: naechste.periodeLabel,
+          periode: periodeFuerKanzlei(naechste),
           durchfuehrungId: naechste.id,
           anzeige: naechste.anzeige,
         }

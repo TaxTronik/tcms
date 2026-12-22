@@ -20,6 +20,7 @@ import {
   type Auswirkung,
   type FeststellungStatus,
   type Klasse,
+  type MassnahmeZurNachkontrolle,
   type Paragraph153Entscheidung,
 } from '@tcms/domain';
 import { leseKalendertag } from './zeit';
@@ -61,6 +62,8 @@ export const AKTIONEN = [
   'tcms.feststellung.verwerfen_beantragt',
   'tcms.feststellung.verwerfen_abgelehnt',
   'tcms.feststellung.verwerfen_bestaetigt',
+  'tcms.feststellung.nachkontrolle',
+  'tcms.feststellung.vertraulich',
   'tcms.ereignis.abgeschlossen',
   'tcms.ereignis.verwerfen_beantragt',
   'tcms.ereignis.verwerfen_bestaetigt',
@@ -111,6 +114,12 @@ const BELEGE: readonly {
     spaeter: new Set(['tcms.risiko.aufgenommen']),
     fehlt: (d) => d['vorher'] === 'ABGELEHNT',
     frueher: ['tcms.risiko.abgelehnt'],
+  },
+  // Altbestand: Die neue Nachkontrolle nannte die ersetzte nicht (`nachkontrolleZumStand`).
+  {
+    spaeter: new Set(['tcms.feststellung.nachkontrolle']),
+    fehlt: (d) => !('vorher' in d),
+    frueher: ['tcms.feststellung.nachkontrolle'],
   },
   // Der Abschluss leert einen offenen Verwerfen-Antrag, ohne dessen Begründung zu nennen.
   {
@@ -254,6 +263,19 @@ export function massnahmenZumStand<M extends MassnahmeZeit>(
   return { bestand, offen, aeltesteFrist: fristen.length ? new Date(fristen[0]!) : null };
 }
 
+/** Maßnahmen, wie sie eine Nachkontrolle belegen muss (`nachkontrolleLage`), zum Stichtag. */
+export function massnahmenZurNachkontrolle(
+  liste: readonly Omit<MassnahmeZeit, 'frist'>[],
+  ende: Date,
+): MassnahmeZurNachkontrolle[] {
+  return liste
+    .filter((m) => m.createdAt.getTime() <= ende.getTime())
+    .map((m) => ({
+      angelegtAm: m.createdAt,
+      erledigtAm: massnahmeErledigtAm(m, ende) ? m.erledigtAm : null,
+    }));
+}
+
 // ---------------------------------------------------------------------------
 // Feststellungen
 // ---------------------------------------------------------------------------
@@ -292,6 +314,52 @@ export function wuerdigungZumStand(f: Wuerdigung, spaeter: readonly SpaeterEintr
   )
     return f;
   return { schwere: schwere as Klasse, auswirkung: auswirkung as Auswirkung, ursache };
+}
+
+/** Je verknüpfte Nachkontrollen (Durchführungs-IDs), jüngste zuerst; `eintraege` aufsteigend. */
+export function verknuepfteNachkontrollen(
+  f: { nachkontrolleId: string | null },
+  eintraege: readonly SpaeterEintrag[],
+): string[] {
+  const ids = eintraege
+    .filter((e) => e.aktion === 'tcms.feststellung.nachkontrolle')
+    .flatMap((e) => [e.detail['vorher'], e.detail['durchfuehrungId']]);
+  return [...new Set([...ids, f.nachkontrolleId].reverse())].filter(
+    (id): id is string => typeof id === 'string',
+  );
+}
+
+/**
+ * Nachkontrolle zum Stichtag: die jüngste je verknüpfte, die es damals schon gab (`gabEs`).
+ * Eine neue überschreibt die Verknüpfung; ihr Eintrag nennt die ersetzte (`vorher`), im
+ * Altbestand nennt sie der Eintrag ihrer eigenen Anlage (`BELEGE`).
+ */
+export function nachkontrolleZumStand(
+  f: { nachkontrolleId: string | null },
+  eintraege: readonly SpaeterEintrag[],
+  gabEs: (id: string) => boolean,
+): string | null {
+  return verknuepfteNachkontrollen(f, eintraege).find(gabEs) ?? null;
+}
+
+/** Kennzeichen „vertraulich“ zum Stichtag: Der erste spätere Wechsel nennt das Gegenteil. */
+export function vertraulichZumStand(
+  f: { vertraulich: boolean },
+  spaeter: readonly SpaeterEintrag[],
+): boolean {
+  const wechsel = spaeter.find((e) => e.aktion === 'tcms.feststellung.vertraulich');
+  return wechsel ? wechsel.detail['vertraulich'] !== true : f.vertraulich;
+}
+
+/**
+ * Zugriffsschutz einer Feststellung: vertraulich heute oder zum Stichtag. Ein früher Stichtag
+ * legt nie frei, was heute geschützt ist.
+ */
+export function vertraulichGeschuetzt(
+  f: { vertraulich: boolean },
+  spaeter: readonly SpaeterEintrag[],
+): boolean {
+  return f.vertraulich || vertraulichZumStand(f, spaeter);
 }
 
 /** Eine später überschriebene Klärungsentscheidung bleibt für frühere Stichtage sichtbar. */

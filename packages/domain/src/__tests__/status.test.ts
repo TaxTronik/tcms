@@ -17,7 +17,7 @@ const basis = {
   zurueckgewiesenAm: null,
 };
 
-const planmaessig = { ausserplanmaessig: false, nachkontrollen: [] };
+const planmaessig = { ausserplanmaessig: false, nachkontrollen: [], gegengezeichnetVon: 'pruefer' };
 
 describe('Abgeleiteter Status einer Durchführung', () => {
   it('geplant → fällig → überfällig nach Datum', () => {
@@ -195,6 +195,7 @@ describe('Betriebsstand einer Kontrolle', () => {
     nachtragZuId: 'z-original',
     ausserplanmaessig: true,
     nachkontrollen: [],
+    gegengezeichnetVon: 'pruefer',
     angelegtAm: new Date('2026-10-20T08:00:00Z'),
     faelligAm: utc(2026, 11, 3),
     status: 'MIT_BEFUND' as const,
@@ -262,12 +263,19 @@ describe('Betriebsstand einer Kontrolle', () => {
 
   describe('planmäßige und außerplanmäßige Durchführungen getrennt (Befund 2)', () => {
     const tage = (d: Date, n: number) => new Date(d.getTime() + n * 86_400_000);
+    type Nachkontrolle = Parameters<typeof betriebsStand>[0][number]['nachkontrollen'][number];
+    /** Nachkontrolle einer Feststellung; Maßnahmen als [angelegt, erledigt]. */
+    const nach = (id: string | null, ...m: [Date, Date | null][]): Nachkontrolle => ({
+      id,
+      massnahmen: m.map(([angelegtAm, erledigtAm]) => ({ angelegtAm, erledigtAm })),
+    });
     /** Planmäßige Monatsdurchführung; ohne Ergebnis bleibt sie geplant. */
     const monat = (m: number, ergebnis?: 'OHNE_BEFUND' | 'MIT_BEFUND', am?: Date) => ({
       id: `monat-${m}`,
       nachtragZuId: null as string | null,
       ausserplanmaessig: false,
-      nachkontrollen: [] as (string | null)[],
+      nachkontrollen: [] as Nachkontrolle[],
+      gegengezeichnetVon: ergebnis ? 'pruefer' : null,
       angelegtAm: utc(2026, 1, 1),
       periodeVon: utc(2026, m, 1),
       periodeBis: utc(2026, m + 1, 0),
@@ -286,6 +294,7 @@ describe('Betriebsstand einer Kontrolle', () => {
       periodeBis: tag,
       faelligAm: tage(tag, 10),
       status: ergebnis ?? ('GEPLANT' as const),
+      gegengezeichnetVon: ergebnis ? 'pruefer' : null,
       abgeschlossenAm: ergebnis ? tage(tag, 2) : null,
     });
     /** Beide Eingabereihenfolgen liefern dasselbe. */
@@ -306,19 +315,19 @@ describe('Betriebsstand einer Kontrolle', () => {
     });
 
     it('… und keinen Befund einer planmäßigen; nur ihre Nachkontrolle hebt ihn auf', () => {
-      const befund = { ...monat(9, 'MIT_BEFUND'), nachkontrollen: ['nk'] };
+      const befund = { ...monat(9, 'MIT_BEFUND'), nachkontrollen: [nach('nk')] };
       const fremd = zusatz('fremd', utc(2026, 10, 16), 'OHNE_BEFUND');
       expect(betrieb([befund, fremd], utc(2026, 10, 20))).toBe('MIT_BEFUND');
       const nk = zusatz('nk', utc(2026, 10, 18), 'OHNE_BEFUND');
       expect(betrieb([befund, fremd, nk], utc(2026, 10, 19))).toBe('MIT_BEFUND');
       expect(betrieb([befund, fremd, nk], utc(2026, 10, 20))).toBe('OK');
       // Mehrere Feststellungen: erst wenn jede nachkontrolliert ist.
-      const zwei = { ...befund, nachkontrollen: ['nk', null] };
+      const zwei = { ...befund, nachkontrollen: [nach('nk'), nach(null)] };
       expect(betrieb([zwei, nk], utc(2026, 10, 20))).toBe('MIT_BEFUND');
     });
 
     it('die Nachkontrolle gilt auch an einer anderen Kontrolle und samt ihrem Nachtrag', () => {
-      const befund = { ...monat(9, 'MIT_BEFUND'), nachkontrollen: ['nk'] };
+      const befund = { ...monat(9, 'MIT_BEFUND'), nachkontrollen: [nach('nk')] };
       const nk = zusatz('nk', utc(2026, 10, 18), 'OHNE_BEFUND');
       expect(betrieb([befund], utc(2026, 10, 25), [nk, befund])).toBe('OK');
       const berichtigt = {
@@ -329,12 +338,45 @@ describe('Betriebsstand einer Kontrolle', () => {
         status: 'MIT_BEFUND' as const,
         abgeschlossenAm: utc(2026, 10, 23),
       };
-      expect(betrieb([befund], utc(2026, 10, 22), [nk, befund, berichtigt])).toBe('OK');
+      // Ein offener Nachtrag lässt das Ergebnis offen (`nachkontrolleLage`).
+      expect(betrieb([befund], utc(2026, 10, 22), [nk, befund, berichtigt])).toBe('MIT_BEFUND');
       expect(betrieb([befund], utc(2026, 10, 25), [nk, befund, berichtigt])).toBe('MIT_BEFUND');
     });
 
+    it('eine durch spätere Maßnahmen überholte Nachkontrolle hebt den Befund nicht auf', () => {
+      const nk = zusatz('nk', utc(2026, 10, 18), 'OHNE_BEFUND');
+      const erledigt: [Date, Date] = [utc(2026, 10, 12), utc(2026, 10, 17)];
+      const befund = (...m: [Date, Date | null][]) => ({
+        ...monat(9, 'MIT_BEFUND'),
+        nachkontrollen: [nach('nk', erledigt, ...m)],
+      });
+      const am = utc(2026, 10, 25);
+      expect(betrieb([befund(), nk], am)).toBe('OK');
+      expect(betrieb([befund([utc(2026, 10, 21), null]), nk], am)).toBe('MIT_BEFUND');
+      expect(betrieb([befund([utc(2026, 10, 12), utc(2026, 10, 21)]), nk], am)).toBe('MIT_BEFUND');
+    });
+
+    it('ein entfallener Nachtrag lässt Durchführung und Nachkontrolle, wie sie waren', () => {
+      const nk = zusatz('nk', utc(2026, 10, 18), 'OHNE_BEFUND');
+      const entfallen = {
+        ...nk,
+        id: 'nt',
+        nachtragZuId: 'nk',
+        angelegtAm: utc(2026, 10, 21),
+        status: 'ENTFALLEN' as const,
+        abgeschlossenAm: null,
+        entfallenAm: utc(2026, 10, 22),
+        gegengezeichnetVon: null,
+      };
+      const befund = { ...monat(9, 'MIT_BEFUND'), nachkontrollen: [nach('nk')] };
+      expect(betrieb([befund, nk, entfallen], utc(2026, 10, 23))).toBe('OK');
+      const ohne = monat(9, 'OHNE_BEFUND');
+      const zuOhne = { ...entfallen, nachtragZuId: ohne.id };
+      expect(betrieb([ohne, zuOhne], utc(2026, 10, 23))).toBe('OK');
+    });
+
     it('die Nachkontrolle eines alten Befunds deckt spätere planmäßige nicht', () => {
-      const april = { ...monat(4, 'MIT_BEFUND'), nachkontrollen: ['nk'] };
+      const april = { ...monat(4, 'MIT_BEFUND'), nachkontrollen: [nach('nk')] };
       const nk = zusatz('nk', utc(2026, 5, 18), 'OHNE_BEFUND');
       expect(betrieb([april, nk, monat(5)], utc(2026, 5, 25))).toBe('OK');
       expect(betrieb([april, nk, monat(5)], utc(2026, 6, 25))).toBe('UEBERFAELLIG');
@@ -343,7 +385,7 @@ describe('Betriebsstand einer Kontrolle', () => {
     });
 
     it('eine Zusatzkontrolle mit Befund verschlechtert, bis sie nachkontrolliert oder überholt ist', () => {
-      const z = { ...zusatz('z', utc(2026, 10, 16), 'MIT_BEFUND'), nachkontrollen: ['nk'] };
+      const z = { ...zusatz('z', utc(2026, 10, 16), 'MIT_BEFUND'), nachkontrollen: [nach('nk')] };
       const xs = [monat(9, 'OHNE_BEFUND'), z];
       expect(betrieb(xs, utc(2026, 10, 17))).toBe('OK');
       expect(betrieb(xs, utc(2026, 10, 20))).toBe('MIT_BEFUND');
@@ -377,7 +419,7 @@ describe('Betriebsstand einer Kontrolle', () => {
 
     it('nur ereignisbezogene Kontrolle: maßgeblich ist die jüngste Durchführung', () => {
       const a = zusatz('a', utc(2026, 9, 1), 'OHNE_BEFUND');
-      const b = { ...zusatz('b', utc(2026, 10, 1), 'MIT_BEFUND'), nachkontrollen: ['nk'] };
+      const b = { ...zusatz('b', utc(2026, 10, 1), 'MIT_BEFUND'), nachkontrollen: [nach('nk')] };
       expect(betrieb([a], utc(2026, 9, 5))).toBe('OK');
       expect(betrieb([a, b], utc(2026, 10, 5))).toBe('MIT_BEFUND');
       expect(

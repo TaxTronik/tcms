@@ -8,10 +8,12 @@
 import { DienstFehler } from '@tcms/contract';
 import type { Tx } from '@tcms/db';
 import { kalenderjahr, kalendertagVon } from '@tcms/domain';
+import { kanonisch, sha256 } from '@tcms/domain/audit';
 import { mitAudit, type Protokoll } from '../../audit';
 import type { DienstKontext } from '../../kontext';
 import { alsKonflikt as alsDbKonflikt, istDbKonflikt } from '../../kern/konflikt';
 import { naechsteFeststellungsnummer } from '../../kern/nummern';
+import { auditGrenze, heuteDatum, leseStand, tagesende } from '../../kern/zeit';
 import { auswirkungBeimAnlegen, kannLesen, type Auswirkung } from '../../rechte';
 
 // ---------------------------------------------------------------------------
@@ -25,6 +27,19 @@ export const VERTRAULICH = 'Diese Feststellung ist vertraulich und nur für Bete
 export const KEIN_PROGRAMM = 'Für diesen Mandanten ist noch kein Tax-CMS eingerichtet.';
 export const ZWEITE_PERSON = 'Die Bestätigung muss durch eine zweite Person erfolgen.';
 export const GEAENDERT = 'Der Stand hat sich zwischenzeitlich geändert. Bitte neu laden.';
+
+// ---------------------------------------------------------------------------
+// Gesehener Stand (TS-05)
+// ---------------------------------------------------------------------------
+
+/** Merkmal der gespeicherten Würdigungsangaben (Detail → `bisher` beim Ändern). */
+export function wuerdigungMerkmal(f: {
+  schwere: string;
+  auswirkung: string;
+  ursache: string | null;
+}): string {
+  return sha256(kanonisch({ schwere: f.schwere, auswirkung: f.auswirkung, ursache: f.ursache }));
+}
 
 // ---------------------------------------------------------------------------
 // Änderung mit Protokoll; Unique-Verletzung und Schreibkonflikt → KONFLIKT
@@ -93,6 +108,32 @@ export async function programmVon(tx: Tx, mandantId: string): Promise<{ id: stri
     orderBy: { createdAt: 'desc' },
     select: { id: true },
   });
+}
+
+/**
+ * Kopf jedes Lesers: Kanzleizugriff, dann der Stichtag. `ende` begrenzt fachliche
+ * Zeitpunkte, `auditEnde` die Audit-Einträge (echte Zeit, `kern/zeit.ts`).
+ */
+export function lesezugriff(ctx: DienstKontext, e: { mandantId: string; stand?: string }) {
+  const mandantId = e.mandantId.toLowerCase();
+  pruefeKanzleiZugriff(ctx, mandantId);
+  const heute = heuteDatum(ctx.uhr);
+  const { stand, historisch } = leseStand(e.stand, heute);
+  return {
+    mandantId,
+    stand,
+    historisch,
+    ende: tagesende(stand),
+    auditEnde: auditGrenze(stand, heute),
+    kopf: { stand: isoTag(stand), historisch },
+  };
+}
+
+/** Wie `lesezugriff`, dazu der Mandant im Tenant und sein Programm (Listen, Länder). */
+export async function listenzugriff(ctx: DienstKontext, e: { mandantId: string; stand?: string }) {
+  const zugriff = lesezugriff(ctx, e);
+  await pruefeMandant(ctx.tx, zugriff.mandantId);
+  return { ...zugriff, programm: await programmVon(ctx.tx, zugriff.mandantId) };
 }
 
 // ---------------------------------------------------------------------------
@@ -434,4 +475,9 @@ export async function legeAusserplanmaessigeDurchfuehrungAn(
     select: { id: true },
   });
   return { id: d.id, code: k.code };
+}
+
+/** Verlaufstext zum Ende eines Antrags auf Verwerfen ohne Bestätigung (Feststellung, Ereignis). */
+export function verwerfenBeendetText(d: Record<string, unknown>): string {
+  return `Antrag auf Verwerfen ${d['zurueckgezogen'] === true ? 'zurückgezogen' : 'abgelehnt'}`;
 }

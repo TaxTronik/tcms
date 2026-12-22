@@ -659,7 +659,7 @@ export async function ladeKontrolle(
               freigegebenVon: s.abweichungFreigegebenVon,
             }
           : null,
-      aenderungen: aenderungenGegen(roh[i - 1], s),
+      aenderungen: aenderungenGegen(roh, i),
     }))
     .reverse();
   const durchfuehrungen = k.durchfuehrungen

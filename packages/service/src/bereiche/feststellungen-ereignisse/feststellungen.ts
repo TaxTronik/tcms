@@ -84,6 +84,7 @@ import {
   sperreMassnahme,
   VERTRAULICH,
   aendere,
+  wuerdigungMerkmal,
 } from './gemeinsam';
 import { ladeNachkontrolleLage } from './nachkontrolle';
 
@@ -357,9 +358,6 @@ export async function entscheideP153(
 // Würdigungsangaben und betroffene Erklärungen
 // ---------------------------------------------------------------------------
 
-/** Text für den Vergleich mit einem Formularfeld: Zeilenenden einheitlich, leer = keiner. */
-const vergleichstext = (t: string | null) => (t ?? '').replace(/\r\n?/g, '\n').trim();
-
 /**
  * Schwere, Auswirkung, Ursache bis zum Ende der Würdigung. Herabstufen auf
  * „keine Auswirkung" beendet den §-153-Pfad und ist eine Würdigungs-
@@ -381,13 +379,7 @@ export async function aktualisiereWuerdigung(
         'Schwere und Auswirkung sind nur bis zum Ende der Würdigung änderbar.',
       );
     }
-    if (
-      f.schwere !== e.bisher.schwere ||
-      f.auswirkung !== e.bisher.auswirkung ||
-      vergleichstext(f.ursache) !== vergleichstext(e.bisher.ursache)
-    ) {
-      throw new DienstFehler('KONFLIKT', GEAENDERT);
-    }
+    if (e.bisher !== wuerdigungMerkmal(f)) throw new DienstFehler('KONFLIKT', GEAENDERT);
     if (f.p153Entscheidung && e.auswirkung !== f.auswirkung) {
       throw new DienstFehler(
         'KONFLIKT',
@@ -634,6 +626,8 @@ export async function legeNachkontrolleAn(
           detail: {
             nummer: f.nummer,
             durchfuehrungId: d.id,
+            // Ersetzte Nachkontrolle (`nachkontrolleZumStand`, kern/rueckrechnung.ts).
+            vorher: f.nachkontrolleId,
             kontrolle: d.code,
             faelligAm: e.faelligAm,
           },

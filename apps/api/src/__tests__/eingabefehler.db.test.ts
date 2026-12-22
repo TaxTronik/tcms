@@ -1,7 +1,8 @@
 // =============================================================================
 // RT4-T-08 über den Dienst (DB_TESTS=1): Scheitert eine Route an Text, den
 // PostgreSQL nicht speichern kann (22021 NUL in TEXT, 22P05 NUL in JSONB,
-// 22P02 ungültige Darstellung), antwortet der Dienst `400 UNGUELTIG` statt
+// 22P02 ungültige Darstellung) oder an einem unmöglichen Kalendertag (22007,
+// 22008), antwortet der Dienst `400 UNGUELTIG` statt
 // `500 INTERN`. Das Log nennt nur den festen Code – keine Meldung, keinen
 // Stack und keinen Eingabewert. Andere Datenbankfehler bleiben `500`.
 // =============================================================================
@@ -38,6 +39,8 @@ describe.skipIf(!AKTIV)('RT4-T-08: Datenbankfehler ungültiger Texteingaben', ()
       (tx) => tx.$queryRaw`SELECT ${JSON.stringify({ a: `${WERT}\u0000` })}::jsonb`,
     );
     route('darstellung', (tx) => tx.$queryRaw`SELECT ${WERT}::uuid AS x`);
+    route('kein-datum', (tx) => tx.$queryRaw`SELECT ${WERT}::text::date AS x`);
+    route('jahr-null', (tx) => tx.$queryRaw`SELECT ${'0000-01-01'}::text::date AS x`);
     route('division', (tx) => tx.$queryRaw`SELECT 1 / ${0}::int AS x`);
   };
   const app = () =>
@@ -50,11 +53,15 @@ describe.skipIf(!AKTIV)('RT4-T-08: Datenbankfehler ungültiger Texteingaben', ()
     });
   const claims = { tnt: tenant, cli: { id: mandant, bt: true, hb: false } };
 
+  const ZEICHEN = 'Die Eingabe enthält Zeichen, die nicht gespeichert werden können.';
+  const DATUM = 'Die Eingabe enthält ein ungültiges Datum.';
   it.each([
-    ['nul-text', '22021'],
-    ['nul-json', '22P05'],
-    ['darstellung', '22P02'],
-  ])('%s → 400 UNGUELTIG, Log nur mit Code %s', async (pfad, code) => {
+    ['nul-text', '22021', ZEICHEN],
+    ['nul-json', '22P05', ZEICHEN],
+    ['darstellung', '22P02', ZEICHEN],
+    ['kein-datum', '22007', DATUM],
+    ['jahr-null', '22008', DATUM],
+  ])('%s → 400 UNGUELTIG, Log nur mit Code %s', async (pfad, code, meldung) => {
     const t = app();
     const r = await bestaetigtSenden(t.app, {
       methode: 'POST',
@@ -63,10 +70,7 @@ describe.skipIf(!AKTIV)('RT4-T-08: Datenbankfehler ungültiger Texteingaben', ()
     });
     expect(r.status).toBe(400);
     const body = await json(r);
-    expect(body['fehler']).toEqual({
-      code: 'UNGUELTIG',
-      meldung: 'Die Eingabe enthält Zeichen, die nicht gespeichert werden können.',
-    });
+    expect(body['fehler']).toEqual({ code: 'UNGUELTIG', meldung });
     const anfrage = t.log.find((z) => z['ereignis'] === 'anfrage');
     expect(anfrage).toMatchObject({ status: 400, fehler: 'UNGUELTIG', dbFehler: code });
     expect(anfrage).not.toHaveProperty('stack');

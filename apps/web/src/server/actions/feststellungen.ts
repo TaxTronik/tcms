@@ -17,7 +17,7 @@ import {
 } from '@tcms/service';
 import { demoPerson } from '../demo';
 import type { Ergebnis } from '../ergebnis';
-import { dienstAktion, eingabe, feld, json, optional } from '../feststellungen-daten';
+import { dienstAktion, eingabe, feld, optional } from '../feststellungen-daten';
 import { betrag } from '../formular';
 import { brauchtKanzleiFuer } from '../sitzung';
 
@@ -88,7 +88,7 @@ export async function aktualisiereWuerdigung(_prev: Ergebnis, fd: FormData): Pro
           schwere: feld(fd, 'schwere'),
           auswirkung: feld(fd, 'auswirkung'),
           ursache: optional(fd, 'ursache') ?? null,
-          bisher: json(fd, 'bisher'),
+          bisher: feld(fd, 'bisher'),
         }),
       ),
     () => 'Würdigungsangaben gespeichert.',

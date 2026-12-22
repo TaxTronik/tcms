@@ -97,8 +97,3 @@ export function monatSchluessel(d: Date): string {
   const t = kalendertagVon(d);
   return `${String(t.getUTCFullYear()).padStart(4, '0')}-${String(t.getUTCMonth() + 1).padStart(2, '0')}`;
 }
-
-export function monatLabel(d: Date): string {
-  const t = kalendertagVon(d);
-  return `${MONATE[t.getUTCMonth()]} ${t.getUTCFullYear()}`;
-}

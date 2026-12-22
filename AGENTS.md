@@ -43,7 +43,7 @@ für KI-Werkzeuge.
   Ende des Wirksamkeitszeitraums; `rueckrechnung-risiken.ts`: Freigabe,
   Übersteuerungen, Vorschlagsgrund; `rueckrechnung-programm.ts`: Ziele,
   CMS-Beschreibung; `rueckrechnung-plan.ts`: Durchführungsplan vor einer
-  Neuplanung oder Fortsetzung; `empfaenger.ts`: Empfänger einer
+  Neuplanung oder Fortsetzung, `vorhandenZumStand` je Durchführung; `empfaenger.ts`: Empfänger einer
   Freigabe – je eine Regel für Kontext, Listen und Details). Überschreibt eine
   Aktion einen Zustand ohne eigenen Zeitpunkt, nennt ihr Audit den Stand davor
   (nur IDs, Status, Zeitpunkte), und sie steht in `AKTIONEN`; Altbestand ohne
@@ -73,7 +73,9 @@ für KI-Werkzeuge.
   Kontrollen, Geschäftsprofil, Fortsetzung des Wirksamkeitszeitraums). TS-05 dort: Zeile in der Transaktion sperren,
   Zustand unter der Sperre lesen, versionierte Änderungen nur auf dem
   gesehenen Stand (`standId`/`profilStandId`, sonst `KONFLIKT`), bedingte
-  Updates; Neuplanung löscht nur unberührte geplante Durchführungen.
+  Updates; Neuplanung löscht nur unberührte geplante Durchführungen. Was geänderte
+  Risiken für die Frequenz einer Kontrolle bedeuten (freigegebene Abweichung endet,
+  neue Planung, Protokoll), rechnet nur `wendeFrequenzAn` (Neubewertung und Aufnahme).
   Sperrreihenfolge (verbindlich für alle Bereiche; Kopf von
   `bereiche/risiken-kontrollen/gemeinsam.ts`): Idempotenz-/Anker-Advisory-Locks
   → Programm → Ereignis → Feststellung → Freigabe/BeschreibungVersion → Risiko
@@ -231,7 +233,8 @@ für KI-Werkzeuge.
   `kannVertraulichLesen` ist jede Ausgabe eine eigene Variante
   `maskiert: true` mit genau den Feldern des dedizierten Lesepfads (Nummer,
   Status, Erfassung, Wiedervorlagen) – als Positivliste gebaut, nie durch
-  Überschreiben einzelner Felder. Kennzahlen dürfen vertrauliche
+  Überschreiben einzelner Felder. Geschützt ist, was heute oder zum Stichtag
+  vertraulich ist (`vertraulichGeschuetzt`, `kern/rueckrechnung.ts`). Kennzahlen dürfen vertrauliche
   Feststellungen nur zählen, wo die Zahl aus Sichtbarem folgt (Status, Zahl
   der Maßnahmen); Steuerwirkung, §-153 und Schwere zählen nur lesbare (RT-01).
   Die Kanzleileitung (Admins/Partner, `rol.adm`) liest alles: Für sie ist
@@ -350,7 +353,8 @@ für KI-Werkzeuge.
 - Ersetzen und Abzeichnen nur auf dem gesehenen Stand (`bisher`, SHA-256 aus dem Lesen, verglichen
   unter der Zeilensperre, sonst `KONFLIKT`, TS-05): Abschnitt der Beschreibung
   (`abschnittMerkmale`), Speichern und Einreichen einer Durchführung (`inhalt`), Gegenzeichnen und
-  Bestätigen beim Mandanten (`fassung`: Inhalt und aktive Nachweise). Aufrufer senden das Merkmal der
+  Bestätigen beim Mandanten (`fassung`: Inhalt und aktive Nachweise), Würdigungsangaben einer
+  Feststellung (`wuerdigungMerkmal`). Aufrufer senden das Merkmal der
   geladenen Seite, nie ein frisch nachgelesenes.
 - Eine Risikoakzeptanz hält den Risikostand fest, den ihr Text nennt (`Freigabe.risikoStandId`);
   „überholt“ folgt daraus, nie aus Zeitpunkten (nur Altbestand ohne Stand). Eine unveränderte
@@ -404,7 +408,8 @@ für KI-Werkzeuge.
   nutzen `KalendertagSchema` und `MonatSchema` (`datum.ts`, Untergrenze 1990 bzw. 1900); Antworten mit
   gespeicherten Angaben prüfen nur das Format. Scheitert trotzdem eine Eingabe an der Datenbank (22021, 22P05,
   22P02, 22007, 22008, `eingabeFehlercode` aus `@tcms/db`), antworten Dienst (`fehlerAntwort`) und
-  Dienstkern (`imDienst`, `imSystemdienst`) `UNGUELTIG`; ins Log nur der Code (`dbFehler`).
+  Dienstkern (`imDienst`, `imSystemdienst`) `UNGUELTIG` mit der Meldung zum Code (`EINGABE_MELDUNG`);
+  ins Log nur der Code (`dbFehler`).
   Ebenso antworten beide auf ein Zeitlimit der Datenbank (55P03 `lock_timeout` 5 s, 57014
   `statement_timeout` = halbes Transaktionslimit, höchstens 30 s, beide setzt `mitTenant` transaktionslokal;
   `zeitlimitFehlercode` aus `@tcms/db`) mit `503 ZEITLIMIT`; dazu zählen die Zeitlimits von Prisma,

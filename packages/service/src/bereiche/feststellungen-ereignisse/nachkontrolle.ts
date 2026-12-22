@@ -12,7 +12,7 @@ import {
   type NachkontrolleLage,
   type NachkontrolleZeile,
 } from '@tcms/domain';
-import { massnahmeErledigtAm } from '../../kern/rueckrechnung';
+import { massnahmenZurNachkontrolle } from '../../kern/rueckrechnung';
 
 type Durchfuehrung = Prisma.DurchfuehrungGetPayload<object>;
 
@@ -49,12 +49,9 @@ export async function ladeNachkontrolleLage(
   const lage = nachkontrolleLage(
     zeile(nk),
     nachtraege.map(zeile),
-    massnahmen
-      .filter((m) => !zum || m.createdAt.getTime() <= zum.ende.getTime())
-      .map((m) => ({
-        angelegtAm: m.createdAt,
-        erledigtAm: !zum || massnahmeErledigtAm(m, zum.ende) ? m.erledigtAm : null,
-      })),
+    zum
+      ? massnahmenZurNachkontrolle(massnahmen, zum.ende)
+      : massnahmen.map((m) => ({ angelegtAm: m.createdAt, erledigtAm: m.erledigtAm })),
   );
   const nachtrag = nachtraege.find((n) => n.id === lage.massgeblichId && n.id !== nk.id);
   return {

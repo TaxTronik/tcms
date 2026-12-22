@@ -270,7 +270,6 @@ const MEHRZEILIG = new Set([
   'feststellungErfassen body.sachverhalt',
   'p153Entscheiden body.begruendung',
   'wuerdigungAktualisieren body.ursache',
-  'wuerdigungAktualisieren body.bisher.ursache', // gesehener Stand, nur verglichen
   'massnahmeAnlegen body.beschreibung',
   'feststellungVerwerfenBeantragen body.begruendung',
   'massnahmeErledigen body.nachweis',

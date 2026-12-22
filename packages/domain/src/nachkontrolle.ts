@@ -1,12 +1,13 @@
 // =============================================================================
 // Maßgeblicher Stand einer Nachkontrolle (Fachkonzept Abschnitt 9): genau eine
 // Regel für das Schließen einer Feststellung, das Anlegen einer neuen
-// Nachkontrolle und die Anzeige.
+// Nachkontrolle, die Anzeige und den Betriebsstand (`betriebsStand`, status.ts).
 //
 // - Korrekturen abgeschlossener Durchführungen entstehen als Nachtrag (eigene
 //   Zeile mit `nachtragZuId`, AGENTS.md Regel 3). Maßgeblich ist der jüngste
 //   Nachtrag (auch Nachträge zu Nachträgen), ohne Nachtrag die Nachkontrolle
 //   selbst. Ein offener Nachtrag geht allen vor: Das Ergebnis ist dann offen.
+//   Ein entfallener Nachtrag hat nichts berichtigt und zählt nicht.
 // - Eine Nachkontrolle belegt nur Maßnahmen, die bei ihrer Ausführung erledigt
 //   waren. Wurde danach eine Maßnahme angelegt oder erledigt, ist sie überholt.
 //   Es zählt die Ausführung der Nachkontrolle selbst; ein Nachtrag berichtigt
@@ -25,6 +26,12 @@ export interface NachkontrolleZeile {
   angelegtAm: Date;
 }
 
+/** Maßnahme der Feststellung, die eine Nachkontrolle belegt. */
+export interface MassnahmeZurNachkontrolle {
+  angelegtAm: Date;
+  erledigtAm: Date | null;
+}
+
 export interface NachkontrolleLage {
   /** ID der maßgeblichen Durchführung (Nachkontrolle oder Nachtrag). */
   massgeblichId: string;
@@ -39,7 +46,6 @@ export interface NachkontrolleLage {
 }
 
 const ABGESCHLOSSEN: ReadonlySet<AnzeigeStatus> = new Set(['OHNE_BEFUND', 'MIT_BEFUND']);
-const BEENDET: ReadonlySet<AnzeigeStatus> = new Set([...ABGESCHLOSSEN, 'ENTFALLEN']);
 const AUSGEFUEHRT: ReadonlySet<AnzeigeStatus> = new Set([...ABGESCHLOSSEN, 'ZUR_GEGENZEICHNUNG']);
 
 /** Alle (mittelbaren) Nachträge zu `id` mit ihrer Stufe, jüngster zuerst. */
@@ -72,10 +78,10 @@ function nachtraegeZu(id: string, zeilen: readonly NachkontrolleZeile[]): Nachko
 export function nachkontrolleLage(
   nk: NachkontrolleZeile,
   zeilen: readonly NachkontrolleZeile[],
-  massnahmen: readonly { angelegtAm: Date; erledigtAm: Date | null }[],
+  massnahmen: readonly MassnahmeZurNachkontrolle[],
 ): NachkontrolleLage {
-  const nachtraege = nachtraegeZu(nk.id, zeilen);
-  const massgeblich = nachtraege.find((n) => !BEENDET.has(n.status)) ?? nachtraege[0] ?? nk;
+  const nachtraege = nachtraegeZu(nk.id, zeilen).filter((n) => n.status !== 'ENTFALLEN');
+  const massgeblich = nachtraege.find((n) => !ABGESCHLOSSEN.has(n.status)) ?? nachtraege[0] ?? nk;
   // Ohne Zeitpunkt der Einreichung gilt der früheste mögliche: die Anlage.
   const ausgefuehrt = (nk.eingereichtAm ?? nk.angelegtAm).getTime();
   const ueberholt =

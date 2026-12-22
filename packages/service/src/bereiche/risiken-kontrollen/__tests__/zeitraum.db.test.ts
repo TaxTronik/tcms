@@ -170,6 +170,30 @@ describe.skipIf(!AKTIV)('Wirksamkeitszeitraum: Ende und Fortsetzung', () => {
     expect((await labels(x, JAEHRLICH)).slice(-2)).toEqual(['Februar 2027', 'März 2027']);
   }, 60_000);
 
+  it('neues Ende in der Vergangenheit: nachgeplante Perioden zählen im Zeitraum', async () => {
+    const x = await richteEin({
+      am: '2025-01-10',
+      stichtag: '2025-01-31',
+      ab: '2025-02-01',
+      bis: '2025-08-31',
+    });
+    // Mehr als 60 Tage nach dem neuen Ende: Die Perioden werden erst ab heute fällig.
+    x.stelle('2026-03-10T09:00:00Z');
+    await setzeFort(x, '2025-08-31', '2025-12-31');
+    x.stelle('2026-06-30T09:00:00Z');
+    const k = await kontext(x);
+    const nachgeplant = k.durchfuehrungen.filter((d) => isoDatum(d.faelligAm) >= '2026-03-10');
+    expect(nachgeplant.filter((d) => d.code === MONATLICH).map((d) => d.periodeLabel)).toEqual(
+      monate(2025, 9, 12),
+    );
+    // Alle Perioden liegen im Zeitraum und sind überfällig, die nachgeplanten eingeschlossen.
+    expect(k.durchfuehrungen.every((d) => d.anzeige === 'UEBERFAELLIG')).toBe(true);
+    expect(k.zeitraum).toMatchObject({
+      relevante: k.durchfuehrungen.length,
+      ueberfaellig: k.durchfuehrungen.length,
+    });
+  }, 60_000);
+
   it('nur vom gesehenen Ende aus, begrenzt und mit Bearbeitungsrecht', async () => {
     const ende = isoDatum((await kontext(w)).programm!.wirksamBis!);
     const code = async (p: Promise<unknown>) => (await fehlerVon(p)).code;

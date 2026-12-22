@@ -33,7 +33,7 @@ import {
   setzeVertraulich,
 } from './feststellungen';
 import { ladeFeststellung, ladeFeststellungen } from './feststellungen-lesen';
-import { legeFeststellungAn } from './gemeinsam';
+import { legeFeststellungAn, wuerdigungMerkmal } from './gemeinsam';
 import {
   akteure,
   aufwaermen,
@@ -64,7 +64,7 @@ describe.skipIf(!AKTIV)('Feststellungen gegen PostgreSQL', () => {
 
   const feststellung = (a: Akteur, id: string) => ({ mandantId: w.mandant, feststellungId: id, a });
 
-  /** Würdigungsangaben, wie der Aufrufer sie im Detail sieht (`bisher`). */
+  /** Gespeicherte Würdigungsangaben. */
   const wuerdigungGesehen = (id: string) =>
     inTenant(w, (tx) =>
       tx.feststellung.findUniqueOrThrow({
@@ -72,6 +72,14 @@ describe.skipIf(!AKTIV)('Feststellungen gegen PostgreSQL', () => {
         select: { schwere: true, auswirkung: true, ursache: true },
       }),
     );
+  /** Merkmal dieser Angaben, wie es das Detail nennt (`bisher` beim Ändern). */
+  const wuerdigungBisher = async (feststellungId: string, stand?: string) => {
+    const d = await im(A.zbt, (ctx) =>
+      ladeFeststellung(ctx, { mandantId: w.mandant, feststellungId, stand }),
+    );
+    if (d.maskiert) throw new Error('unerwartet maskiert');
+    return d.wuerdigungMerkmal!;
+  };
   /** Ändert die Würdigungsangaben auf dem aktuellen oder dem genannten gesehenen Stand. */
   const wuerdige = async (
     a: Akteur,
@@ -80,7 +88,7 @@ describe.skipIf(!AKTIV)('Feststellungen gegen PostgreSQL', () => {
       bisher?: WuerdigungEingabe['bisher'];
     },
   ) => {
-    const bisher = e.bisher ?? (await wuerdigungGesehen(feststellungId));
+    const bisher = e.bisher ?? (await wuerdigungBisher(feststellungId));
     return im(a, (ctx) =>
       aktualisiereWuerdigung(ctx, { mandantId: w.mandant, feststellungId, ...e, bisher }),
     );
@@ -145,7 +153,7 @@ describe.skipIf(!AKTIV)('Feststellungen gegen PostgreSQL', () => {
           feststellungId: id,
           schwere: 'HOCH',
           auswirkung: 'JA',
-          bisher: { schwere: 'MITTEL', auswirkung: 'JA', ursache: null },
+          bisher: wuerdigungMerkmal({ schwere: 'MITTEL', auswirkung: 'JA', ursache: null }),
         }),
     },
     {
@@ -769,7 +777,7 @@ describe.skipIf(!AKTIV)('Feststellungen gegen PostgreSQL', () => {
 
   it('Würdigung: ein veraltetes Formular setzt die spätere Einstufung nicht zurück (Befund 12)', async () => {
     const f = await neueFeststellung(w, { auswirkung: 'UNKLAR' });
-    const alt = await wuerdigungGesehen(f.id);
+    const alt = await wuerdigungBisher(f.id);
     await wuerdige(A.zbt, f.id, {
       schwere: 'HOCH',
       auswirkung: 'JA',
@@ -779,9 +787,9 @@ describe.skipIf(!AKTIV)('Feststellungen gegen PostgreSQL', () => {
     const formular = { schwere: 'MITTEL', auswirkung: 'UNKLAR', ursache: 'Schnittstelle' } as const;
     for (const bisher of [
       alt,
-      { ...neu, schwere: 'MITTEL' as const },
-      { ...neu, auswirkung: 'UNKLAR' as const },
-      { ...neu, ursache: null },
+      wuerdigungMerkmal({ ...neu, schwere: 'MITTEL' }),
+      wuerdigungMerkmal({ ...neu, auswirkung: 'UNKLAR' }),
+      wuerdigungMerkmal({ ...neu, ursache: null }),
     ]) {
       expect(await fehlerVon(wuerdige(A.hb, f.id, { ...formular, bisher }))).toMatchObject({
         code: 'KONFLIKT',
@@ -795,19 +803,24 @@ describe.skipIf(!AKTIV)('Feststellungen gegen PostgreSQL', () => {
     ).toMatchObject({ code: 'KONFLIKT' });
     expect(await wuerdigungGesehen(f.id)).toEqual(neu);
     expect(await auditZahl(w, f.id, 'tcms.feststellung.wuerdigung')).toBe(1);
-    // Auf dem gesehenen Stand; Zeilenenden eines Formularfelds (CRLF) sind kein Unterschied.
-    await wuerdige(A.hb, f.id, {
-      schwere: 'KRITISCH',
-      auswirkung: 'JA',
-      bisher: { ...neu, ursache: 'Lagerverbringen\r\nnicht gemeldet' },
-    });
+    await wuerdige(A.hb, f.id, { schwere: 'KRITISCH', auswirkung: 'JA' });
     expect((await wuerdigungGesehen(f.id)).schwere).toBe('KRITISCH');
+    // Der historische Stand ist schreibgeschützt und nennt kein Merkmal.
+    expect(await wuerdigungBisher(f.id, '2026-10-10')).toBeNull();
+  });
+
+  it('Würdigung: eine Ursache aus Altbestand, die heute unzulässig wäre, lässt sich ersetzen', async () => {
+    for (const ursache of ['Schnitt\u202estelle', 'x'.repeat(2001), ' Rand ']) {
+      const f = await neueFeststellung(w, { ursache });
+      await wuerdige(A.hb, f.id, { schwere: 'HOCH', auswirkung: 'JA', ursache: 'Schnittstelle' });
+      expect(await wuerdigungGesehen(f.id)).toMatchObject({ ursache: 'Schnittstelle' });
+    }
   });
 
   it('TS-05 Würdigung: zwei gleichzeitige Änderungen auf demselben Stand → genau eine', async () => {
     for (let runde = 0; runde < 3; runde++) {
       const f = await neueFeststellung(w, { auswirkung: 'UNKLAR' });
-      const bisher = await wuerdigungGesehen(f.id);
+      const bisher = await wuerdigungBisher(f.id);
       const aendere = (a: Akteur, schwere: 'HOCH' | 'GERING') => () =>
         wuerdige(a, f.id, { schwere, auswirkung: 'UNKLAR', bisher });
       expect(

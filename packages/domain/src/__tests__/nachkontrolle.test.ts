@@ -100,6 +100,34 @@ describe('Maßgeblicher Stand der Nachkontrolle', () => {
     });
   });
 
+  it('ein entfallener Nachtrag verdrängt weder das Original noch einen früheren Nachtrag', () => {
+    const entfallen = zeile('n1', {
+      nachtragZuId: 'nk',
+      status: 'ENTFALLEN',
+      angelegtAm: am(19),
+      gegengezeichnetVon: null,
+      eingereichtAm: null,
+    });
+    expect(nachkontrolleLage(nk, [entfallen], [])).toMatchObject({
+      massgeblichId: 'nk',
+      status: 'OHNE_BEFUND',
+      ohneBefund: true,
+      ersetzbar: false,
+    });
+    const frueher = zeile('n0', { nachtragZuId: 'nk', status: 'MIT_BEFUND', angelegtAm: am(18) });
+    expect(nachkontrolleLage(nk, [entfallen, frueher], [])).toMatchObject({
+      massgeblichId: 'n0',
+      ohneBefund: false,
+      ersetzbar: true,
+    });
+    // Entfallen ist die Nachkontrolle selbst: kein Ergebnis, eine neue tritt an ihre Stelle.
+    expect(nachkontrolleLage({ ...nk, status: 'ENTFALLEN' }, [], [])).toMatchObject({
+      status: 'ENTFALLEN',
+      ohneBefund: false,
+      ersetzbar: true,
+    });
+  });
+
   it('ein Kreis in den Daten beendet die Suche', () => {
     const a = zeile('a', { nachtragZuId: 'b' });
     const b = zeile('b', { nachtragZuId: 'a' });

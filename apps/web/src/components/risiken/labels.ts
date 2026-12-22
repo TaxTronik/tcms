@@ -63,6 +63,9 @@ export const AKZEPTANZ_STATUS_BADGE: Record<'OFFEN' | 'FREIGEGEBEN' | 'ABGELEHNT
 
 /** Audit-Aktionen zu Risiken in lesbarer Form (Historie im Drawer). */
 export const RISIKO_AUDIT_LABEL: Record<string, string> = {
+  'tcms.risiko.aufgenommen': 'Risiko ins Inventar aufgenommen',
+  'tcms.risiko.neu_bewerten_markiert': 'Zur Neubewertung markiert',
+  'tcms.risiko.markierung_aufgehoben': 'Markierung zur Neubewertung aufgehoben',
   'tcms.risiko.neu_bewertet': 'Risiko neu bewertet',
   'tcms.risiko.bewertung_bestaetigt': 'Bewertung bestätigt (unverändert)',
   'tcms.risiko.zur_freigabe': 'Zur Freigabe eingereicht',
@@ -75,7 +78,6 @@ export const RISIKO_AUDIT_LABEL: Record<string, string> = {
   'tcms.risiko.uebersteuerung_aufgehoben': 'Übersteuerung aufgehoben',
   'tcms.risiko.akzeptanz_angefordert': 'Risikoakzeptanz beim Mandanten angefordert',
   'tcms.risiko.akzeptanz_zurueckgezogen': 'Risikoakzeptanz nach Neubewertung zurückgezogen',
-  'tcms.risiko.uebernommen': 'Risiko übernommen',
   'tcms.risiko.abgelehnt': 'Vorschlag abgelehnt',
 };
 

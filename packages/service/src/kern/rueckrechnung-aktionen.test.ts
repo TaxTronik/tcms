@@ -73,8 +73,6 @@ const OHNE_RUECKRECHNUNG: Record<string, readonly string[]> = {
     'tcms.durchfuehrung.nachweis_hochgeladen',
     'tcms.durchfuehrung.zurueckgewiesen',
     'tcms.feststellung.erklaerung',
-    'tcms.feststellung.nachkontrolle',
-    'tcms.feststellung.vertraulich',
   ],
   'eigene Regel: Empfänger zum Stichtag (kern/empfaenger.ts)': ['tcms.freigabe.neu_adressiert'],
   'Sammel- oder Begleiteintrag: der Zustand steht in einem eigenen Eintrag oder am neuen Risiko': [

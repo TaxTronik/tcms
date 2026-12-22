@@ -82,7 +82,11 @@ describe('Snapshot', () => {
 
 describe('Baustein FESTSTELLUNGEN (RT-01)', () => {
   const erfasstAm = new Date('2026-10-01T09:00:00Z');
-  const lesbar = (id: string, vertraulich: boolean): FeststellungSicht => ({
+  const lesbar = (
+    id: string,
+    vertraulich: boolean,
+    vertraulichAktuell = vertraulich,
+  ): FeststellungSicht => ({
     maskiert: false,
     id,
     nummer: `F-${id}`,
@@ -95,6 +99,7 @@ describe('Baustein FESTSTELLUNGEN (RT-01)', () => {
     auswirkung: 'JA',
     status: 'IN_WUERDIGUNG',
     vertraulich,
+    vertraulichAktuell,
     beteiligte: [],
     p153Entscheidung: null,
     p153Offen: true,
@@ -122,6 +127,9 @@ describe('Baustein FESTSTELLUNGEN (RT-01)', () => {
     feststellungen: [
       lesbar('offen', false),
       lesbar('vertraulich-beteiligt', true),
+      // Rückblick: am Stichtag bzw. heute vertraulich.
+      lesbar('damals-vertraulich', true, false),
+      lesbar('heute-vertraulich', false, true),
       {
         maskiert: true,
         id: 'maskiert',

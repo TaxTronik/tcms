@@ -32,6 +32,7 @@ import {
 } from '../durchfuehrung/testfall';
 import { ladeArbeitskorb } from '../lesepfade/arbeitskorb';
 import { ladePortalUebersicht } from '../lesepfade/portal';
+import { ladePortfolio } from '../lesepfade/portfolio';
 import {
   erfasseFeststellung,
   erledigeMassnahme,
@@ -363,7 +364,7 @@ describe.skipIf(!AKTIV)('Nachkontrolle: maßgeblicher Stand', () => {
     expect(kanzlei.anlass).toBe(`Nachkontrolle ${nummer}`);
   });
 
-  it('Arbeitskorb der Kanzlei nennt die Nummer der Feststellung weiter (Befund 41)', async () => {
+  it('Kanzlei: Arbeitskorb, Portfolio und frühere Durchführungen nennen die Nummer weiter (Befund 41)', async () => {
     const f = await baueFall();
     const A = akteure(f);
     const x = await aufbau(f);
@@ -379,9 +380,31 @@ describe.skipIf(!AKTIV)('Nachkontrolle: maßgeblicher Stand', () => {
     const korb = await x.im(A.bearbeiter, (ctx) =>
       ladeArbeitskorb(ctx, { mandantIds: [f.mandant], bt: [], hb: [f.mandant] }),
     );
-    expect(korb.durchfuehrungen.find((d) => d.id === nk.durchfuehrungId)?.periode).toBe(
-      `außerplanmäßig (Nachkontrolle ${nummer})`,
+    const label = `außerplanmäßig (Nachkontrolle ${nummer})`;
+    expect(korb.durchfuehrungen.find((d) => d.id === nk.durchfuehrungId)?.periode).toBe(label);
+    const { zeilen } = await x.im(A.bearbeiter, (ctx) =>
+      ladePortfolio(ctx, { mandantIds: [f.mandant], bt: [], hb: [f.mandant] }),
     );
+    expect(zeilen[0]?.naechsterTermin).toMatchObject({
+      durchfuehrungId: nk.durchfuehrungId,
+      periode: label,
+    });
+    const spaetere = await f.durchfuehrung('k1', {
+      periodeVon: new Date(`${nach(x.uhr.tag, 10)}T00:00:00Z`),
+      periodeBis: new Date(`${nach(x.uhr.tag, 40)}T00:00:00Z`),
+    });
+    const detail = await x.im(A.bearbeiter, (ctx) =>
+      ladeDurchfuehrung(ctx, { mandantId: f.mandant, durchfuehrungId: spaetere }),
+    );
+    expect(detail.letzte.find((d) => d.id === nk.durchfuehrungId)?.periodeLabel).toBe(label);
+    // Eine Feststellung, die aus der Nachkontrolle entstanden ist, nennt ihn in der Quelle.
+    await f.tx((tx) =>
+      tx.feststellung.update({
+        where: { id: x.id },
+        data: { durchfuehrungId: nk.durchfuehrungId },
+      }),
+    );
+    expect((await x.detail()).durchfuehrung?.periodeLabel).toBe(label);
   });
 
   it('Portal: Nachtrag zu einem älteren Eintrag nennt die Nummer weder selbst noch im Original (Befund 41)', async () => {

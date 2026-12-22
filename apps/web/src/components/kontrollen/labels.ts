@@ -24,10 +24,13 @@ export const BETRIEB_BADGE: Record<BetriebsStand, string> = {
 };
 
 export const KONTROLL_AUDIT_LABEL: Record<string, string> = {
+  'tcms.kontrolle.angelegt': 'Kontrolle angelegt',
+  'tcms.kontrolle.risiko_verknuepft': 'Mit weiterem Risiko verknüpft',
   'tcms.kontrolle.design': 'Designbeurteilung erfasst',
   'tcms.kontrolle.abweichung_beantragt': 'Frequenzabweichung beantragt',
   'tcms.kontrolle.abweichung_freigegeben': 'Frequenzabweichung freigegeben (Vier-Augen)',
   'tcms.kontrolle.abweichung_abgelehnt': 'Frequenzabweichung abgelehnt',
+  'tcms.kontrolle.abweichung_zurueckgezogen': 'Antrag auf Frequenzabweichung zurückgezogen',
   'tcms.kontrolle.abweichung_aufgehoben': 'Frequenzabweichung aufgehoben',
   'tcms.kontrolle.frequenz_geaendert': 'Frequenz geändert (Ableitung)',
   'tcms.kontrolle.neu_geplant': 'Künftige Durchführungen neu geplant',

@@ -88,15 +88,15 @@ const faelle: Fall[] = [
     name: 'Würdigung',
     methode: 'POST',
     erfolg: 200,
-    vorbereiten: async () => ({
-      pfad: `${B}/feststellungen/${(await feststellung()).id}/wuerdigung`,
-      body: {
-        schwere: 'HOCH',
-        auswirkung: 'UNKLAR',
-        ursache: 'Schnittstelle',
-        bisher: { schwere: 'MITTEL', auswirkung: 'JA', ursache: null },
-      },
-    }),
+    vorbereiten: async () => {
+      const pfad = `${B}/feststellungen/${(await feststellung()).id}`;
+      const detail = FeststellungDetailSchema.parse((await rufe(ZBT, 'GET', pfad)).json.daten);
+      const bisher = detail.maskiert ? null : detail.wuerdigungMerkmal;
+      return {
+        pfad: `${pfad}/wuerdigung`,
+        body: { schwere: 'HOCH', auswirkung: 'UNKLAR', ursache: 'Schnittstelle', bisher },
+      };
+    },
   },
   {
     name: 'Erklärung',

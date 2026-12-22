@@ -424,7 +424,10 @@ function TriagePanel({
                         ) : (
                           <span className="text-11 text-muted">nicht aktiv</span>
                         )}
-                        {r?.neuBewerten ? <span className="badge-yellow">neu bewerten</span> : null}
+                        {/* Kennzeichen von heute, daher nicht im Rückblick. */}
+                        {r?.neuBewerten && !ctx.historisch ? (
+                          <span className="badge-yellow">neu bewerten</span>
+                        ) : null}
                       </span>
                     );
                   })}

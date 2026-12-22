@@ -2,6 +2,7 @@
 // strenger Vertrag, Rechte-Kennzeichen, kein Zugriff für Mandantenkontakte,
 // Maskierung inklusive Beteiligter.
 
+import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { KontextAntwortSchema, type KontextEingabe } from '@tcms/contract';
 import { mitTenant } from '@tcms/db';
@@ -73,23 +74,31 @@ describe.skipIf(!AKTIV)('leseKontext gegen PostgreSQL', () => {
   });
 
   it('vertraulich: nur Nummer, Status und Erfassung wie der dedizierte Lesepfad (RT-01)', async () => {
+    // Eigene Feststellung mit eindeutigen Texten: Titel aus Seed oder anderen Testläufen auf
+    // derselben Datenbank können Teil eines Katalogtitels sein, der im Kontext stehen darf.
+    const kennung = randomUUID();
     const f = await mitTenant(DEMO_TENANT_ID, async (tx) => {
-      // Eine Feststellung aus dem Seed (Nummernkreis 2026, erfasst vor dem Demo-Tag), damit
-      // Daten anderer Testläufe auf derselben Datenbank die Auswahl nicht verschieben: Die
-      // Web-Tests erfassen mit der Demo-Uhr am Demo-Tag selbst (z. B. „Lager ohne
-      // Registrierung“, Teil eines Katalogtitels – die Prüfung unten schlüge dann fehl).
-      const x = await tx.feststellung.findFirstOrThrow({
-        where: {
-          programm: { mandantId: DEMO_IDS.outdoor },
-          erfasstVon: { not: DEMO_IDS.thomas },
-          nummer: { startsWith: 'F-2026-' },
-          erfasstAm: { lt: new Date('2026-10-16T00:00:00Z') },
+      const programm = await tx.tcmsProgramm.findFirstOrThrow({
+        where: { mandantId: DEMO_IDS.outdoor },
+      });
+      return tx.feststellung.create({
+        data: {
+          programmId: programm.id,
+          nummer: `F-2026-${kennung}`,
+          titel: `Titel ${kennung}`,
+          sachverhalt: `Sachverhalt ${kennung}`,
+          quelle: 'HINWEIS',
+          quelleText: `Quelle ${kennung}`,
+          klasse: 'STEUERLICHER_FEHLER',
+          schwere: 'HOCH',
+          auswirkung: 'JA',
+          ursache: `Ursache ${kennung}`,
+          vertraulich: true,
+          erfasstVon: DEMO_IDS.leon,
+          erfasstAm: new Date('2026-10-15T09:00:00Z'),
         },
         include: { massnahmen: { select: { verantwortlich: true } } },
-        orderBy: { nummer: 'desc' },
       });
-      await tx.feststellung.update({ where: { id: x.id }, data: { vertraulich: true } });
-      return x;
     });
     try {
       expect(beteiligteVon(f)).not.toContain(DEMO_IDS.thomas);
@@ -103,16 +112,16 @@ describe.skipIf(!AKTIV)('leseKontext gegen PostgreSQL', () => {
         status: f.status,
         erfasstAm: f.erfasstAm.toISOString(),
       });
-      expect(JSON.stringify(a)).not.toContain(f.titel);
+      const antwort = JSON.stringify(a);
+      for (const text of [f.titel, f.sachverhalt, f.quelleText, f.ursache])
+        expect(antwort).not.toContain(text);
       const sichtbar = await im(anna, (ctx) => leseKontext(ctx, { mandantId: DEMO_IDS.outdoor }));
       expect(sichtbar.feststellungen.find((x) => x.id === f.id)).toMatchObject({
         maskiert: false,
         titel: f.titel,
       });
     } finally {
-      await mitTenant(DEMO_TENANT_ID, (tx) =>
-        tx.feststellung.update({ where: { id: f.id }, data: { vertraulich: false } }),
-      );
+      await mitTenant(DEMO_TENANT_ID, (tx) => tx.feststellung.delete({ where: { id: f.id } }));
     }
   });
 });

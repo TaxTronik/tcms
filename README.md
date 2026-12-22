@@ -386,7 +386,8 @@ maskierten Inhalt abhängt und geratene Inhalte bestätigen ließe. Die Hashkett
 `POST /v1/audit/pruefen` rechnen über die vollständigen Einträge; die Prüfung gibt keine Inhalte aus.
 
 Der Kontext rechnet die Zahlen der Prüfungsvorbereitung (`zeitraum`, nur mit Wirksamkeitszeitraum):
-Durchführungen zählen, wenn ihre Fälligkeit im Zeitraum liegt (mit 60 Tagen Nachlauf); dazu
+Durchführungen zählen, wenn ihre Fälligkeit im Zeitraum liegt (mit 60 Tagen Nachlauf) oder ihre
+Periode darin endet (nachgeplante Perioden werden erst ab dem Tag der Planung fällig); dazu
 `ohneDurchfuehrung` (Codes wiederkehrender Kontrollen ohne jede – auch geplante – nicht entfallene
 Durchführung; leer, solange der Zeitraum zum Stand nicht begonnen hat), `nachweise` (Nachweise
 abgeschlossener Durchführungen) und `entfallen`. Feststellungen gehen nicht ein.
@@ -525,7 +526,9 @@ Grundelement Programm führt die Zahl als Lücke.
 Lesende Endpunkte nehmen `?stand=YYYY-MM-DD`, schreibende nie (TS-07). Vertrauliche Feststellungen
 liefert der Dienst für Nicht-Beteiligte nur maskiert (`maskiert: true`, Nummer und Status) – in jeder
 Antwort gleich (Feststellungen, Kontext, Kontrollen, Durchführung, Ereignis): keine Steuerwirkung,
-keine §-153-Angaben, keine Schwere. Kennzahlen (Portfolio, Lücken) zählen vertrauliche Feststellungen
+keine §-153-Angaben, keine Schwere. Geschützt ist, was heute oder zum Stichtag vertraulich ist;
+`vertraulich` nennt überall das Kennzeichen zum Stichtag, `vertraulichAktuell` (Feststellungen, Kontext)
+das heutige. Kennzahlen (Portfolio, Lücken) zählen vertrauliche Feststellungen
 nur, wo die Zahl aus Sichtbarem folgt (Status, Zahl der Maßnahmen); §-153 und Schwere zählen nur
 lesbare (RT-01). Lesen dürfen sie zuständige BT, Hauptbearbeitung und Beteiligte mit `cli` – und die
 Kanzleileitung (Admins/Partner) immer, auf jedem Lesepfad, ohne Beteiligung und ohne Bezug
@@ -564,8 +567,8 @@ Ereignisnummern (`<Jahr>-T-<nnnn>`) laufen wie Feststellungsnummern je Programm 
 Kanzlei: Kontakte sehen sie im Portal, eine kanzleiweite Folge verriete das Meldeaufkommen anderer
 Mandanten. Wiedervorlage-Nummern bleiben kanzleiweit.
 
-`…/{id}/wuerdigung` nennt in `bisher` die gesehenen Angaben (`schwere`, `auswirkung`, `ursache` oder
-`null`); hat sie inzwischen jemand geändert, antwortet der Dienst `409` und ändert nichts.
+`…/{id}/wuerdigung` nennt in `bisher` das Merkmal der gesehenen Angaben (SHA-256, `wuerdigungMerkmal` aus
+dem Detail); hat sie inzwischen jemand geändert, antwortet der Dienst `409` und ändert nichts.
 `…/{id}/p153` verlangt `frist` bei Berichtigung und weiterer Klärung und weist sie bei den anderen beiden
 Entscheidungen ab (`400` mit Feld `frist`).
 
@@ -581,8 +584,8 @@ auf den neuen Risikostand); ohne sie hebt „erledigt“ nur die Markierung auf
 (`tcms.risiko.markierung_aufgehoben`) und zählt wie eine verworfene. Eine Markierung aus einer
 Profiländerung ohne eigene Folge (`Risiko.neuBewertenProfilStandId`) hebt nur die Neubewertung auf. Eine Feststellung mit offenen Maßnahmen wird nicht verworfen, eine mit offenem
 Antrag nicht geschlossen. Der maßgebliche Stand der Nachkontrolle steht einmal in `nachkontrolleLage`
-(`@tcms/domain`) und gilt für Schließen, neue Nachkontrolle und Detail: Es zählt ihr jüngster Nachtrag, ein
-offener Nachtrag lässt das Ergebnis offen; wurde nach ihrer Ausführung eine Maßnahme angelegt oder erledigt,
+(`@tcms/domain`) und gilt für Schließen, neue Nachkontrolle, Detail und den Betriebsstand der Kontrolle: Es
+zählt ihr jüngster Nachtrag (ein entfallener nicht), ein offener Nachtrag lässt das Ergebnis offen; wurde nach ihrer Ausführung eine Maßnahme angelegt oder erledigt,
 ist sie überholt und erlaubt das Schließen nicht mehr. Eine neue Nachkontrolle ist möglich bei Stand „mit
 Befund“ oder „entfallen“ oder wenn sie überholt ist; das Detail nennt dazu `nachkontrolle.nachtrag`,
 `ueberholt`, `ohneBefund` und `ersetzbar`. Fristen und Fälligkeiten liegen höchstens fünf Jahre nach heute, das Datum eines Ereignisses höchstens zwei Jahre

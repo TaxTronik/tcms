@@ -4,8 +4,10 @@ import {
   feststellungsStatusZumStand,
   folgeZumStand,
   massnahmenZumStand,
+  nachkontrolleZumStand,
   p153OffenAm,
   p153EntscheidungZumStand,
+  vertraulichZumStand,
   verwerfenAntragZumStand,
   wuerdigungZumStand,
   type SpaeterEintrag,
@@ -78,6 +80,41 @@ describe('Rückrechnung zum Stichtag (rein)', () => {
     expect(p153OffenAm({ auswirkung: 'UNKLAR' }, false, 'IN_WUERDIGUNG')).toBe(true);
     expect(p153OffenAm({ auswirkung: 'UNKLAR' }, false, 'VERWORFEN')).toBe(false);
     expect(p153OffenAm({ auswirkung: 'NEIN' }, false, 'ERFASST')).toBe(false);
+  });
+
+  it('Feststellung: Nachkontrolle, die zum Stichtag verknüpft war', () => {
+    const nk = (durchfuehrungId: string, davor?: string | null) =>
+      e('tcms.feststellung.nachkontrolle', {
+        durchfuehrungId,
+        ...(davor === undefined ? {} : { vorher: davor }),
+      });
+    const f = { nachkontrolleId: 'dritte' };
+    const gabEs =
+      (...ids: string[]) =>
+      (id: string) =>
+        ids.includes(id);
+    // Spätere Einträge nennen, was davor verknüpft war.
+    const spaeter = [nk('zweite', 'erste'), nk('dritte', 'zweite')];
+    expect(nachkontrolleZumStand(f, spaeter, gabEs('erste'))).toBe('erste');
+    expect(nachkontrolleZumStand(f, spaeter, gabEs('erste', 'zweite'))).toBe('zweite');
+    expect(nachkontrolleZumStand(f, spaeter, gabEs('erste', 'zweite', 'dritte'))).toBe('dritte');
+    expect(nachkontrolleZumStand({ nachkontrolleId: 'erste' }, [nk('erste', null)], gabEs())).toBe(
+      null,
+    );
+    // Altbestand ohne Angabe: aus den Einträgen bis zum Stichtag, sonst unbekannt.
+    expect(nachkontrolleZumStand(f, [nk('erste'), nk('dritte')], gabEs('erste'))).toBe('erste');
+    expect(nachkontrolleZumStand(f, [nk('dritte')], gabEs('erste'))).toBeNull();
+    // Ohne Einträge (aktueller Stand, Seed-Daten) die heutige.
+    expect(nachkontrolleZumStand(f, [], gabEs('dritte'))).toBe('dritte');
+    expect(nachkontrolleZumStand({ nachkontrolleId: null }, [], gabEs())).toBeNull();
+  });
+
+  it('Feststellung: vertraulich zum Stichtag aus dem ersten späteren Wechsel', () => {
+    const w = (vertraulich: boolean) => e('tcms.feststellung.vertraulich', { vertraulich });
+    expect(vertraulichZumStand({ vertraulich: true }, [w(true)])).toBe(false);
+    expect(vertraulichZumStand({ vertraulich: true }, [w(false), w(true)])).toBe(true);
+    expect(vertraulichZumStand({ vertraulich: false }, [w(false)])).toBe(true);
+    expect(vertraulichZumStand({ vertraulich: true }, [])).toBe(true);
   });
 
   it('Feststellung: Verwerfen-Antrag aus dem ersten späteren Eintrag', () => {

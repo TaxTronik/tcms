@@ -7,6 +7,11 @@
 import type { BetriebsStand } from './bewertung';
 import type { Turnus } from './frequenz';
 import { nachTag } from './kalender';
+import {
+  nachkontrolleLage,
+  type MassnahmeZurNachkontrolle,
+  type NachkontrolleZeile,
+} from './nachkontrolle';
 import { addTage, perioden } from './perioden';
 
 /** Gespeicherter Status einer Kontrolldurchführung. */
@@ -127,11 +132,15 @@ export interface DurchfuehrungImBetrieb extends DurchfuehrungZeit {
   angelegtAm: Date;
   /** Zusatz- oder Nachkontrolle; bei einem Nachtrag zählt die Einordnung seines Originals. */
   ausserplanmaessig: boolean;
+  gegengezeichnetVon: string | null;
   /**
-   * Nachkontrolle (Durchführungs-ID) je nicht verworfener Feststellung aus dieser
-   * Durchführung, `null` ohne verknüpfte Nachkontrolle.
+   * Je nicht verworfener Feststellung aus dieser Durchführung: ihre Nachkontrolle
+   * (Durchführungs-ID, `null` ohne) und ihre Maßnahmen, beides zum Stichtag.
    */
-  nachkontrollen: readonly (string | null)[];
+  nachkontrollen: readonly {
+    id: string | null;
+    massnahmen: readonly MassnahmeZurNachkontrolle[];
+  }[];
 }
 
 /**
@@ -191,10 +200,13 @@ function vorgaenge(durchfuehrungen: readonly DurchfuehrungImBetrieb[], stand: Da
  * ist; eingereichte, noch nicht fällige werden übersprungen.
  *
  * Außerplanmäßige Durchführungen verbessern den Stand nie: Eine Nachkontrolle
- * ohne Befund hebt nur den Befund der Durchführung auf, zu deren Feststellung
- * sie gehört. Eine Zusatzkontrolle mit Befund oder in Verzug verschlechtert ihn,
- * bis sie selbst nachkontrolliert ist oder eine planmäßige Durchführung, deren
- * Periode ihren Tag erreicht, danach ohne Befund abgeschlossen wurde.
+ * hebt nur den Befund der Durchführung auf, zu deren Feststellung sie gehört, und
+ * nur, solange sie auch das Schließen der Feststellung erlaubt (`nachkontrolleLage`:
+ * ohne Befund, gegengezeichnet, kein offener Nachtrag, nicht durch spätere
+ * Maßnahmen überholt). Eine Zusatzkontrolle mit Befund oder in Verzug
+ * verschlechtert ihn, bis sie selbst nachkontrolliert ist oder eine planmäßige
+ * Durchführung, deren Periode ihren Tag erreicht, danach ohne Befund
+ * abgeschlossen wurde.
  *
  * Kontrollen ohne planmäßige Durchführung (nur ereignisbezogen) bewertet ihre
  * jüngste Durchführung.
@@ -240,14 +252,24 @@ function ausDurchfuehrungen(
   stand: Date,
   alle: readonly DurchfuehrungImBetrieb[],
 ): BetriebsStand {
-  let ohneBefund: Set<string> | null = null;
-  const nachkontrolliert = (id: string | null) => {
-    ohneBefund ??= new Set(
-      vorgaenge(alle, stand)
-        .filter((v) => v.status === 'OHNE_BEFUND')
-        .map((v) => v.original.id),
+  let zeilen: Map<string, NachkontrolleZeile> | null = null;
+  const nachkontrolliert = (n: DurchfuehrungImBetrieb['nachkontrollen'][number]) => {
+    if (n.id === null) return false;
+    zeilen ??= new Map(
+      alle.map((d) => [
+        d.id,
+        {
+          id: d.id,
+          nachtragZuId: d.nachtragZuId,
+          status: statusAm(d, stand),
+          gegengezeichnetVon: d.gegengezeichnetVon,
+          eingereichtAm: d.eingereichtAm ?? null,
+          angelegtAm: d.angelegtAm,
+        },
+      ]),
     );
-    return id != null && ohneBefund.has(id);
+    const nk = zeilen.get(n.id);
+    return !!nk && nachkontrolleLage(nk, [...zeilen.values()], n.massnahmen).ohneBefund;
   };
   const zustand = (v: Vorgang): BetriebsStand => {
     if (v.status === 'OHNE_BEFUND') return 'OK';

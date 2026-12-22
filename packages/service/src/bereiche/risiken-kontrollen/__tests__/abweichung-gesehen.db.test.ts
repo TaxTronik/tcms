@@ -11,6 +11,7 @@ import {
   kontext,
   kontrolleVon,
   leitungVon,
+  lies,
   planText,
   richteEin,
 } from './ablauf';
@@ -65,6 +66,57 @@ describe.skipIf(process.env['DB_TESTS'] !== '1')('Freigabe einer Frequenzabweich
 
     // Mit der aktuellen Mindestfrequenz entscheidet die zweite Person bewusst.
     expect((await entscheide(jetzt)).frequenz).toEqual({ turnus: 'KEIN', anlass: true });
+  }, 60_000);
+
+  it('eine freigegebene Abweichung endet, sobald eine Neubewertung die Mindestfrequenz ändert', async () => {
+    const w = await richteEin({
+      am: '2026-01-10',
+      stichtag: '2026-01-31',
+      ab: '2026-02-01',
+      bis: '2026-12-31',
+    });
+    const k = await kontrolleVon(w, CODE);
+    const ziel = { mandantId: w.mandant, kontrolleId: k.id };
+    const { mindest } = (await kontext(w)).kontrollen.find((x) => x.code === CODE)!.ableitung;
+    const antrag = await im(w, hbVon(w), (ctx) =>
+      frequenzAbweichungBeantragen(ctx, {
+        ...ziel,
+        standId: k.staende[0]!.id,
+        turnus: 'KEIN',
+        anlass: true,
+        begruendung: BEGRUENDUNG,
+      }),
+    );
+    await im(w, btVon(w), (ctx) =>
+      frequenzAbweichungEntscheiden(ctx, {
+        ...ziel,
+        standId: antrag.standId,
+        mindestBisher: mindest,
+        entscheidung: 'FREIGEBEN',
+      }),
+    );
+    expect(await planText(w, CODE)).toEqual([]);
+    // Gleiche Mindestfrequenz: Die Freigabe deckt sie weiterhin.
+    await bewerteNeu(w, 'EC-ERT-02', { s: 'N', w: 'SELTEN', r: 1, gt: 'FP' });
+    expect((await kontrolleVon(w, CODE)).staende[0]!.abweichungTurnus).toBe('KEIN');
+
+    const r = await bewerteNeu(w, 'EC-ERT-02', { s: 'H', w: 'HAEUFIG', r: 3, gt: 'FF' });
+    const stand = (await kontrolleVon(w, CODE)).staende[0]!;
+    expect([stand.abweichungTurnus, stand.abweichungFreigegebenVon]).toEqual([null, null]);
+    expect(r.frequenzHinweise.filter((h) => h.startsWith(CODE))).toEqual([
+      expect.stringContaining('Mindestfrequenz aufgehoben'),
+      expect.stringContaining('→ monatlich'),
+    ]);
+    expect((await planText(w, CODE)).length).toBeGreaterThan(1);
+    const spur = await lies(w, (tx) =>
+      tx.auditEvent.findMany({ where: { objektId: k.id }, orderBy: { pos: 'desc' }, take: 3 }),
+    );
+    expect(spur.map((a) => a.aktion).reverse()).toEqual([
+      'tcms.kontrolle.abweichung_aufgehoben',
+      'tcms.kontrolle.frequenz_geaendert',
+      'tcms.kontrolle.neu_geplant',
+    ]);
+    expect(spur[2]!.detail).toMatchObject({ code: CODE, grund: 'Neubewertung EC-ERT-02' });
   }, 60_000);
 
   it('Ablehnen und Zurückziehen hängen nicht an der gesehenen Mindestfrequenz', async () => {

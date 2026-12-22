@@ -487,6 +487,13 @@ describe.skipIf(!AKTIV)('Kontrollen: Fachoperationen', () => {
       expect(offen.abweichungTurnus).toBeNull();
       expect(await audit(k.id, 'tcms.kontrolle.abweichung_zurueckgezogen')).toHaveLength(1);
       expect(await audit(k.id, 'tcms.kontrolle.abweichung_abgelehnt')).toHaveLength(0);
+      // Die Versionen nennen es wie das Audit, nicht „abgelehnt“.
+      const detail = await rufe(akt.hb, (ctx) =>
+        ladeKontrolle(ctx, { mandantId: a.mandantId, kontrolleId: k.id }),
+      );
+      expect(detail.staende[0]!.aenderungen).toEqual([
+        'Antrag auf Frequenzabweichung zurückgezogen',
+      ]);
       // Der Antragsplatz ist wieder frei.
       const neu = await rufe(akt.hb, (ctx) =>
         frequenzAbweichungBeantragen(ctx, {

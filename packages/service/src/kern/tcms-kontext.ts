@@ -63,7 +63,6 @@ import {
   type GrundelementStatus,
   type Klasse,
   type Normanker,
-  type Periode,
   type PhasenInfo,
   type Pruflast,
   type RisikoBewertung,
@@ -84,14 +83,17 @@ import {
   ladeFruehereEintraege,
   ladeSpaetereEintraege,
   massnahmenZumStand,
+  massnahmenZurNachkontrolle,
+  nachkontrolleZumStand,
   p153EntscheidungZumStand,
+  vertraulichZumStand,
   wirksamBisZumStand,
   wuerdigungZumStand,
   zuweisungZumStand,
   type FruehereEintraege,
   type SpaetereEintraege,
 } from './rueckrechnung';
-import { planZumStand } from './rueckrechnung-plan';
+import { planZumStand, vorhandenZumStand, type EntferntePeriode } from './rueckrechnung-plan';
 import { beschreibungZumStand, zielFreigabeZumStand } from './rueckrechnung-programm';
 import {
   risikoFreigabeZumStand,
@@ -260,7 +262,10 @@ export interface FeststellungView {
     | 'NACHKONTROLLE'
     | 'GESCHLOSSEN'
     | 'VERWORFEN';
+  /** Vertraulich zum Stichtag. */
   vertraulich: boolean;
+  /** Vertraulich heute; geschützt ist, was heute oder zum Stichtag vertraulich ist. */
+  vertraulichAktuell: boolean;
   /**
    * Beteiligte Personen (`beteiligteVon`); eine vertrauliche Feststellung sehen
    * außerdem Kanzleileitung, zuständige BT und Hauptbearbeitung.
@@ -447,7 +452,8 @@ export interface TcmsKontext {
     /**
      * Codes wiederkehrender Kontrollen (Turnus ≠ KEIN) ohne jede – auch
      * geplante – nicht entfallene Durchführung mit Fälligkeit im Zeitraum
-     * (+ 60 Tage Nachlauf); leer, solange der Zeitraum zum Stand nicht begonnen hat.
+     * (+ 60 Tage Nachlauf) oder darin endender Periode; leer, solange der Zeitraum
+     * zum Stand nicht begonnen hat.
      */
     ohneDurchfuehrung: string[];
     /** Summe der Nachweise abgeschlossener Durchführungen (ohne/mit Befund) im Zeitraum. */
@@ -612,13 +618,14 @@ type ProgrammRoh = Prisma.TcmsProgrammGetPayload<{ include: typeof PROGRAMM_INHA
 type KontrolleRoh = ProgrammRoh['kontrollen'][number];
 
 /**
- * Zeile einer später entfernten geplanten Durchführung (sie war unberührt): Periode aus dem
- * Audit der Neuplanung, Fälligkeit wie bei der Planung aus dem Kontrollstand.
+ * Zeile einer später entfernten geplanten Durchführung (sie war unberührt): Periode und
+ * Fälligkeit aus dem Audit der Neuplanung; nennt es keine Fälligkeit (Altbestand), wie bei der
+ * Planung aus dem Kontrollstand.
  */
 function entfernteDurchfuehrung(
   kontrolleId: string,
   stand: KontrolleRoh['staende'][number],
-  p: Periode,
+  p: EntferntePeriode,
 ): KontrolleRoh['durchfuehrungen'][number] {
   return {
     id: `${kontrolleId}:${p.label}`,
@@ -626,7 +633,7 @@ function entfernteDurchfuehrung(
     periodeLabel: p.label,
     periodeVon: p.von,
     periodeBis: p.bis,
-    faelligAm: addTage(p.bis, stand.faelligNachTagen),
+    faelligAm: p.faelligAm ?? addTage(p.bis, stand.faelligNachTagen),
     status: 'GEPLANT',
     ausserplanmaessig: false,
     anlass: null,
@@ -886,15 +893,8 @@ function berechne(
     if (s) kontrollStandJe.set(k.id, s);
   }
 
-  // Nachkontrollen je Durchführung mit Feststellung (ohne verworfene) für den Betriebsstand.
-  const nachkontrollenJe = new Map<string, (string | null)[]>();
-  for (const f of programm.feststellungen) {
-    if (!f.durchfuehrungId || f.erfasstAm.getTime() > ende.getTime()) continue;
-    if (feststellungsStatusZumStand(f, nachStand(f.id), ende) === 'VERWORFEN') continue;
-    const liste = nachkontrollenJe.get(f.durchfuehrungId);
-    if (liste) liste.push(f.nachkontrolleId);
-    else nachkontrollenJe.set(f.durchfuehrungId, [f.nachkontrolleId]);
-  }
+  // Nachkontrollen der Feststellungen je Durchführung zum Stichtag (gefüllt, sobald alle bekannt sind).
+  const nachkontrollenJe = new Map<string, DurchfuehrungImBetrieb['nachkontrollen'][number][]>();
   const planUnvollstaendig = new Set<string>();
   const alleDurchf: (DurchfuehrungView & {
     periodeVonRaw: Date;
@@ -917,19 +917,19 @@ function berechne(
         )
       : k.durchfuehrungen;
     for (const d of zeilen) {
-      if (
-        d.createdAt.getTime() > ende.getTime() &&
-        (d.ausserplanmaessig || plan.spaeterAngelegt.has(d.periodeLabel))
-      ) {
+      if (!vorhandenZumStand(d, ende, plan.spaeterAngelegt)) {
         ausgeblendet++;
         continue;
       }
+      const nachkontrollen: DurchfuehrungImBetrieb['nachkontrollen'][number][] = [];
+      nachkontrollenJe.set(d.id, nachkontrollen);
       const zeit: DurchfuehrungImBetrieb = {
         id: d.id,
         nachtragZuId: d.nachtragZuId,
         angelegtAm: d.createdAt,
         ausserplanmaessig: d.ausserplanmaessig,
-        nachkontrollen: nachkontrollenJe.get(d.id) ?? [],
+        gegengezeichnetVon: d.gegengezeichnetVon,
+        nachkontrollen,
         periodeVon: d.periodeVon,
         status: d.status,
         periodeBis: d.periodeBis,
@@ -979,6 +979,19 @@ function berechne(
         zeit,
       });
     }
+  }
+
+  for (const f of programm.feststellungen) {
+    const liste = f.durchfuehrungId && nachkontrollenJe.get(f.durchfuehrungId);
+    if (!liste || f.erfasstAm.getTime() > ende.getTime()) continue;
+    const spaetere = nachStand(f.id);
+    if (feststellungsStatusZumStand(f, spaetere, ende) === 'VERWORFEN') continue;
+    liste.push({
+      id: nachkontrolleZumStand(f, [...bisStand(f.id), ...spaetere], (id) =>
+        nachkontrollenJe.has(id),
+      ),
+      massnahmen: massnahmenZurNachkontrolle(f.massnahmen, ende),
+    });
   }
 
   // ---- Risiken (Stand) ----
@@ -1286,7 +1299,8 @@ function berechne(
         schwere: wuerdigung.schwere,
         auswirkung: wuerdigung.auswirkung,
         status: statusAmStand,
-        vertraulich: f.vertraulich,
+        vertraulich: vertraulichZumStand(f, spaetere),
+        vertraulichAktuell: f.vertraulich,
         beteiligte: beteiligteVon(f),
         p153Entscheidung,
         // „Weitere Klärung“ lässt die Würdigung offen (eine Regel, @tcms/domain).
@@ -1306,9 +1320,10 @@ function berechne(
   // der dedizierte Lesepfad zeigt. Maskiert wird hier im Service, bevor eine
   // Sicht oder Kennzahl entsteht – nicht erst in der Oberfläche.
   const feststellungen: FeststellungSicht[] = alleFeststellungen.map((f) =>
-    !f.vertraulich || kannVertraulichLesen(akteur, mandant.id, f.beteiligte)
-      ? f
-      : maskiereFeststellung(f),
+    (f.vertraulich || f.vertraulichAktuell) &&
+    !kannVertraulichLesen(akteur, mandant.id, f.beteiligte)
+      ? maskiereFeststellung(f)
+      : f,
   );
   const lesbareFeststellungen = feststellungen.filter((f): f is FeststellungView => !f.maskiert);
 
@@ -1396,7 +1411,9 @@ function berechne(
   // ---- Zeitraum und Lücken ----
   // Regeln der Prüfungsvorbereitung (bisher in der Demo-Seite): Durchführungen
   // zählen, wenn ihre Fälligkeit im Wirksamkeitszeitraum liegt, mit 60 Tagen
-  // Nachlauf für Fälligkeiten nach Periodenende. Feststellungen gehen nicht
+  // Nachlauf für Fälligkeiten nach Periodenende, oder ihre Periode darin endet:
+  // Eine nachgeplante wird erst ab dem Tag der Planung fällig, das kann nach
+  // dem Nachlauf sein (`geplanteDurchfuehrung`). Feststellungen gehen nicht
   // ein; die Zahlen verraten daher nichts Vertrauliches (RT-01).
   const durchfuehrungen = alleDurchf.map(stripD);
   const ueberfaellig = durchfuehrungen.filter((d) => d.anzeige === 'UEBERFAELLIG').length;
@@ -1405,7 +1422,8 @@ function berechne(
     const ab = programm.wirksamAb;
     const bis = wirksamBis;
     const imFenster = (d: DurchfuehrungView) =>
-      d.faelligAm.getTime() >= ab.getTime() && d.faelligAm.getTime() <= bis.getTime() + NACHLAUF_MS;
+      (d.faelligAm >= ab && d.faelligAm.getTime() <= bis.getTime() + NACHLAUF_MS) ||
+      (d.periodeBis >= ab && d.periodeBis <= bis);
     const begonnen = ab.getTime() <= ende.getTime();
     const mitDurchfuehrung = new Set(
       durchfuehrungen

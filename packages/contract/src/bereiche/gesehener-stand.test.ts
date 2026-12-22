@@ -7,6 +7,7 @@ import {
   DurchfuehrungBestaetigenBodySchema,
   ENDPUNKTE,
   GegenzeichnenBodySchema,
+  WuerdigungBodySchema,
 } from '../index';
 
 const SHA = 'a'.repeat(64);
@@ -29,6 +30,12 @@ const faelle = [
     schema: DurchfuehrungBestaetigenBodySchema,
     endpunkt: ENDPUNKTE.portalAufgabeBestaetigen,
     ohne: {},
+  },
+  {
+    name: 'Würdigungsangaben ändern',
+    schema: WuerdigungBodySchema,
+    endpunkt: ENDPUNKTE.wuerdigungAktualisieren,
+    ohne: { schwere: 'HOCH', auswirkung: 'JA', ursache: null },
   },
 ];
 

@@ -38,7 +38,7 @@ import {
 import type { Protokoll } from '../../audit';
 import { ladeKontext, type EreignisView, type TcmsKontext } from '../../kern/tcms-kontext';
 import { spaeterErklaerteIds } from '../../kern/rueckrechnung';
-import { auditGrenze, heuteDatum, leseStand, tagesende } from '../../kern/zeit';
+import { heuteDatum } from '../../kern/zeit';
 import type { DienstKontext } from '../../kontext';
 import { kannBearbeiten, liestAlleVertraulichen } from '../../rechte';
 import { legeEreignisAn } from './ereignisse';
@@ -48,6 +48,7 @@ import {
   isoTagOderNull,
   isoZeit,
   KEIN_RECHT,
+  listenzugriff,
   namenListe,
   programmVon,
   pruefe,
@@ -177,17 +178,12 @@ export function laenderBezuege(
  */
 export async function ladeLaender(ctx: DienstKontext, eingabe: LaenderLesen): Promise<Laender> {
   const x = pruefe(LaenderLesenSchema, eingabe);
-  const mandantId = x.mandantId.toLowerCase();
-  pruefeKanzleiZugriff(ctx, mandantId);
-  await pruefeMandant(ctx.tx, mandantId);
-  const heute = heuteDatum(ctx.uhr);
-  const { stand, historisch } = leseStand(x.stand, heute);
-  const ende = tagesende(stand);
-  const programm = await programmVon(ctx.tx, mandantId);
+  const zugriff = await listenzugriff(ctx, x);
+  const { mandantId, stand, historisch, ende, auditEnde, programm } = zugriff;
   // Wie die Schreiboperationen (`sperreZumErfassen`: `kannBearbeiten`); im
   // historischen Stand und ohne Programm `false`.
   const rechte = { bearbeiten: !historisch && !!programm && darfLaenderErfassen(ctx, mandantId) };
-  const kopf = { stand: isoTag(stand), historisch, rechte };
+  const kopf = { ...zugriff.kopf, rechte };
   if (!programm)
     return { ...kopf, programmId: null, historie: [], feststellungen: [], bezuege: [], namen: [] };
 
@@ -197,10 +193,7 @@ export async function ladeLaender(ctx: DienstKontext, eingabe: LaenderLesen): Pr
     orderBy: [{ stand: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
   });
   const feststellungen = await ctx.tx.feststellung.findMany({
-    where: {
-      programmId: programm.id,
-      ...(liestAlleVertraulichen(ctx.akteur) ? {} : { vertraulich: false }),
-    },
+    where: { programmId: programm.id },
     select: {
       id: true,
       erklaerungen: { select: { id: true, land: true }, orderBy: { id: 'asc' } },
@@ -241,16 +234,18 @@ export async function ladeLaender(ctx: DienstKontext, eingabe: LaenderLesen): Pr
             programmId: programm.id,
             objektTyp: 'Feststellung',
             aktion: 'tcms.feststellung.erklaerung',
-            at: { gt: auditGrenze(stand, heute) },
+            at: { gt: auditEnde },
           },
           select: { aktion: true, detail: true },
           orderBy: { pos: 'asc' },
         }),
       )
     : new Set<string>();
+  const alle = liestAlleVertraulichen(ctx.akteur);
   for (const f of feststellungen) {
     const zumStand = feststellungJe.get(f.id);
     if (!zumStand || zumStand.maskiert || zumStand.status === 'VERWORFEN') continue;
+    if (!alle && (zumStand.vertraulich || zumStand.vertraulichAktuell)) continue;
     const laender = new Set(
       f.erklaerungen
         .filter((e) => !spaetereErklaerungen.has(e.id))
