@@ -5,7 +5,8 @@
 //                  Formulierungen, die AGENTS.md („UI-Sprache“) ausschließt.
 //   Client-Grenze  'use client'-Module importieren keine Servermodule (nur
 //                  Server Actions aus `server/actions/`), weder Datenbank noch
-//                  Dienstkern noch Node-Module.
+//                  Dienstkern noch Node-Module. Vom Vertrag nur `basis` (ohne
+//                  Importe).
 //   Actions        Jede exportierte Server Action ('use server') bildet zuerst
 //                  den Akteur der angemeldeten Person (Sitzung), bevor sie den
 //                  Dienst oder die Datenbank aufruft. Ausnahmen begründet in
@@ -139,6 +140,7 @@ const importe = (q: ts.SourceFile): string[] =>
 /** Module, die im Browser nichts verloren haben (Server Actions ausgenommen). */
 function serverModul(spez: string): boolean {
   if (/(^@\/server\/|\/server\/)actions\//.test(spez)) return false;
+  if (spez === '@tcms/contract/basis') return false;
   return (
     /^@\/server\//.test(spez) ||
     /(^|\/)server\//.test(spez) ||
@@ -163,7 +165,17 @@ describe('Client-Grenze', () => {
     expect(serverModul('@/server/actions/portal-ereignis')).toBe(false);
     expect(serverModul('@/components/durchfuehrung/werte')).toBe(false);
     expect(serverModul('@tcms/domain')).toBe(false);
-    for (const m of ['@/server/demo', '../../server/zeit', '@tcms/db', '@tcms/service', 'node:fs'])
+    expect(serverModul('@tcms/contract/basis')).toBe(false);
+    for (const m of [
+      '@/server/demo',
+      '../../server/zeit',
+      '@tcms/db',
+      '@tcms/service',
+      '@tcms/contract',
+      '@tcms/contract/basis/x',
+      '@tcms/contract/zeichen',
+      'node:fs',
+    ])
       expect(serverModul(m), m).toBe(true);
   });
 });
