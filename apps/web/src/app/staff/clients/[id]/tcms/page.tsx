@@ -7,6 +7,7 @@ import {
   fmtDatumKurz,
   fmtEurGanz,
   frequenzLabel,
+  isoDatum,
   KLASSE_LABEL,
   LAND_NAME,
   MONATE,
@@ -23,6 +24,8 @@ import { RiskHeatmap } from '@/components/ui/heatmap';
 import { Leerzustand } from '@/components/ui/leer';
 import { BarRows, Donut, PhasenStepper, SchwellenGauge } from '@/components/ui/visual';
 import { TcmsKopf } from '@/components/tcms/kopf';
+import { zeitraumEnde } from '@/components/tcms/zeitraum';
+import { ZeitraumFortsetzen } from '@/components/tcms/zeitraum-fortsetzen';
 import { personKurzname, type FeststellungView } from '@/server/kontext';
 import { ladeStaffSeite } from '@/server/seite';
 
@@ -44,7 +47,8 @@ export default async function Cockpit({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const { id } = await params;
-  const seite = await ladeStaffSeite(id, await searchParams);
+  const sp = await searchParams;
+  const seite = await ladeStaffSeite(id, sp);
   const { ctx, basis, mitStand } = seite;
 
   if (!ctx.programm || (ctx.programm.status === 'ENTWURF' && !ctx.programm.version1Am)) {
@@ -110,6 +114,11 @@ export default async function Cockpit({
     : '';
   const aktivePhase = ctx.phasen[ctx.aktivePhase - 1];
   const zr = ctx.zeitraum;
+  const { wirksamBis } = ctx.programm;
+  const ende = wirksamBis ? zeitraumEnde(wirksamBis, ctx.stand) : null;
+  // Meldung nach dem Fortsetzen; sie gilt nur für das angezeigte Ende.
+  const fortgesetzt = !ctx.historisch && wirksamBis && sp['fortgesetzt'] === isoDatum(wirksamBis);
+  const zahl = (k: string) => Number(sp[k]) || 0;
 
   const unterzeilen: Record<number, string> = {};
   const fb = ctx.beschreibungen.filter((b) => b.freigegebenAm).at(-1);
@@ -282,7 +291,7 @@ export default async function Cockpit({
 
       {/* Reihe 2 */}
       <div className="g12 mt-4">
-        <div className="card gc-4">
+        <div className="card gc-4" id="wirksamkeitszeitraum">
           <div className="card-header">
             <span className="card-title">Wirksamkeitszeitraum</span>
             {zr ? (
@@ -301,6 +310,19 @@ export default async function Cockpit({
           {zr && ctx.programm.wirksamAb && ctx.programm.wirksamBis ? (
             <>
               <div className="p-4">
+                {fortgesetzt ? (
+                  <div className="alert-success mb-3 text-sm" role="status">
+                    Fortgesetzt bis {fmtDatum(ctx.programm.wirksamBis)}.{' '}
+                    {zahl('durchfuehrungen')
+                      ? `${zahl('durchfuehrungen')} Durchführungen geplant für ${zahl('kontrollen')} Kontrollen.`
+                      : 'Die Kontrollen waren bis dahin schon geplant.'}
+                  </div>
+                ) : null}
+                {ende ? (
+                  <div className="alert-warning mb-3 text-sm" role="note">
+                    {ende.text}
+                  </div>
+                ) : null}
                 <div className="row-between mb-2">
                   <span className="text-sm text-secondary">
                     {fmtDatumKurz(ctx.programm.wirksamAb)} – {fmtDatum(ctx.programm.wirksamBis)}
@@ -350,7 +372,7 @@ export default async function Cockpit({
                 <Link href={mitStand(`${basis}/kontrollen`)} className="text-muted">
                   Kontrollmatrix →
                 </Link>
-                <span>seit {fmtDatum(ctx.programm.wirksamAb)}</span>
+                <ZeitraumFortsetzen seite={seite} wirksamBis={ctx.programm.wirksamBis} />
               </div>
             </>
           ) : (
