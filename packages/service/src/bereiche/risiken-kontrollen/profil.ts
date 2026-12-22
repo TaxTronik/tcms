@@ -3,8 +3,8 @@
 // und programm-aufbau.ts (`nimmRisikoAuf`): Profiländerung als neuer Stand mit
 // Triggern (Fachkonzept §4, §7), Aufnahme vorgeschlagener Risiken – die
 // einzige Risikoaufnahme mit Neuplanung im Service – und ihre begründete
-// Ablehnung. Profilregeln aus
-// `@tcms/domain`, Kontrollvorlagen aus `kern/kontroll-vorlage.ts`.
+// Ablehnung. Profilregeln aus `@tcms/domain`, Kontrollvorlagen aus
+// `kern/kontroll-vorlage.ts`.
 //
 // TS-05: Alle Operationen sperren zuerst das Programm des Mandanten
 // (SELECT … FOR NO KEY UPDATE), dann betroffene Risiken und Kontrollen

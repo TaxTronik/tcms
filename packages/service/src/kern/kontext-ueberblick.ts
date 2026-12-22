@@ -132,7 +132,7 @@ export interface KontextZugang {
 }
 
 /** Mandanten je Block (eine Abfrage je Block; begrenzt Speicher und Dauer einer Anweisung). */
-export const KONTEXT_BLOCK = 50;
+const KONTEXT_BLOCK = 50;
 
 interface Optionen {
   blockGroesse?: number;

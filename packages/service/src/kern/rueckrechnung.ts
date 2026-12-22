@@ -23,6 +23,7 @@ import {
   type MassnahmeZurNachkontrolle,
   type Paragraph153Entscheidung,
 } from '@tcms/domain';
+import { gruppiere } from './gruppen';
 import { leseKalendertag } from './zeit';
 
 /** Audit-Eintrag nach dem Stichtag (nur, was die Rückrechnung liest). */
@@ -149,16 +150,6 @@ function detailVon(z: { detail: unknown }): Record<string, unknown> {
     : {};
 }
 
-function jeObjekt<E extends { objektId: string }>(eintraege: readonly E[]): Map<string, E[]> {
-  const je = new Map<string, E[]>();
-  for (const e of eintraege) {
-    const bisher = je.get(e.objektId);
-    if (bisher) bisher.push(e);
-    else je.set(e.objektId, [e]);
-  }
-  return je;
-}
-
 /**
  * Audit-Einträge der Programme nach `auditEnde` (Ende des Stichtags), nur im
  * historischen Stand; im aktuellen Stand ohne Abfrage leer.
@@ -181,8 +172,9 @@ export async function ladeSpaetereEintraege(
     orderBy: { pos: 'asc' },
     select: { aktion: true, objektId: true, detail: true },
   });
-  return jeObjekt(
+  return gruppiere(
     zeilen.map((z) => ({ aktion: z.aktion, objektId: z.objektId, detail: detailVon(z) })),
+    (z) => z.objektId,
   );
 }
 
@@ -211,7 +203,10 @@ export async function ladeFruehereEintraege(
     orderBy: { pos: 'asc' },
     select: { aktion: true, objektId: true, detail: true, actorId: true, at: true },
   });
-  return jeObjekt(zeilen.map((z) => ({ ...z, detail: detailVon(z) })));
+  return gruppiere(
+    zeilen.map((z) => ({ ...z, detail: detailVon(z) })),
+    (z) => z.objektId,
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -458,19 +453,6 @@ export function p153EntschiedenAm(
     f.p153Entscheidung != null &&
     f.p153EntschiedenAm != null &&
     f.p153EntschiedenAm.getTime() <= ende.getTime()
-  );
-}
-
-/** §-153-Würdigung offen: Auswirkung nicht ausgeschlossen, nicht entschieden, nicht verworfen. */
-export function p153OffenAm(
-  f: { auswirkung: 'JA' | 'NEIN' | 'UNKLAR' },
-  entschieden: boolean,
-  statusAmStand: FeststellungStatus,
-): boolean {
-  return (
-    (f.auswirkung === 'JA' || f.auswirkung === 'UNKLAR') &&
-    !entschieden &&
-    statusAmStand !== 'VERWORFEN'
   );
 }
 

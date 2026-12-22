@@ -1,7 +1,7 @@
 // =============================================================================
 // Frequenzabweichung einer Kontrolle: Wer hat die offene (bzw. freigegebene)
 // Abweichung beantragt? Einzige Regel für die Vier-Augen-Prüfung der
-// Operation (`entscheideFrequenzAbweichung`, unter der Sperre der Kontrolle),
+// Operation (`frequenzAbweichungEntscheiden`, unter der Sperre der Kontrolle),
 // den Arbeitskorb und die Kontrollhistorie (bisher je eine Kopie in
 // risiken-kontrollen/planung.ts und lesepfade/arbeitskorb.ts).
 //

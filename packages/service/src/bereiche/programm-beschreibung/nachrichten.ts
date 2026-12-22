@@ -337,8 +337,10 @@ async function cursorVon(tx: Tx, id: string) {
 /**
  * Offene Nachrichten des Tenants zur Zustellung durch die kanzleikonsole:
  * Bestätigungscodes zuerst (nur sie verfallen), dann die übrigen, jeweils
- * älteste zuerst; `nach` setzt hinter einer Nachricht fort. Ausgeliefert wird nur, was geprüft ist: Zuerst werden die
- * ältesten `MAX_CODE_PRUEFUNG_JE_ABRUF` offenen Code-Nachrichten gegen ihre
+ * älteste zuerst; `nach` setzt hinter einer Nachricht fort.
+ *
+ * Ausgeliefert wird nur, was geprüft ist: Zuerst werden die ältesten
+ * `MAX_CODE_PRUEFUNG_JE_ABRUF` offenen Code-Nachrichten gegen ihre
  * Freigabe geprüft. Gilt der Code nicht mehr (Freigabe erledigt, Code
  * abgelaufen, ersetzt, gesperrt, neu adressiert oder Freigabe eines anderen
  * Mandanten), wird die Nachricht verworfen – `verworfenAm` gesetzt, `code` und
