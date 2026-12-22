@@ -21,7 +21,6 @@
 // (TS-05, RT4-T-05).
 // =============================================================================
 
-import { createHash } from 'node:crypto';
 import {
   DienstFehler,
   konfliktMitGrund,
@@ -36,6 +35,7 @@ import {
 } from '@tcms/contract';
 import { tenantSperre, type Tx } from '@tcms/db';
 import { EREIGNISTYPEN, ereignistyp, fmtDatumZeit, PORTAL_SONSTIGES } from '@tcms/domain';
+import { kanonisch, sha256 } from '@tcms/domain/audit';
 import { mitAudit } from '../../audit';
 import { heuteDatum } from '../../kern/zeit';
 import type { DienstKontext } from '../../kontext';
@@ -70,20 +70,6 @@ export const IDEMPOTENZ_FENSTER_MS = 24 * 3_600_000;
 const ABWEICHUNG =
   'Diese Meldung wurde mit demselben Schlüssel bereits mit anderem Inhalt übermittelt.';
 
-/** JSON mit sortierten Objektschlüsseln (Listen in ihrer Reihenfolge) für den Inhalts-Hash. */
-function kanonisch(wert: unknown): string {
-  if (Array.isArray(wert)) return `[${wert.map(kanonisch).join(',')}]`;
-  if (wert !== null && typeof wert === 'object') {
-    const o = wert as Record<string, unknown>;
-    return `{${Object.keys(o)
-      .filter((k) => o[k] !== undefined)
-      .sort()
-      .map((k) => `${JSON.stringify(k)}:${kanonisch(o[k])}`)
-      .join(',')}}`;
-  }
-  return JSON.stringify(wert);
-}
-
 /**
  * SHA-256 des geprüften Inhalts einer Meldung ohne Schlüssel (IDs kanonisch
  * klein). `benachrichtigen.name` geht nicht ein: Er hat keine Wirkung (adressiert
@@ -92,15 +78,13 @@ function kanonisch(wert: unknown): string {
  */
 export function inhaltHash(x: PortalMeldung, mandantId: string): string {
   const { idempotenzSchluessel: _schluessel, ...inhalt } = x;
-  return createHash('sha256')
-    .update(
-      kanonisch({
-        ...inhalt,
-        mandantId,
-        benachrichtigen: x.benachrichtigen ? { id: x.benachrichtigen.id.toLowerCase() } : null,
-      }),
-    )
-    .digest('hex');
+  return sha256(
+    kanonisch({
+      ...inhalt,
+      mandantId,
+      benachrichtigen: x.benachrichtigen ? { id: x.benachrichtigen.id.toLowerCase() } : null,
+    }),
+  );
 }
 
 /** Höchstzahl der Portal-Meldungen je Person und Mandant in `MELDUNGEN_FENSTER_MS` (echte Zeit). */
