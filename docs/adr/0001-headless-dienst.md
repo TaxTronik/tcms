@@ -233,7 +233,9 @@ nummer)`). Ereignisnummern laufen je Programm, nicht je Kanzlei:
   `503 ZEITLIMIT`, und so lange sind Verbindung und Platz des Tenants belegt. Den Fehler des
   ROLLBACK verwirft der Adapter: Er entsteht in einem Zeitgeber, niemand behandelt ihn, und
   Node beendete den Prozess samt allen übrigen Anfragen. Die Datenbank rollt zurück, sobald
-  die Verbindung schließt. `GET /v1/health` prüft neben dem Pool für `akteur_jti` auch den
+  die Verbindung schließt. Aus demselben Grund hört der Adapter selbst auf Fehler jeder neuen
+  Verbindung: Fährt die Datenbank im Augenblick der Anmeldung herunter, tun das weder Pool noch
+  Prisma. `GET /v1/health` prüft neben dem Pool für `akteur_jti` auch den
   Laufzeitpool (`pruefeLaufzeitpool`): Wird dort keine Verbindung frei, meldet es erst
   dann `fehler`, wenn seit 60 s (Transaktionslimit plus längste Anweisung) keine Antwort
   der Datenbank mehr kam – unter bloßer Überlast bleibt es `ok`.
@@ -241,7 +243,9 @@ nummer)`). Ereignisnummern laufen je Programm, nicht je Kanzlei:
   wartet nicht auf die übrigen, wenn eine scheitert. Der Adapter weist deshalb ab dem Absenden von
   COMMIT oder ROLLBACK jede weitere Abfrage dieser Transaktion ab, bevor sie die Datenbank
   erreicht. Sonst liefe sie vor der Rückgabe der Verbindung einzeln bestätigt und ohne Tenant,
-  danach in der nächsten Transaktion, womöglich eines anderen Tenants.
+  danach in der nächsten Transaktion, womöglich eines anderen Tenants. Scheitert eine solche
+  Abfrage noch vor dem COMMIT, beantwortet PostgreSQL das COMMIT ohne Fehler mit ROLLBACK; der
+  Adapter prüft die Antwort, und `mitTenant` scheitert, statt Erfolg zu melden.
 - Tabelle `akteur_jti (jti PK, exp)`: nicht mandantengebunden, nur INSERT und
   Löschen abgelaufener Einträge.
 - Audit: Kette **je Tenant**; Advisory-Lock je Tenant (nicht global); der Hash
