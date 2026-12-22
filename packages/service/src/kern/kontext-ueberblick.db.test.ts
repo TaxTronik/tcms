@@ -20,7 +20,13 @@ import {
   type UeberblickKontext,
 } from './kontext-ueberblick';
 import { ladeKontext, type TcmsKontext } from './tcms-kontext';
-import { HEUTE, legeMandantenAn, type ZufallsTenant } from './ueberblick-testhilfe';
+import {
+  HEUTE,
+  legeMandantenAn,
+  legeNachkontrollLagenAn,
+  NACHKONTROLL_LAGEN,
+  type ZufallsTenant,
+} from './ueberblick-testhilfe';
 
 const AKTIV = process.env['DB_TESTS'] === '1';
 const FRIST_MS = 120_000;
@@ -222,6 +228,33 @@ describe.skipIf(!AKTIV)('Kontexte der mandantenübergreifenden Listen', () => {
     await expect(aufruf).rejects.toBe(grund);
     expect(gelesen).toHaveLength(1);
   });
+
+  it(
+    'Nachkontrollen und Nachträge bestimmen, ob ein Risiko über dem Appetit liegt',
+    async () => {
+      const { tenant, mandanten } = await legeNachkontrollLagenAn();
+      const wer = { tenantId: tenant, admin: true };
+      const ich = randomUUID();
+      const zugaenge = mandanten.map((id) => ({ mandantId: id, akteur: kanzlei(ich, id, wer) }));
+      const kopf = kanzlei(ich, null, wer);
+      await vergleiche(kopf, zugaenge);
+      const schlank = new Map<string, boolean[]>();
+      await im(kopf, (ctx) =>
+        jeUeberblickKontext(ctx, zugaenge, (k) => {
+          schlank.set(
+            k.mandant.id,
+            k.risiken.map((r) => r.ueberAppetit),
+          );
+        }),
+      );
+      expect(
+        NACHKONTROLL_LAGEN.map(({ lage }, i) => ({ lage, ueber: schlank.get(mandanten[i]!) })),
+      ).toEqual(
+        NACHKONTROLL_LAGEN.map(({ lage, ueberAppetit }) => ({ lage, ueber: [ueberAppetit] })),
+      );
+    },
+    FRIST_MS,
+  );
 
   describe('viele verschiedene Mandanten aus fester Saat', () => {
     let t: ZufallsTenant;
