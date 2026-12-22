@@ -188,6 +188,11 @@ nummer)`). Ereignisnummern laufen je Programm, nicht je Kanzlei:
   Laufzeitpool (`pruefeLaufzeitpool`): Wird dort keine Verbindung frei, meldet es erst
   dann `fehler`, wenn seit 60 s (Transaktionslimit plus längste Anweisung) keine Antwort
   der Datenbank mehr kam – unter bloßer Überlast bleibt es `ok`.
+- Ende der Transaktion (FP-A3-09): Prisma führt Teilabfragen einer Abfrage gleichzeitig aus und
+  wartet nicht auf die übrigen, wenn eine scheitert. Der Adapter weist deshalb ab dem Absenden von
+  COMMIT oder ROLLBACK jede weitere Abfrage dieser Transaktion ab, bevor sie die Datenbank
+  erreicht. Sonst liefe sie vor der Rückgabe der Verbindung einzeln bestätigt und ohne Tenant,
+  danach in der nächsten Transaktion, womöglich eines anderen Tenants.
 - Tabelle `akteur_jti (jti PK, exp)`: nicht mandantengebunden, nur INSERT und
   Löschen abgelaufener Einträge.
 - Audit: Kette **je Tenant**; Advisory-Lock je Tenant (nicht global); der Hash

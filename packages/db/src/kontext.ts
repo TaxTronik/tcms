@@ -125,12 +125,55 @@ const VERBINDUNG = {
 /** Zeitpunkt der letzten Antwort der Datenbank je Client (`performance.now()`). */
 const letzteAntwort = new WeakMap<PrismaClient, () => number>();
 
+/** Eine Transaktion des Treiberadapters: genau eine Verbindung von BEGIN bis `release`. */
+type AdapterTransaktion = Awaited<
+  ReturnType<Awaited<ReturnType<PrismaPg['connect']>>['startTransaction']>
+>;
+
+/**
+ * Lässt nach COMMIT oder ROLLBACK keine Abfrage dieser Transaktion mehr zur
+ * Datenbank (FP-A3-09). Prisma führt Teilabfragen gleichzeitig aus
+ * (`Promise.all` je Beziehung, ebenso im Callback); scheitert eine, wartet
+ * niemand auf die übrigen, und ihre Folgeabfragen kommen erst nach dem ROLLBACK.
+ * `pg` nähme sie an, solange es die Verbindung gibt: Vor der Rückgabe liefen sie
+ * einzeln bestätigt und ohne Tenant, danach in der nächsten Transaktion.
+ *
+ * Gesperrt wird schon beim Absenden, nicht erst bei der Antwort: `pg` arbeitet
+ * die Anweisungen einer Verbindung der Reihe nach ab. Was vor dem ROLLBACK
+ * ankommt, läuft noch in der Transaktion.
+ */
+function versiegele(tx: AdapterTransaktion): AdapterTransaktion {
+  let beendet = false;
+  const pruefeOffen = () => {
+    if (beendet) throw new TenantFehler('Abfrage nach dem Ende der Transaktion.');
+  };
+  const queryRaw = tx.queryRaw.bind(tx);
+  const executeRaw = tx.executeRaw.bind(tx);
+  tx.queryRaw = async (abfrage) => {
+    pruefeOffen();
+    return queryRaw(abfrage);
+  };
+  tx.executeRaw = async (abfrage) => {
+    pruefeOffen();
+    beendet = abfrage.sql === 'COMMIT' || abfrage.sql === 'ROLLBACK';
+    return executeRaw(abfrage);
+  };
+  for (const ende of ['commit', 'rollback'] as const) {
+    const gibZurueck = tx[ende].bind(tx);
+    tx[ende] = async () => {
+      beendet = true;
+      return gibZurueck();
+    };
+  }
+  return tx;
+}
+
 /**
  * Adapter, der eine Verbindung mit offener Anweisung nie in den Pool
  * zurückgibt. Nach `query_timeout` verwirft `pg` auch das eingereihte ROLLBACK,
  * Prisma gibt die Verbindung aber trotzdem frei: Meldete sich die Datenbank
  * danach wieder, liefe die nächste Anfrage in der noch offenen Transaktion und
- * bestätigte deren Änderungen mit.
+ * bestätigte deren Änderungen mit. Transaktionen gibt er nur versiegelt heraus.
  */
 class PoolAdapter extends PrismaPg {
   /** Letzte vollständige Antwort: Eine Verbindung kam arbeitsfähig zurück. */
@@ -146,6 +189,8 @@ class PoolAdapter extends PrismaPg {
         void verbindung.end(); // schließt den Socket; der Pool entfernt sie danach
       }
     });
+    const beginne = adapter.startTransaction.bind(adapter);
+    adapter.startTransaction = async (isolation) => versiegele(await beginne(isolation));
     return adapter;
   }
 }
