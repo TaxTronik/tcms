@@ -286,10 +286,10 @@ async function neubewertungZurFolge(
 /**
  * Hebt die Neubewertungs-Markierung eines Risikos auf, wenn weder eine andere
  * angelegte Folge noch eine Profiländerung (`neuBewertenProfilStandId`) sie
- * braucht. Die Risiko-Zeile hat der Aufrufer vor der
- * Änderung der Folge gesperrt (`sperreRisikoDerFolge`), damit ein
- * gleichzeitiges Markieren nicht verloren geht (TS-05). Das Aufheben ist keine
- * Neubewertung und heißt im Audit auch nicht so.
+ * braucht. Die Risiko-Zeile hat der Aufrufer vor der Änderung der Folge
+ * gesperrt (`sperreRisikoDerFolge`), damit ein gleichzeitiges Markieren nicht
+ * verloren geht (TS-05). Das Aufheben ist keine Neubewertung und heißt im
+ * Audit auch nicht so.
  */
 async function gibMarkierungFrei(
   ctx: DienstKontext,

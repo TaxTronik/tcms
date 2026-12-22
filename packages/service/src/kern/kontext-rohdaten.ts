@@ -31,12 +31,11 @@ export interface Rohdaten {
 
 /**
  * Liest die Rohdaten eines Blocks zum Stand von `heute`; unbekannte Mandanten
- * entfallen. Ausgelassen werden sonst nur
- * Zeilen, die in den Listen nicht vorkommen: abgelaufene Risiko- und
- * Profilstände, nicht mehr neue Ereignisse und (`AUFGABEN`) Durchführungen, die
- * bis heute abgeschlossen oder entfallen sind oder deren Periode noch läuft und
- * die erst nach dem Vorlauf fällig werden. Reihenfolgen wie im Kontext
- * (`PROGRAMM_INHALT`).
+ * entfallen. Ausgelassen werden sonst nur Zeilen, die in den Listen nicht
+ * vorkommen: abgelaufene Risiko- und Profilstände, nicht mehr neue Ereignisse
+ * und (`AUFGABEN`) Durchführungen, die bis heute abgeschlossen oder entfallen
+ * sind oder deren Periode noch läuft und die erst nach dem Vorlauf fällig
+ * werden. Reihenfolgen wie im Kontext (`PROGRAMM_INHALT`).
  */
 export async function ladeRohdaten(
   tx: Tx,

@@ -415,7 +415,8 @@ export async function ladeEreignis(
     .reverse();
   const basis = grunddaten(e, ende, nachStand(e.id), bisStand(e.id));
   // Verwerfen-Antrag zum Stichtag (kern/rueckrechnung.ts): ein später abgelehnter oder
-  // durch den Abschluss geleerter Antrag steht nur noch im Audit, mit Person und Zeitpunkt seines Eintrags.
+  // durch den Abschluss geleerter Antrag steht nur noch im Audit, mit Person und
+  // Zeitpunkt seines Eintrags.
   const amStand = ereignisZumStand(e, nachStand(e.id), ende, bisStand(e.id));
   const antragHeute =
     amStand.verwerfenBegruendung === e.verwerfenBegruendung &&

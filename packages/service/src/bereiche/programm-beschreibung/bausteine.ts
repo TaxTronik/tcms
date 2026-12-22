@@ -1,8 +1,8 @@
 // =============================================================================
 // CMS-Beschreibung: lebende Bausteine aus dem Tax-CMS-Kontext, eingefrorener
-// Inhalt (Snapshot) mit SHA-256 über kanonisches JSON, Status zum Stichtag
-// (Fachkonzept S14, §9, §15; bisher apps/web/src/server/beschreibung-daten.ts).
-// Reine Funktionen ohne I/O.
+// Inhalt (Snapshot) mit SHA-256 über kanonisches JSON (Fachkonzept S14, §9, §15;
+// bisher apps/web/src/server/beschreibung-daten.ts). Reine Funktionen ohne I/O.
+// Status und Schritte einer Version zum Stichtag: kern/rueckrechnung-programm.ts.
 //
 // Personen erscheinen als Name (für den eingefrorenen Inhalt) und als ID (für
 // die kanzleikonsole). Namen kommen aus dem Personenverzeichnis bzw. als

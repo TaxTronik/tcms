@@ -527,9 +527,10 @@ function pruefeEingabe(eingabe: unknown): { mandantId: string; stand: string | u
 }
 
 /**
- * Was der Kontext je Programm aus der Datenbank braucht;
- * große Spalten, die `berechne` nicht liest (`snapshot` der Beschreibungsversionen,
- * Schritte und Werte der Durchführungen), bleiben in der Datenbank.
+ * Was der Kontext eines Mandanten je Programm aus der Datenbank braucht (viele
+ * Mandanten liest `kern/kontext-rohdaten.ts`); große Spalten, die `berechne`
+ * nicht liest (`snapshot` der Beschreibungsversionen, Schritte und Werte der
+ * Durchführungen), bleiben in der Datenbank.
  * Jede Liste in fester Reihenfolge mit der ID als letzter Stufe (Verknüpfungen: der
  * andere Schlüssel): Ohne ORDER BY hinge sie vom Abfrageplan ab, Einzel- und
  * Blockabfrage lieferten verschiedene Reihenfolgen, und Bausteine eingefrorener
