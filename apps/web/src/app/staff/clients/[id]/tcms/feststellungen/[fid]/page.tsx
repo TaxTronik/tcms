@@ -26,6 +26,7 @@ import { Icon } from '@/components/icon';
 import { GtBadge, KlasseBadge, StatusBadge } from '@/components/ui/badges';
 import { Betragsfeld } from '@/components/ui/betragsfeld';
 import { AktionsForm, SubmitButton } from '@/components/ui/client';
+import { Freitextfeld } from '@/components/ui/textfeld';
 import { Leerzustand } from '@/components/ui/leer';
 import { TcmsKopf } from '@/components/tcms/kopf';
 import { FeststellungStatusBadge, VertraulichBadge } from '@/components/feststellungen/badges';
@@ -349,17 +350,16 @@ export default async function FeststellungDetailSeite({
                       ) : null}
                     </div>
                   </div>
-                  <div>
-                    <label className="label-sm" htmlFor="w-ursache">
-                      Ursache
-                    </label>
-                    <textarea
-                      id="w-ursache"
-                      name="ursache"
-                      className="input"
-                      defaultValue={f.ursache ?? ''}
-                    />
-                  </div>
+                  <Freitextfeld
+                    id="w-ursache"
+                    name="ursache"
+                    label="Ursache"
+                    labelClass="label-sm"
+                    vorgabe={f.ursache ?? ''}
+                    min={0}
+                    max={2000}
+                    required={false}
+                  />
                 </FormDialog>
               ) : null}
             </div>
@@ -474,6 +474,8 @@ export default async function FeststellungDetailSeite({
                         name="steuerart"
                         className="input"
                         required
+                        minLength={2}
+                        maxLength={120}
                         placeholder="z. B. USt (OSS), ZM, USt-VA"
                       />
                     </div>
@@ -509,6 +511,8 @@ export default async function FeststellungDetailSeite({
                           name="zeitraum"
                           className="input"
                           required
+                          minLength={2}
+                          maxLength={40}
                           placeholder="Q3 2026"
                         />
                       </div>
@@ -699,20 +703,15 @@ export default async function FeststellungDetailSeite({
                                   : KEIN_RECHT
                             }
                           >
-                            <div>
-                              <label className="label-sm" htmlFor={`n-${m.id}`}>
-                                Nachweis der Umsetzung{' '}
-                                <span className="text-muted">(mindestens 10 Zeichen)</span>
-                              </label>
-                              <textarea
-                                id={`n-${m.id}`}
-                                name="nachweis"
-                                className="input"
-                                required
-                                minLength={10}
-                                placeholder="Was wurde umgesetzt, wo liegt der Beleg?"
-                              />
-                            </div>
+                            <Freitextfeld
+                              id={`n-${m.id}`}
+                              name="nachweis"
+                              label="Nachweis der Umsetzung"
+                              labelClass="label-sm"
+                              min={10}
+                              max={2000}
+                              placeholder="Was wurde umgesetzt, wo liegt der Beleg?"
+                            />
                           </FormDialog>
                         ) : null}
                       </span>

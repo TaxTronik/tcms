@@ -16,6 +16,7 @@ import { auditBezeichnung } from '@/components/audit/bezeichnungen';
 import { Icon } from '@/components/icon';
 import { GtBadge, KlasseBadge } from '@/components/ui/badges';
 import { AktionsForm, SubmitButton } from '@/components/ui/client';
+import { Freitextfeld } from '@/components/ui/textfeld';
 import { Leerzustand } from '@/components/ui/leer';
 import { KeinProgramm } from '@/components/tcms/kein-programm';
 import { TcmsKopf } from '@/components/tcms/kopf';
@@ -120,18 +121,14 @@ export default async function EreignisseSeite({ params, searchParams }: MandantS
           placeholder="z. B. USt-Sonderprüfung für Q2 2026 angekündigt"
         />
       </div>
-      <div>
-        <label className="label-sm" htmlFor="e-beschreibung">
-          Beschreibung
-        </label>
-        <textarea
-          id="e-beschreibung"
-          name="beschreibung"
-          className="input"
-          required
-          minLength={10}
-        />
-      </div>
+      <Freitextfeld
+        id="e-beschreibung"
+        name="beschreibung"
+        label="Beschreibung"
+        labelClass="label-sm"
+        min={10}
+        max={4000}
+      />
       <div>
         <label className="label-sm" htmlFor="e-datum">
           Datum des Ereignisses
@@ -584,6 +581,7 @@ function TriagePanel({
                   className="input"
                   required
                   minLength={5}
+                  maxLength={300}
                   placeholder="z. B. Länder-Monitor um CZ ergänzen"
                 />
               </div>

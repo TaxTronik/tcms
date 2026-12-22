@@ -441,6 +441,13 @@ export function pruefungAus(d: DurchfuehrungDetail): EinreichPruefung {
 
 export { text };
 
+/** Hinweis eines Feldes; von den englischen Standardtexten des Schemas bleibt nur die Höchstlänge. */
+function aufDeutsch(text: string): string | null {
+  const max = /^Too big: expected string to have <=(\d+) characters$/.exec(text)?.[1];
+  if (max) return `Text zu lang (höchstens ${Number(max).toLocaleString('de-DE')} Zeichen)`;
+  return /^(Too (big|small)|Invalid|Unrecognized)\b/.test(text) ? null : text;
+}
+
 /**
  * Fehler des Service als Meldung der Action. Nicht sichtbare Objekte ergeben
  * immer dieselbe Meldung; andere Fehler werden weitergeworfen.
@@ -449,7 +456,9 @@ export function alsErgebnis(e: unknown, nichtGefunden: string): Ergebnis {
   if (!(e instanceof DienstFehler)) throw e;
   if (e.code === 'NICHT_GEFUNDEN') return { fehler: nichtGefunden };
   if (e.code === 'UNGUELTIG' && e.felder) {
-    const details = Object.values(e.felder).flat();
+    const alle = Object.values(e.felder).flat();
+    const details = alle.map(aufDeutsch).filter((t) => t !== null);
+    if (alle.length > 0 && details.length === 0) return { fehler: 'Bitte die Eingaben prüfen.' };
     return {
       fehler: details.length
         ? `${e.message.replace(/\.$/, '')}: ${details.join(', ')}.`

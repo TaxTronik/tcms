@@ -24,6 +24,17 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  EntwurfZielSchema,
+  EreignisErfassenBodySchema,
+  ErklaerungBodySchema,
+  FeststellungErfassenBodySchema,
+  FolgeHinzufuegenBodySchema,
+  GegenzeichnungFeststellungSchema,
+  MassnahmeErledigenBodySchema,
+  TeilbereichSchrittSchema,
+  WuerdigungBodySchema,
+} from '@tcms/contract';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
@@ -244,6 +255,8 @@ function formularVerstoesse(pfad: string, q: ts.SourceFile): string[] {
         melde(n, `type="${typ}" ohne min`);
       if (name === 'textarea' && attribute.has('maxLength'))
         melde(n, 'maxLength am mehrzeiligen Feld kürzt still');
+      if (name === 'textarea' && pfad !== 'components/ui/textfeld.tsx')
+        melde(n, '<textarea> statt ZaehlerFeld/Freitextfeld');
     }
     ts.forEachChild(n, besuche);
   };
@@ -255,6 +268,8 @@ function formularVerstoesse(pfad: string, q: ts.SourceFile): string[] {
 const FORMULAR_AUSNAHMEN: Record<string, string> = {
   'components/profil/profil-formular.tsx type="number"':
     'B2B-Anteil in ganzen Prozent (0–100), kein Betrag',
+  'components/beschreibung/editor.tsx <textarea> statt ZaehlerFeld/Freitextfeld':
+    'Textblöcke folgen nach dem Speichern dem neu geladenen Stand (defaultValue); die Action nennt die Grenze von 20.000 Zeichen',
 };
 
 describe('Formularbausteine', () => {
@@ -263,7 +278,9 @@ describe('Formularbausteine', () => {
   it('Formulare, Dialoge und Felder nutzen die gemeinsamen Bausteine', () => {
     const alle = QUELLEN.flatMap((d) => formularVerstoesse(d.pfad, d.quelle));
     expect(alle.filter((v) => !(ohneZeile(v) in FORMULAR_AUSNAHMEN))).toEqual([]);
-    expect(alle.map(ohneZeile).sort()).toEqual(Object.keys(FORMULAR_AUSNAHMEN).sort());
+    expect([...new Set(alle.map(ohneZeile))].sort()).toEqual(
+      Object.keys(FORMULAR_AUSNAHMEN).sort(),
+    );
   });
 
   it('Freitexte werden in den Server Actions nie gekürzt', () => {
@@ -293,6 +310,7 @@ describe('Formularbausteine', () => {
       'components/probe.tsx type="number"',
       'components/probe.tsx type="date" ohne min',
       'components/probe.tsx maxLength am mehrzeiligen Feld kürzt still',
+      'components/probe.tsx <textarea> statt ZaehlerFeld/Freitextfeld',
       'components/probe.tsx <dialog> statt Ebene/Modal',
     ]);
   });
@@ -551,7 +569,65 @@ function auswahlOhneKey(q: ts.SourceFile): string[] {
     .map((k) => k.tagName.getText(q));
 }
 
+/**
+ * Textfelder mit fester Grenze im Formular: Datei, `id`, Feld des Vertrags und, wo der
+ * Vertrag kurze Entwürfe zulässt, die Mindestlänge des Dienstes für „Weiter“.
+ */
+const TCMS = 'app/staff/clients/[id]/tcms';
+const GRENZFELDER: [string, string, { safeParse(w: unknown): { success: boolean } }, number?][] = [
+  [`${TCMS}/ereignisse/page.tsx`, 'e-beschreibung', EreignisErfassenBodySchema.shape.beschreibung],
+  [`${TCMS}/ereignisse/page.tsx`, 'wf-text', FolgeHinzufuegenBodySchema.shape.text],
+  [
+    `${TCMS}/feststellungen/page.tsx`,
+    'f-sachverhalt',
+    FeststellungErfassenBodySchema.shape.sachverhalt,
+  ],
+  [
+    `${TCMS}/feststellungen/page.tsx`,
+    'f-quelletext',
+    FeststellungErfassenBodySchema.shape.quelleText,
+  ],
+  [`${TCMS}/feststellungen/[fid]/page.tsx`, 'w-ursache', WuerdigungBodySchema.shape.ursache],
+  [
+    `${TCMS}/feststellungen/[fid]/page.tsx`,
+    '`n-${m.id}`',
+    MassnahmeErledigenBodySchema.shape.nachweis,
+  ],
+  [`${TCMS}/feststellungen/[fid]/page.tsx`, 'e-steuerart', ErklaerungBodySchema.shape.steuerart],
+  [`${TCMS}/feststellungen/[fid]/page.tsx`, 'e-zeitraum', ErklaerungBodySchema.shape.zeitraum],
+  [
+    'components/durchfuehrung/formulare.tsx',
+    'fSachverhalt',
+    GegenzeichnungFeststellungSchema.shape.sachverhalt,
+  ],
+  [
+    'components/setup/schritte.tsx',
+    'abgrenzung',
+    TeilbereichSchrittSchema.shape.teilbereich.shape.abgrenzung,
+    30,
+  ],
+  ['components/setup/schritte.tsx', '`ziel-${z.key}`', EntwurfZielSchema.shape.text, 20],
+];
+
 describe('Formulare und Detailansichten', () => {
+  it('Textfelder nennen die Grenzen des Vertrags', () => {
+    const ist = GRENZFELDER.map(([pfad, id]) => {
+      const { quelle } = QUELLEN.find((d) => d.pfad === pfad)!;
+      const k = jsxKoepfe(quelle).find((x) => wert(attribut(x, 'id'), quelle) === id);
+      const zahl = (name: string) => Number((k && wert(attribut(k, name), quelle)) ?? NaN);
+      return k?.tagName.getText(quelle) === 'input'
+        ? [id, zahl('minLength'), zahl('maxLength')]
+        : [id, zahl('min'), zahl('max')];
+    });
+    const soll = GRENZFELDER.map(([, id, schema, min]) => {
+      const gueltig = Array.from({ length: 5001 }, (_, n) => n).filter(
+        (n) => schema.safeParse('a'.repeat(n)).success,
+      );
+      return [id, min ?? gueltig[0], gueltig.at(-1)];
+    });
+    expect(ist).toEqual(soll);
+  });
+
   const probe = (text: string) =>
     ts.createSourceFile('probe.tsx', text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 

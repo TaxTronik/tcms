@@ -87,15 +87,15 @@ export function SchrittTeilbereich({
         </div>
 
         <div className="mt-4">
-          <label className="label" htmlFor="abgrenzung">
-            Abgrenzungstext
-          </label>
-          <textarea
+          <ZaehlerFeld
             id="abgrenzung"
-            className="input"
+            label="Abgrenzungstext"
             rows={4}
-            value={tb.abgrenzung}
-            onChange={(e) => setTb({ ...tb, abgrenzung: e.target.value })}
+            wert={tb.abgrenzung}
+            onChange={(abgrenzung) => setTb({ ...tb, abgrenzung })}
+            min={30}
+            max={4000}
+            required={false}
           />
           <p className="hint">
             Erscheint in der CMS-Beschreibung, Abschnitt 0 „Teilbereich &amp; Abgrenzung". Die
@@ -283,15 +283,20 @@ export function SchrittZiele({
                   onChange={(e) => aendere(z.key, { aktiv: e.target.checked })}
                 />
                 {z.eigen || bearbeiten === z.key ? (
-                  <textarea
-                    className="input grow"
-                    rows={2}
-                    style={{ minHeight: 56 }}
-                    placeholder="Ziel formulieren …"
-                    aria-label="Zieltext"
-                    value={z.text}
-                    onChange={(e) => aendere(z.key, { text: e.target.value })}
-                  />
+                  <div className="grow">
+                    <ZaehlerFeld
+                      id={`ziel-${z.key}`}
+                      rows={2}
+                      style={{ minHeight: 56 }}
+                      placeholder="Ziel formulieren …"
+                      aria-label="Zieltext"
+                      wert={z.text}
+                      onChange={(text) => aendere(z.key, { text })}
+                      min={20}
+                      max={1000}
+                      required={false}
+                    />
+                  </div>
                 ) : (
                   <div className="text-sm font-s grow">{z.text}</div>
                 )}

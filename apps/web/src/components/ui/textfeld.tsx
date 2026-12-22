@@ -1,6 +1,14 @@
 'use client';
 
-import { useEffect, useId, useRef, type CSSProperties, type ReactNode } from 'react';
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ComponentProps,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
 import { grenzenText, textLage, zaehlerText } from './text';
 
 /**
@@ -22,6 +30,7 @@ export function ZaehlerFeld({
   hinweis,
   fussClass = 'row-between text-xs text-muted mt-1',
   required = true,
+  kurzSperrt = false,
   rows,
   placeholder,
   style,
@@ -41,6 +50,8 @@ export function ZaehlerFeld({
   hinweis?: ReactNode;
   fussClass?: string;
   required?: boolean;
+  /** Auch ein zu kurzer Text lässt sich nicht absenden (Entwürfe dürfen kurz sein). */
+  kurzSperrt?: boolean;
   rows?: number;
   placeholder?: string;
   style?: CSSProperties;
@@ -51,8 +62,8 @@ export function ZaehlerFeld({
   const feld = useRef<HTMLTextAreaElement>(null);
   const lage = textLage(wert, min, max);
   const zaehler = zaehlerText(lage, min, max);
-  const zuLang = lage.zuLang ? zaehler : '';
-  useEffect(() => feld.current?.setCustomValidity(zuLang), [zuLang]);
+  const fehler = lage.zuLang || (kurzSperrt && lage.zuKurz && wert) ? zaehler : '';
+  useEffect(() => feld.current?.setCustomValidity(fehler), [fehler]);
   return (
     <div>
       {label ? (
@@ -88,4 +99,19 @@ export function ZaehlerFeld({
       </div>
     </div>
   );
+}
+
+/**
+ * `ZaehlerFeld` mit eigenem Zustand für Formulare, die den Text nicht selbst
+ * brauchen. `vorgabe` gilt beim Öffnen: nur in Dialogen, die sich nach dem
+ * Speichern schließen.
+ */
+export function Freitextfeld({
+  vorgabe = '',
+  ...feld
+}: Omit<ComponentProps<typeof ZaehlerFeld>, 'wert' | 'onChange' | 'kurzSperrt'> & {
+  vorgabe?: string;
+}) {
+  const [wert, setWert] = useState(vorgabe);
+  return <ZaehlerFeld {...feld} wert={wert} onChange={setWert} kurzSperrt />;
 }

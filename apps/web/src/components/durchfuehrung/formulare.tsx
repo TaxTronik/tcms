@@ -8,6 +8,7 @@ import { Icon } from '../icon';
 import { useDateiAblage } from '../ui/ablage';
 import { DialogFormular } from '../ui/dialog';
 import { SubmitButton, useAktionsFormular, VerdeckteFelder, type Aktion } from '../ui/formular';
+import { Freitextfeld } from '../ui/textfeld';
 import { fmtGroesse, MAX_DATEI_BYTES } from './werte';
 
 function Meldung({ state }: { state: Ergebnis }) {
@@ -330,19 +331,14 @@ export function GegenzeichnenMitBefundDialog({
               defaultValue={vorschlagTitel}
             />
           </div>
-          <div>
-            <label className="label" htmlFor="fSachverhalt">
-              Sachverhalt <span className="text-muted text-xs">(mindestens 20 Zeichen)</span>
-            </label>
-            <textarea
-              id="fSachverhalt"
-              name="fSachverhalt"
-              className="input"
-              required
-              minLength={20}
-              defaultValue={vorschlagSachverhalt}
-            />
-          </div>
+          <Freitextfeld
+            id="fSachverhalt"
+            name="fSachverhalt"
+            label="Sachverhalt"
+            vorgabe={vorschlagSachverhalt}
+            min={20}
+            max={4000}
+          />
           <div className="g12" style={{ gap: 12 }}>
             <div className="gc-6">
               <label className="label" htmlFor="fKlasse">

@@ -18,6 +18,7 @@ import { Icon } from '@/components/icon';
 import { KlasseBadge } from '@/components/ui/badges';
 import { Leerzustand } from '@/components/ui/leer';
 import { Auswahlfeld } from '@/components/ui/auswahlfeld';
+import { Freitextfeld } from '@/components/ui/textfeld';
 import { KeinProgramm } from '@/components/tcms/kein-programm';
 import { TcmsKopf } from '@/components/tcms/kopf';
 import {
@@ -147,19 +148,15 @@ export default async function FeststellungenSeite({ params, searchParams }: Mand
           placeholder="z. B. Clearingkonto Klarna mit Restsaldo"
         />
       </div>
-      <div>
-        <label className="label-sm" htmlFor="f-sachverhalt">
-          Sachverhalt
-        </label>
-        <textarea
-          id="f-sachverhalt"
-          name="sachverhalt"
-          className="input"
-          required
-          minLength={20}
-          placeholder="Was wurde festgestellt? Wo, seit wann, in welchem Umfang?"
-        />
-      </div>
+      <Freitextfeld
+        id="f-sachverhalt"
+        name="sachverhalt"
+        label="Sachverhalt"
+        labelClass="label-sm"
+        min={20}
+        max={4000}
+        placeholder="Was wurde festgestellt? Wo, seit wann, in welchem Umfang?"
+      />
       <div className="g12" style={{ gap: 12 }}>
         <div className="gc-4">
           <Auswahlfeld
@@ -180,6 +177,7 @@ export default async function FeststellungenSeite({ params, searchParams }: Mand
             className="input"
             required
             minLength={2}
+            maxLength={200}
             placeholder="z. B. Hinweis Buchhaltung, Außenprüfung USt 2024"
           />
         </div>

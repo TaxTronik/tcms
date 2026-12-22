@@ -33,8 +33,9 @@ export function zaehlerText(lage: TextLage, min: number, max: number): string {
   return `${zahl(lage.laenge)} von höchstens ${zahl(max)} Zeichen`;
 }
 
-/** Zusatz am Feldnamen, z. B. „(30 bis 4.000 Zeichen)“. */
-export const grenzenText = (min: number, max: number) => `(${zahl(min)} bis ${zahl(max)} Zeichen)`;
+/** Zusatz am Feldnamen, z. B. „(30 bis 4.000 Zeichen)“, ohne Mindestlänge „(höchstens 4.000 Zeichen)“. */
+export const grenzenText = (min: number, max: number) =>
+  min > 0 ? `(${zahl(min)} bis ${zahl(max)} Zeichen)` : `(höchstens ${zahl(max)} Zeichen)`;
 
 /** Höchstlänge einer Begründung, wenn der Aufrufer nichts anderes nennt (engste Grenze des Vertrags). */
 export const BEGRUENDUNG_MAX = 2000;
