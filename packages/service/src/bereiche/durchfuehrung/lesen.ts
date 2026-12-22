@@ -80,6 +80,14 @@ const vorStand = (d: Date | null | undefined, ende: Date): Date | null =>
 
 type Nachweiszeile = Lage['d']['nachweise'][number];
 
+/** Gesperrt ab der Einreichung, offen nach einer Zurückweisung (`sperreNachweise`). */
+const NACHWEISE_GESPERRT: ReadonlySet<AnzeigeStatus> = new Set([
+  'ZUR_GEGENZEICHNUNG',
+  'OHNE_BEFUND',
+  'MIT_BEFUND',
+  'ENTFALLEN',
+]);
+
 /** Nachweis als Antwort: nur die Felder des Verweises und der Sperre (ADR 0001 §6). */
 export function nachweisAntwort(n: Nachweiszeile) {
   return {
@@ -234,6 +242,7 @@ async function gemeinsam(
   const zurueck = letztes('tcms.durchfuehrung.zurueckgewiesen');
   // Prüfrunde zum Stichtag: spätere Einreichungen überschreiben Person und Zeitpunkte.
   const z = historisch ? pruefrundeZumStand(d, [...imStand].reverse(), ende) : d;
+  const anzeige = statusAm(z, stand);
 
   // Inhalte nur, wenn die Durchführung zum Stichtag begonnen war (zuletzt
   // gespeicherte Fassung, Zwischenstände werden nicht versioniert).
@@ -280,7 +289,7 @@ async function gemeinsam(
     periodeBis: isoDatum(d.periodeBis),
     faelligAm: isoDatum(d.faelligAm),
     status: d.status,
-    anzeige: statusAm(z, stand),
+    anzeige,
     ausserplanmaessig: d.ausserplanmaessig,
     inhalt: inhaltMerkmal(d),
     fassung: fassungMerkmal(d),
@@ -317,7 +326,10 @@ async function gemeinsam(
     entfallenAm: isoN(historisch ? vorStand(d.entfallenAm, ende) : d.entfallenAm),
     createdAt: iso(d.createdAt),
     vorhandenZumStand: gabEs(d),
-    nachweise: nachweiseImStand.map(nachweisAntwort),
+    nachweise: nachweiseImStand.map((n) => ({
+      ...nachweisAntwort(n),
+      gesperrt: historisch ? NACHWEISE_GESPERRT.has(anzeige) : n.gesperrt,
+    })),
     nachweiseAusgeblendet: d.nachweise.length - nachweiseImStand.length,
     original: original ?? null,
     pruefung: pruefeEinreichung({

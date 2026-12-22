@@ -125,6 +125,7 @@ describe.skipIf(!AKTIV)('Rückblick: Prüfrunden einer Durchführung', () => {
         kontext: kurz(k.durchfuehrungen.find((d) => d.id === ziel.durchfuehrungId)!),
         kontrolle: kurz(kd.durchfuehrungen.find((d) => d.id === ziel.durchfuehrungId)!),
         detail: kurz(dd),
+        nachweise: dd.nachweise.map((n) => n.gesperrt),
         betrieb: k.kontrollen.find((x) => x.id === kontrolleId)!.betrieb,
         zeitraum: [ueberfaellig, ohneGegenzeichnung],
       };
