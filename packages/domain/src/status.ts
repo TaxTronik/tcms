@@ -96,8 +96,9 @@ export function statusAm(d: DurchfuehrungZeit, stand: Date): AnzeigeStatus {
   }
   if (d.status === 'ENTFALLEN' && vor(d.entfallenAm)) return 'ENTFALLEN';
   const zurueckgewiesen = () => (nachTag(stand, d.faelligAm) ? 'UEBERFAELLIG' : 'ZURUECKGEWIESEN');
-  if (d.status === 'ZURUECKGEWIESEN') {
-    // Zurückgewiesen ab der Zurückweisung, davor (ab der Einreichung) zur Gegenzeichnung.
+  if (d.status === 'ZURUECKGEWIESEN' || d.status === 'ENTFALLEN') {
+    // Zurückgewiesen ab der Zurückweisung, davor (ab der Einreichung) zur Gegenzeichnung;
+    // eine eingereichte Durchführung entfällt nur nach einer Zurückweisung.
     if (vor(d.zurueckgewiesenAm ?? d.eingereichtAm)) return zurueckgewiesen();
     if (vor(d.eingereichtAm)) return 'ZUR_GEGENZEICHNUNG';
   }

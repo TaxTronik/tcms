@@ -126,6 +126,23 @@ describe('Abgeleiteter Status nach Zurückweisung', () => {
     const frueh = { ...d, faelligAm: utc(2026, 10, 31) };
     expect(statusAm(frueh, utc(2026, 10, 13))).toBe('ZURUECKGEWIESEN');
   });
+  it('nach der Zurückweisung entfallen: davor zur Gegenzeichnung bzw. zurückgewiesen', () => {
+    const d = {
+      ...zurueck,
+      faelligAm: utc(2026, 10, 31),
+      status: 'ENTFALLEN' as const,
+      entfallenAm: new Date('2026-10-20T09:00:00Z'),
+    };
+    expect(statusAm(d, utc(2026, 10, 3))).toBe('IN_DURCHFUEHRUNG');
+    expect(statusAm(d, utc(2026, 10, 7))).toBe('ZUR_GEGENZEICHNUNG');
+    expect(statusAm(d, utc(2026, 10, 12))).toBe('ZURUECKGEWIESEN');
+    expect(statusAm(d, utc(2026, 10, 20))).toBe('ENTFALLEN');
+    // Altbestand ohne Zeitpunkt der Zurückweisung: zurückgewiesen ab der Einreichung.
+    expect(statusAm({ ...d, zurueckgewiesenAm: null }, utc(2026, 10, 7))).toBe('ZURUECKGEWIESEN');
+    // Ohne Einreichung entfallen: Es bleibt beim Stand nach Datum und Beginn.
+    const nie = { ...d, eingereichtAm: null, zurueckgewiesenAm: null };
+    expect(statusAm(nie, utc(2026, 10, 7))).toBe('IN_DURCHFUEHRUNG');
+  });
   it('Betriebsstand überspringt die eingereichte Durchführung bis zur Zurückweisung', () => {
     const aug = {
       id: 'a',
