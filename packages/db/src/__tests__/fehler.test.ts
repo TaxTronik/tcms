@@ -112,7 +112,10 @@ describe('transaktionsZeitlimit', () => {
     for (const e of [
       transaktionsZeitlimit(p2028(abgelaufen), 29_999, 30_000),
       transaktionsZeitlimit(p2028(), 30_000, 30_000),
+      // Mitten in einer Operation: Fehler der Sperre, von Prisma verpackt (`versiegele`).
+      transaktionsZeitlimit({ code: 'TRANSAKTION_ABGELAUFEN', meta: {} }, 29_999, 30_000),
     ]) {
+      expect(e).toBeInstanceOf(ZeitlimitFehler);
       expect(zeitlimitFehlercode(e)).toBe('TRANSAKTION_ABGELAUFEN');
     }
   });

@@ -173,7 +173,8 @@ nummer)`). Ereignisnummern laufen je Programm, nicht je Kanzlei:
   Meldung, ins Log nur der Code. Ebenso die beiden Zeitlimits von Prisma, die `mitTenant`
   aus dessen Sammelcode P2028 ableitet (`ZeitlimitFehler`): kein Platz oder keine Verbindung frei, bevor
   die Transaktion begann (`POOL_WARTEZEIT`, Überlast), und abgelaufenes
-  Transaktionslimit (`TRANSAKTION_ABGELAUFEN`, zurückgerollt). Jedes andere P2028 ist ein
+  Transaktionslimit (`TRANSAKTION_ABGELAUFEN`, zurückgerollt; auch mitten in einer Operation aus
+  mehreren Abfragen wie `include` oder `upsert`). Jedes andere P2028 ist ein
   Programmierfehler (etwa `tx` nach dem Ende der Transaktion) und bleibt `500`. Nicht gesetzt: `idle_in_transaction_session_timeout`
   (zwischen zwei Anweisungen begrenzt das Prisma-Limit, dessen ROLLBACK dann
   sofort läuft).
@@ -193,7 +194,11 @@ nummer)`). Ereignisnummern laufen je Programm, nicht je Kanzlei:
   nach 35 s auf (`query_timeout`, über dem höchsten `statement_timeout`). Eine
   Verbindung, auf der danach noch eine Anweisung offen ist, kommt nie in den Pool
   zurück: Ihre Transaktion könnte noch offen sein, und die nächste Anfrage bestätigte
-  deren Änderungen mit. `GET /v1/health` prüft neben dem Pool für `akteur_jti` auch den
+  deren Änderungen mit. Ist zuvor das Transaktionslimit abgelaufen (30 s), endet die Anfrage
+  mit `503 ZEITLIMIT`. Das ROLLBACK, das Prisma dann schickt, scheitert ebenfalls. Der Adapter
+  verwirft diesen Fehler: Er entsteht in einem Zeitgeber, niemand behandelt ihn, und Node
+  beendete den Prozess samt allen übrigen Anfragen. Die Datenbank rollt zurück, sobald die
+  Verbindung schließt. `GET /v1/health` prüft neben dem Pool für `akteur_jti` auch den
   Laufzeitpool (`pruefeLaufzeitpool`): Wird dort keine Verbindung frei, meldet es erst
   dann `fehler`, wenn seit 60 s (Transaktionslimit plus längste Anweisung) keine Antwort
   der Datenbank mehr kam – unter bloßer Überlast bleibt es `ok`.
