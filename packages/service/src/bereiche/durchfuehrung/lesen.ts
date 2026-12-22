@@ -40,9 +40,10 @@ import {
   vertraulichZumStand,
   wuerdigungZumStand,
 } from '../../kern/rueckrechnung';
+import { planZumStand, vorhandenZumStand } from '../../kern/rueckrechnung-plan';
 import type { DienstKontext } from '../../kontext';
 import { beteiligteVon, gleicheId, kannVertraulichLesen } from '../../rechte';
-import { zustaendigkeitsStand } from '../../kern/zustaendigkeit';
+import { gueltigerKontrollStand, zustaendigkeitsStand } from '../../kern/zustaendigkeit';
 import {
   antragMerkmal,
   ladeLage,
@@ -147,6 +148,8 @@ interface Gemeinsam {
   kontrolle: Kontrollaufgabe['kontrolle'];
   audit: { pos: number; at: Date; actorId: string | null; aktion: string; detail: unknown }[];
   ende: Date;
+  /** Durchführung derselben Kontrolle, die es zum Stichtag schon gab (Regel wie im Plan). */
+  gabEs: (d: Parameters<typeof vorhandenZumStand>[0]) => boolean;
   personen: Set<string>;
   /** Entfallen-Antrag bzw. -Freigabe zum Stichtag (antragstellende Person); Kanzlei-Sicht. */
   entfallenVon: string | null;
@@ -204,6 +207,16 @@ async function gemeinsam(
   // Audit-Zeitstempel sind echte Zeit (auditGrenze, kern/zeit.ts).
   const grenze = auditGrenze(stand, heute).getTime();
   const imStand = audit.filter((e) => e.at.getTime() <= grenze);
+  const spaetereDerKontrolle = await ladeSpaetereEintraege(
+    ctx.tx,
+    [lage.programmId],
+    { historisch, auditEnde: auditGrenze(stand, heute) },
+    { typ: 'Kontrolle', ids: [d.kontrolleId] },
+  );
+  const { spaeterAngelegt } = planZumStand(spaetereDerKontrolle.get(d.kontrolleId) ?? []);
+  const kontrolleGalt = !!gueltigerKontrollStand(d.kontrolle.staende, stand, heute);
+  const gabEs: Gemeinsam['gabEs'] = (x) =>
+    kontrolleGalt && vorhandenZumStand(x, ende, spaeterAngelegt);
   const letztes = (aktion: string) => imStand.find((e) => e.aktion === aktion) ?? null;
   // Einreichung und Zurückweisung setzen die Mandantenbestätigung zurück.
   // Nur eine Bestätigung aus der zum Stichtag laufenden Prüfrunde anzeigen.
@@ -301,7 +314,7 @@ async function gemeinsam(
     entfallenBegruendung: entfallen.begruendung,
     entfallenAm: isoN(historisch ? vorStand(d.entfallenAm, ende) : d.entfallenAm),
     createdAt: iso(d.createdAt),
-    vorhandenZumStand: !(d.ausserplanmaessig && d.createdAt.getTime() > ende.getTime()),
+    vorhandenZumStand: gabEs(d),
     nachweise: nachweiseImStand.map(nachweisAntwort),
     nachweiseAusgeblendet: d.nachweise.length - nachweiseImStand.length,
     original: original ?? null,
@@ -360,6 +373,7 @@ async function gemeinsam(
     kontrolle,
     audit: imStand,
     ende,
+    gabEs,
     personen,
     entfallenVon: entfallen.von,
     zustaendig: zk,
@@ -384,6 +398,22 @@ function rechteZumStand(
 ) {
   return rechteFlags(durchfuehrungsRechte({ ...lage.rechteLage, historisch, name }));
 }
+
+/** Felder einer verwandten Durchführung: Status zum Stichtag und ob es sie damals schon gab. */
+const KURZFELDER = {
+  id: true,
+  periodeLabel: true,
+  periodeBis: true,
+  faelligAm: true,
+  status: true,
+  ausserplanmaessig: true,
+  begonnenAm: true,
+  eingereichtAm: true,
+  zurueckgewiesenAm: true,
+  abgeschlossenAm: true,
+  entfallenAm: true,
+  createdAt: true,
+} as const;
 
 /**
  * Kontrolldurchführung in der Kanzlei (S8): Detail inkl. Nachweise, Verlauf
@@ -476,11 +506,14 @@ export async function ladeDurchfuehrung(
       periodeVon: { lt: d.periodeVon },
       nachtragZuId: null,
     },
+    select: KURZFELDER,
     orderBy: [{ periodeVon: 'desc' }, { id: 'desc' }],
-    take: 3,
+    // Historisch erst nach dem Ausblenden später angelegter begrenzen.
+    take: historisch ? undefined : 3,
   });
   const nachtraegeRoh = await ctx.tx.durchfuehrung.findMany({
     where: { nachtragZuId: d.id, kontrolleId: d.kontrolleId },
+    select: KURZFELDER,
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
   });
   const kurz = (x: (typeof letzteRoh)[number]) => ({
@@ -560,10 +593,8 @@ export async function ladeDurchfuehrung(
     nachtragZuId: d.nachtragZuId,
     feststellungen,
     risiken,
-    letzte: letzteRoh
-      .filter((x) => !(x.ausserplanmaessig && x.createdAt.getTime() > g.ende.getTime()))
-      .map(kurz),
-    nachtraege: nachtraegeRoh.filter((x) => x.createdAt.getTime() <= g.ende.getTime()).map(kurz),
+    letzte: letzteRoh.filter(g.gabEs).slice(0, 3).map(kurz),
+    nachtraege: nachtraegeRoh.filter(g.gabEs).map(kurz),
     verlauf,
     beteiligte: lage.beteiligte,
     rechte: rechteZumStand(lage, historisch, namen.name),

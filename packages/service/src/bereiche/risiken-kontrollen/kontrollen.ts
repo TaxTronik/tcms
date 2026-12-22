@@ -347,7 +347,7 @@ export async function frequenzAbweichungEntscheiden(
       ];
       let neuplanung: KontrolleGeaendert['neuplanung'] = null;
       if (vorher.frequenz.turnus !== ziel.turnus) {
-        neuplanung = await planeDurchfuehrungenNeu(tx, {
+        const plan = await planeDurchfuehrungenNeu(tx, {
           programmId: k.programmId,
           kontrolleId: k.id,
           code: k.code,
@@ -357,15 +357,12 @@ export async function frequenzAbweichungEntscheiden(
           turnusNachher: ziel.turnus,
           heute: heuteDatum(ctx.uhr),
           zeitpunkt,
+          anlass: 'Frequenzabweichung freigegeben',
         });
-        if (neuplanung)
-          protokolle.push({
-            aktion: 'tcms.kontrolle.neu_geplant',
-            objektTyp: 'Kontrolle',
-            objektId: k.id,
-            programmId: k.programmId,
-            detail: { ...neuplanung, anlass: 'Frequenzabweichung freigegeben' },
-          });
+        if (plan) {
+          neuplanung = plan.neuplanung;
+          protokolle.push(plan.protokoll);
+        }
       }
       return { wert: ergebnis(k.id, neu, ziel, neuplanung), protokoll: protokolle };
     }),
@@ -413,7 +410,7 @@ export async function frequenzAbweichungAufheben(
       ];
       let neuplanung: KontrolleGeaendert['neuplanung'] = null;
       if (vorher.frequenz.turnus !== nachher.frequenz.turnus) {
-        neuplanung = await planeDurchfuehrungenNeu(tx, {
+        const plan = await planeDurchfuehrungenNeu(tx, {
           programmId: k.programmId,
           kontrolleId: k.id,
           code: k.code,
@@ -423,15 +420,12 @@ export async function frequenzAbweichungAufheben(
           turnusNachher: nachher.frequenz.turnus,
           heute: heuteDatum(ctx.uhr),
           zeitpunkt,
+          anlass: 'Frequenzabweichung aufgehoben',
         });
-        if (neuplanung)
-          protokolle.push({
-            aktion: 'tcms.kontrolle.neu_geplant',
-            objektTyp: 'Kontrolle',
-            objektId: k.id,
-            programmId: k.programmId,
-            detail: { ...neuplanung, anlass: 'Frequenzabweichung aufgehoben' },
-          });
+        if (plan) {
+          neuplanung = plan.neuplanung;
+          protokolle.push(plan.protokoll);
+        }
       }
       return { wert: ergebnis(k.id, neu, nachher.frequenz, neuplanung), protokoll: protokolle };
     }),

@@ -177,7 +177,7 @@ const durchfuehrungSicht = z
     schluessel: z.boolean(),
     /**
      * Nur im historischen Stand `true`: am Stichtag geplant, später durch eine Neuplanung
-     * entfernt; aus deren Audit zurückgerechnet (Fälligkeit und Inhalt aus dem damals
+     * entfernt; aus deren Audit zurückgerechnet (Periode, Fälligkeit; Inhalt aus dem damals
      * gültigen Kontrollstand). `id` ist dann keine Durchführungs-ID: Ein Detail gibt es nicht.
      */
     entfernt: z.boolean(),

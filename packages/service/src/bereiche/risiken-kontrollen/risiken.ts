@@ -546,16 +546,11 @@ async function bewerte(
           turnusNachher: jetzt.frequenz.turnus,
           heute,
           zeitpunkt,
+          anlass: `Neubewertung ${risiko.code}`,
         });
         if (plan) {
-          neuplanungen.push(plan);
-          protokolle.push({
-            aktion: 'tcms.kontrolle.neu_geplant',
-            objektTyp: 'Kontrolle',
-            objektId: k.id,
-            programmId: programm.id,
-            detail: { ...plan, anlass: `Neubewertung ${risiko.code}` },
-          });
+          neuplanungen.push(plan.neuplanung);
+          protokolle.push(plan.protokoll);
         }
       }
     }

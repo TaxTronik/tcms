@@ -712,23 +712,19 @@ export async function vorgeschlagenesRisikoAufnehmen(
               turnusNachher: nachher.frequenz.turnus,
               heute,
               zeitpunkt,
+              anlass,
             });
             if (plan) {
+              const { turnusVorher, turnusNachher, entfernt, angelegt } = plan.neuplanung;
               neuGeplant.push({
                 code: kk.code,
-                vorher: plan.turnusVorher,
-                nachher: plan.turnusNachher,
-                entfernt: plan.entfernt.length,
-                angelegt: plan.angelegt.length,
+                vorher: turnusVorher,
+                nachher: turnusNachher,
+                entfernt: entfernt.length,
+                angelegt: angelegt.length,
               });
-              anzahlDurchf += plan.angelegt.length;
-              protokolle.push({
-                aktion: 'tcms.kontrolle.neu_geplant',
-                objektTyp: 'Kontrolle',
-                objektId: bestehend.id,
-                programmId: programm.id,
-                detail: { ...plan, anlass },
-              });
+              anzahlDurchf += angelegt.length;
+              protokolle.push(plan.protokoll);
             }
           }
           continue;

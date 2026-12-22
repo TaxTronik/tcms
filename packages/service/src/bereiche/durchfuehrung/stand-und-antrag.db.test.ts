@@ -294,10 +294,11 @@ describe.skipIf(!AKTIV)('Durchführung: gesehener Stand und Entfallen-Antrag', (
         turnusNachher: 'QUARTALSWEISE',
         heute,
         zeitpunkt: addTage(heute, 0),
+        anlass: 'Test',
       }),
     );
-    expect(r?.entfernt).toContain('Dezember 2026');
-    expect(r?.entfernt).not.toContain('November 2026');
+    expect(r?.neuplanung.entfernt).toContain('Dezember 2026');
+    expect(r?.neuplanung.entfernt).not.toContain('November 2026');
     expect(await zeile(dez)).toBeNull();
     const bleibt = await zeile(nov);
     expect([bleibt?.status, bleibt?.entfallenBegruendung]).toEqual(['GEPLANT', BEGRUENDUNG]);

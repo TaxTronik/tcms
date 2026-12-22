@@ -94,6 +94,7 @@ export async function wirksamkeitszeitraumFortsetzen(
 
       const abschnittAb = addTage(wirksamBis, 1);
       const neuplanungen: WirksamkeitszeitraumFortgesetzt['neuplanungen'] = [];
+      const neuGeplant: Protokoll[] = [];
       for (const k of kontrollen) {
         const stand = k.staende[0];
         if (!stand) continue;
@@ -102,7 +103,7 @@ export async function wirksamkeitszeitraumFortsetzen(
           await aktuelleRisikenDerKontrolle(tx, k.id, zeitpunkt),
           programm.erklaerungsTurnus,
         );
-        const neuplanung = await planeDurchfuehrungenNeu(tx, {
+        const plan = await planeDurchfuehrungenNeu(tx, {
           programmId: programm.id,
           kontrolleId: k.id,
           code: k.code,
@@ -112,10 +113,13 @@ export async function wirksamkeitszeitraumFortsetzen(
           turnusNachher: frequenz.turnus,
           heute,
           zeitpunkt,
+          anlass: 'Wirksamkeitszeitraum fortgesetzt',
           // Eine erst nach dem bisherigen Ende angelegte Kontrolle ab ihrer Anlage.
           abschnittAb: k.aktivAb > abschnittAb ? tagAlsDatum(isoDatum(k.aktivAb)) : abschnittAb,
         });
-        if (neuplanung) neuplanungen.push(neuplanung);
+        if (!plan) continue;
+        neuplanungen.push(plan.neuplanung);
+        neuGeplant.push(plan.protokoll);
       }
       const protokoll: Protokoll[] = [
         {
@@ -131,13 +135,7 @@ export async function wirksamkeitszeitraumFortsetzen(
             durchfuehrungen: neuplanungen.reduce((n, x) => n + x.angelegt.length, 0),
           },
         },
-        ...neuplanungen.map((x) => ({
-          aktion: 'tcms.kontrolle.neu_geplant',
-          objektTyp: 'Kontrolle',
-          objektId: x.kontrolleId,
-          programmId: programm.id,
-          detail: { ...x, anlass: 'Wirksamkeitszeitraum fortgesetzt' },
-        })),
+        ...neuGeplant,
       ];
       return {
         wert: {

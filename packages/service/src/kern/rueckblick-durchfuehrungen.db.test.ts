@@ -4,7 +4,9 @@
 // =============================================================================
 
 import { randomUUID } from 'node:crypto';
+import { isoDatum, katalogRisiko } from '@tcms/domain';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { ladeDurchfuehrung } from '../bereiche/durchfuehrung/lesen';
 import { haengeNachweisAn } from '../bereiche/durchfuehrung/operationen';
 import {
   BEGRUENDUNG,
@@ -16,7 +18,34 @@ import {
   frequenzAbweichungBeantragen,
   frequenzAbweichungEntscheiden,
 } from '../bereiche/risiken-kontrollen/kontrollen';
-import { am, dienst, rueckblick, SPAETER, unterschiede, VORHER } from './rueckblick-testhilfe';
+import {
+  bewerteNeu,
+  btVon,
+  durchfuehrungId,
+  hbVon,
+  im,
+  kontext,
+  lies,
+  richteEin,
+  type Ablauf,
+} from '../bereiche/risiken-kontrollen/__tests__/ablauf';
+import { wirksamkeitszeitraumFortsetzen } from '../bereiche/risiken-kontrollen/zeitraum';
+import {
+  erfasseFeststellung,
+  legeMassnahmeAn,
+  legeNachkontrolleAn,
+  schalteFeststellungWeiter,
+} from '../bereiche/feststellungen-ereignisse/feststellungen';
+import {
+  am,
+  DANACH,
+  dienst,
+  rueckblick,
+  SPAETER,
+  STAND,
+  unterschiede,
+  VORHER,
+} from './rueckblick-testhilfe';
 
 describe.skipIf(process.env['DB_TESTS'] !== '1')('Rückblick: Durchführungen', () => {
   let p: Programm;
@@ -141,5 +170,126 @@ describe.skipIf(process.env['DB_TESTS'] !== '1')('Rückblick: Durchführungen', 
       );
     });
     await pruefe();
+  });
+
+  describe('nachgeplant und fortgesetzt', () => {
+    const CODE = 'K-EC-19';
+    let w: Ablauf;
+    let nachkontrolleId: string;
+    /** Fachliche und Audit-Zeit gemeinsam stellen. */
+    const um = <T>(iso: string, fn: () => Promise<T>) =>
+      am(iso, () => {
+        w.stelle(iso);
+        return fn();
+      });
+
+    beforeAll(async () => {
+      w = await am('2026-01-10T09:00:00Z', () =>
+        richteEin({
+          am: '2026-01-10',
+          stichtag: '2026-01-31',
+          ab: '2026-02-01',
+          bis: '2026-12-31',
+        }),
+      );
+      // Monatlich statt jährlich: Die verstrichenen Monate sind ab dem 16.10. nachgeplant.
+      await um(VORHER, async () => {
+        await bewerteNeu(w, 'EC-ERT-02', { s: 'H', w: 'HAEUFIG', r: 3, gt: 'FF' });
+        nachkontrolleId = await legeNachkontrolle();
+      });
+    }, 60_000);
+
+    const legeNachkontrolle = async () => {
+      const { id: feststellungId } = await im(w, btVon(w), (ctx) =>
+        erfasseFeststellung(ctx, {
+          mandantId: w.mandant,
+          titel: 'Restsaldo Clearingkonto',
+          sachverhalt: 'Clearingkonto mit Restsaldo seit August.',
+          quelle: 'HINWEIS',
+          quelleText: 'Hinweis',
+          klasse: 'HINWEIS',
+          schwere: 'GERING',
+          auswirkung: 'NEIN',
+        }),
+      );
+      const zu = { mandantId: w.mandant, feststellungId };
+      await im(w, btVon(w), (ctx) =>
+        legeMassnahmeAn(ctx, {
+          ...zu,
+          beschreibung: 'Konto abstimmen',
+          verantwortlich: { id: w.hb, art: 'KANZLEI' },
+          frist: '2026-11-30',
+        }),
+      );
+      for (const von of ['ERFASST', 'IN_WUERDIGUNG'] as const)
+        await im(w, btVon(w), (ctx) => schalteFeststellungWeiter(ctx, { ...zu, von }));
+      const { id: kontrolleId } = await lies(w, (tx) =>
+        tx.kontrolle.findFirstOrThrow({ where: { code: CODE } }),
+      );
+      const nk = await im(w, hbVon(w), (ctx) =>
+        legeNachkontrolleAn(ctx, { ...zu, kontrolleId, faelligAm: '2026-11-30' }),
+      );
+      return nk.durchfuehrungId;
+    };
+    const planAm = async (stand: string) =>
+      (await um(DANACH, () => kontext(w, stand))).durchfuehrungen
+        .filter((d) => d.code === CODE)
+        .map((d) => `${d.periodeLabel}:${isoDatum(d.faelligAm)}:${d.anzeige}`);
+
+    it('entfernte nachgeplante Perioden behalten im Rückblick ihre Fälligkeit', async () => {
+      const vorher = await planAm(STAND);
+      expect(vorher).toContain('Januar 2026:2026-12-15:FAELLIG');
+      const { s, w: wk, r: reichweite, gt } = katalogRisiko('EC-ERT-02')!;
+      await um(SPAETER, () => bewerteNeu(w, 'EC-ERT-02', { s, w: wk, r: reichweite, gt }));
+      expect((await planAm('2026-10-20')).map((x) => x.split(':')[0])).toContain(
+        'Geschäftsjahr 2026',
+      );
+      expect(await planAm(STAND)).toEqual(vorher);
+    }, 60_000);
+
+    it('Einzeldetail und Plan nennen dieselben Durchführungen als vorhanden', async () => {
+      // Wieder monatlich (andere Durchführungen derselben Perioden) und Zeitraum fortgesetzt.
+      await um('2026-10-20T12:00:00Z', async () => {
+        await bewerteNeu(w, 'EC-ERT-02', { s: 'H', w: 'HAEUFIG', r: 3, gt: 'FF' });
+        await im(w, hbVon(w), (ctx) =>
+          wirksamkeitszeitraumFortsetzen(ctx, {
+            mandantId: w.mandant,
+            bisher: '2026-12-31',
+            wirksamBis: '2027-02-28',
+          }),
+        );
+      });
+      const heute = await lies(w, (tx) =>
+        tx.durchfuehrung.findMany({
+          where: { kontrolle: { code: { in: [CODE, 'K-EC-01'] } } },
+          select: { id: true, periodeLabel: true },
+          orderBy: { id: 'asc' },
+        }),
+      );
+      const imPlan = new Set(
+        (await um(DANACH, () => kontext(w, STAND))).durchfuehrungen.map((d) => d.id),
+      );
+      const detail = (id: string, stand?: string) =>
+        um(DANACH, () =>
+          im(w, btVon(w), (ctx) =>
+            ladeDurchfuehrung(ctx, { mandantId: w.mandant, durchfuehrungId: id, stand }),
+          ),
+        );
+      const vorhanden = [];
+      for (const d of heute)
+        vorhanden.push([d.periodeLabel, (await detail(d.id, STAND)).vorhandenZumStand]);
+      expect(vorhanden).toEqual(heute.map((d) => [d.periodeLabel, imPlan.has(d.id)]));
+      expect(new Set(vorhanden.map(([, x]) => x))).toEqual(new Set([true, false]));
+      expect((await detail(heute[0]!.id)).vorhandenZumStand).toBe(true);
+      // Vor der Anlage der Kontrolle gab es auch ihre ersten Durchführungen nicht.
+      const erste = await durchfuehrungId(w, 'K-EC-01', 'Februar 2026');
+      expect(imPlan.has(erste)).toBe(true);
+      expect((await um(DANACH, () => kontext(w, '2026-01-09'))).durchfuehrungen).toEqual([]);
+      expect((await detail(erste, '2026-01-09')).vorhandenZumStand).toBe(false);
+      // Ebenso die vorherigen Durchführungen im Detail.
+      const { letzte } = await detail(nachkontrolleId, STAND);
+      expect(letzte.filter((d) => !imPlan.has(d.id))).toEqual([]);
+      expect((await detail(nachkontrolleId)).letzte).toHaveLength(3);
+    }, 60_000);
   });
 });

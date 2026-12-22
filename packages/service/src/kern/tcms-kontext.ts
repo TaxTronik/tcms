@@ -63,7 +63,6 @@ import {
   type GrundelementStatus,
   type Klasse,
   type Normanker,
-  type Periode,
   type PhasenInfo,
   type Pruflast,
   type RisikoBewertung,
@@ -94,7 +93,7 @@ import {
   type FruehereEintraege,
   type SpaetereEintraege,
 } from './rueckrechnung';
-import { planZumStand } from './rueckrechnung-plan';
+import { planZumStand, vorhandenZumStand, type EntferntePeriode } from './rueckrechnung-plan';
 import { beschreibungZumStand, zielFreigabeZumStand } from './rueckrechnung-programm';
 import {
   risikoFreigabeZumStand,
@@ -618,13 +617,14 @@ type ProgrammRoh = Prisma.TcmsProgrammGetPayload<{ include: typeof PROGRAMM_INHA
 type KontrolleRoh = ProgrammRoh['kontrollen'][number];
 
 /**
- * Zeile einer später entfernten geplanten Durchführung (sie war unberührt): Periode aus dem
- * Audit der Neuplanung, Fälligkeit wie bei der Planung aus dem Kontrollstand.
+ * Zeile einer später entfernten geplanten Durchführung (sie war unberührt): Periode und
+ * Fälligkeit aus dem Audit der Neuplanung; nennt es keine Fälligkeit (Altbestand), wie bei der
+ * Planung aus dem Kontrollstand.
  */
 function entfernteDurchfuehrung(
   kontrolleId: string,
   stand: KontrolleRoh['staende'][number],
-  p: Periode,
+  p: EntferntePeriode,
 ): KontrolleRoh['durchfuehrungen'][number] {
   return {
     id: `${kontrolleId}:${p.label}`,
@@ -632,7 +632,7 @@ function entfernteDurchfuehrung(
     periodeLabel: p.label,
     periodeVon: p.von,
     periodeBis: p.bis,
-    faelligAm: addTage(p.bis, stand.faelligNachTagen),
+    faelligAm: p.faelligAm ?? addTage(p.bis, stand.faelligNachTagen),
     status: 'GEPLANT',
     ausserplanmaessig: false,
     anlass: null,
@@ -916,10 +916,7 @@ function berechne(
         )
       : k.durchfuehrungen;
     for (const d of zeilen) {
-      if (
-        d.createdAt.getTime() > ende.getTime() &&
-        (d.ausserplanmaessig || plan.spaeterAngelegt.has(d.periodeLabel))
-      ) {
+      if (!vorhandenZumStand(d, ende, plan.spaeterAngelegt)) {
         ausgeblendet++;
         continue;
       }

@@ -13,6 +13,7 @@ import type { Prisma, Tx } from '@tcms/db';
 import {
   addTage,
   brutto,
+  isoDatum,
   leiteFrequenzAb,
   nachTag,
   type Frequenz,
@@ -22,6 +23,7 @@ import {
   type Turnus,
 } from '@tcms/domain';
 import type { KontrollNeuplanung } from '@tcms/contract';
+import type { Protokoll } from '../../audit';
 import { gleicheAbweichung } from '../../kern/abweichung';
 import { geplanteDurchfuehrung, gleichePlanAb } from '../../kern/planung';
 import { konflikt, sperreDurchfuehrungen } from './gemeinsam';
@@ -256,6 +258,10 @@ export async function planungshorizont(
  * Planungshorizont. Ohne Wirksamkeitszeitraum wird nichts geplant (wie im Seed).
  * `abschnittAb` ist der erste Tag eines fortgesetzten Abschnitts: Liegt er vor
  * morgen, entstehen auch dessen schon verstrichene Perioden.
+ *
+ * Den Eintrag `tcms.kontrolle.neu_geplant` protokolliert die aufrufende Operation. Er
+ * nennt, was der Rückblick braucht (`planZumStand`): die entfernten Perioden mit ihrer
+ * Fälligkeit und die angelegten.
  */
 export async function planeDurchfuehrungenNeu(
   tx: Tx,
@@ -269,9 +275,11 @@ export async function planeDurchfuehrungenNeu(
     turnusNachher: Turnus;
     heute: Date;
     zeitpunkt: Date;
+    /** Grund der Neuplanung für das Protokoll. */
+    anlass: string;
     abschnittAb?: Date;
   },
-): Promise<KontrollNeuplanung | null> {
+): Promise<{ neuplanung: KontrollNeuplanung; protokoll: Protokoll } | null> {
   const programm = await tx.tcmsProgramm.findUnique({
     where: { id: a.programmId },
     select: { id: true, wirksamAb: true, wirksamBis: true },
@@ -324,7 +332,7 @@ export async function planeDurchfuehrungenNeu(
     });
   }
   if (weg.length === 0 && neu.length === 0) return null;
-  return {
+  const neuplanung: KontrollNeuplanung = {
     kontrolleId: a.kontrolleId,
     code: a.code,
     turnusVorher: a.turnusVorher,
@@ -332,6 +340,20 @@ export async function planeDurchfuehrungenNeu(
     entfernt: weg.map((d) => d.periodeLabel),
     angelegt: neu.map((p) => p.label),
     behalten: behalten.map((d) => d.periodeLabel),
-    bis: horizont.toISOString().slice(0, 10),
+    bis: isoDatum(horizont),
+  };
+  return {
+    neuplanung,
+    protokoll: {
+      aktion: 'tcms.kontrolle.neu_geplant',
+      objektTyp: 'Kontrolle',
+      objektId: a.kontrolleId,
+      programmId: a.programmId,
+      detail: {
+        ...neuplanung,
+        faelligkeiten: Object.fromEntries(weg.map((d) => [d.periodeLabel, isoDatum(d.faelligAm)])),
+        anlass: a.anlass,
+      },
+    },
   };
 }

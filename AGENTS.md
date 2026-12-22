@@ -42,7 +42,7 @@ für KI-Werkzeuge.
   Ende des Wirksamkeitszeitraums; `rueckrechnung-risiken.ts`: Freigabe,
   Übersteuerungen, Vorschlagsgrund; `rueckrechnung-programm.ts`: Ziele,
   CMS-Beschreibung; `rueckrechnung-plan.ts`: Durchführungsplan vor einer
-  Neuplanung oder Fortsetzung; `empfaenger.ts`: Empfänger einer
+  Neuplanung oder Fortsetzung, `vorhandenZumStand` je Durchführung; `empfaenger.ts`: Empfänger einer
   Freigabe – je eine Regel für Kontext, Listen und Details). Überschreibt eine
   Aktion einen Zustand ohne eigenen Zeitpunkt, nennt ihr Audit den Stand davor
   (nur IDs, Status, Zeitpunkte), und sie steht in `AKTIONEN`; Altbestand ohne

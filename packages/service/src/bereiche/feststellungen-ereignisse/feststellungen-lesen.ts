@@ -43,6 +43,7 @@ import {
   verwerfenAntragZumStand,
   wuerdigungZumStand,
 } from '../../kern/rueckrechnung';
+import { vorhandenZumStand } from '../../kern/rueckrechnung-plan';
 import { auditGrenze, heuteDatum, leseStand, tagesende } from '../../kern/zeit';
 import type { DienstKontext } from '../../kontext';
 import { beteiligteVon, kannVertraulichLesen } from '../../rechte';
@@ -434,8 +435,9 @@ export async function ladeFeststellung(
   const p153 = p153ZumStand(f, ende, p153Frueher);
 
   // Zum Stichtag verknüpfte Nachkontrolle (eine neue ersetzt sie; Regel wie im Kontext).
-  const gabEs = (d: { ausserplanmaessig: boolean; createdAt: Date }) =>
-    !(d.ausserplanmaessig && d.createdAt.getTime() > ende.getTime());
+  // Nachkontrollen sind außerplanmäßig, eine Neuplanung legt sie nicht an.
+  const gabEs = (d: Parameters<typeof vorhandenZumStand>[0]) =>
+    vorhandenZumStand(d, ende, new Set());
   let nk = f.nachkontrolle;
   if (nk && !gabEs(nk)) {
     const verknuepft = await tx.durchfuehrung.findMany({
