@@ -233,6 +233,21 @@ export function alsZeitlimit(e: unknown): unknown {
 const alsDienstfehler = (e: unknown): unknown => alsZeitlimit(alsEingabefehler(e));
 
 /**
+ * Optionen der Transaktion eines Akteurs: Mit Bezug auf einen Mandanten zählt sie zu dessen
+ * Plätzen (`Poolgrenzen.jeTeil`), damit ein Mandant nicht alle Plätze der Kanzlei belegt.
+ * Kein Zugriffsschutz; den Zugang prüfen `pruefeZugang` und die Rechtefunktionen.
+ */
+export function plaetzeVon(akteur: Akteur): Pick<TenantOptionen, 'teilId'> {
+  const teilId =
+    akteur.art === 'MANDANT'
+      ? akteur.mandantId
+      : akteur.art === 'KANZLEI'
+        ? akteur.mandant?.id
+        : undefined;
+  return teilId === undefined ? {} : { teilId };
+}
+
+/**
  * Führt `fn` in genau einer Transaktion im Tenant des Akteurs aus (ADR 0001
  * §4). Der Tenant kommt ausschließlich aus dem Akteur, nie aus der Eingabe.
  */
@@ -245,7 +260,10 @@ export async function imDienst<T>(
   // Vor der Transaktion: Ein Systemakteur öffnet für Personenoperationen keine.
   const a = personAkteur(akteur);
   try {
-    return await mitTenant(a.tenantId, (tx) => fn({ tx, akteur: a, ...ports }), opts);
+    return await mitTenant(a.tenantId, (tx) => fn({ tx, akteur: a, ...ports }), {
+      ...plaetzeVon(a),
+      ...opts,
+    });
   } catch (e) {
     throw alsDienstfehler(e);
   }

@@ -652,6 +652,23 @@ describe('Schritt 7: Mandantenbindung (ADR §3.3)', () => {
     expect(t.tenants).toEqual([TENANT]);
   });
 
+  it('zählt die Transaktion zum Mandanten des Akteurs, ohne Mandantenbezug nur zur Kanzlei', async () => {
+    const t = routenAufbau();
+    const als = async (z: string, c: ReturnType<typeof claims>) => {
+      const req = { m: 'GET', p: z, b: bodySha256(new Uint8Array()) } as const;
+      expect(
+        (await bestaetigtSenden(t.app, { ziel: z, roheClaims: { ...c, req } })).status,
+        z,
+      ).toBe(200);
+    };
+    const ohneCli = claims();
+    delete ohneCli.cli;
+    await als(ziel(MANDANT), claims());
+    await als(ziel(MANDANT, 'portal'), mandantClaims(MANDANT));
+    await als('/v1/ich', ohneCli);
+    expect(t.teile).toEqual([MANDANT, MANDANT, undefined]);
+  });
+
   it('auch Admins brauchen cli für Mandantenpfade', async () => {
     const t = routenAufbau();
     const c = claims({ rol: { adm: true, bt: true } });

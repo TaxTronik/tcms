@@ -20,7 +20,8 @@ const AKTIV = process.env['DB_TESTS'] === '1';
 const ANFRAGEN = 10;
 
 describe.skipIf(!AKTIV)('Portfolio unter Last', () => {
-  const client = AKTIV ? erzeugeClient(process.env['DATABASE_URL'], { max: 3 }) : null;
+  // Fünf Verbindungen: drei Plätze je Kanzlei, zwei für Listen (Tor), einer für die kleine Anfrage.
+  const client = AKTIV ? erzeugeClient(process.env['DATABASE_URL'], { max: 5 }) : null;
   afterAll(() => client?.$disconnect());
 
   it('zehn Portfolios und eine kleine Anfrage: alle beantwortet, höchstens zwei zugleich', async () => {

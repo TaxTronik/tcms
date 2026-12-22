@@ -77,7 +77,7 @@ async function starte() {
     codes: erzeugeCodeSchluessel(konfiguration.codeSchluessel),
     jti,
     daten: {
-      mitTenant: (tenantId, fn) => mitTenant(tenantId, fn),
+      mitTenant,
       // Beide Pools: Dieser meldet „ok", sobald die Datenbank neue Verbindungen
       // annimmt, auch wenn der Pool der Fachanfragen blockiert ist.
       ping: async () => {

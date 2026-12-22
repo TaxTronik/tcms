@@ -40,6 +40,8 @@ export interface Aufbau {
   log: Record<string, LogWert>[];
   logRoh: string[];
   tenants: string[];
+  /** Mandant, zu dessen Plätzen die Transaktion zählt, je Aufruf von `mitTenant`. */
+  teile: (string | undefined)[];
   jti: JtiSpeicher;
   jtiAufrufe: string[];
   pings: number[];
@@ -51,6 +53,7 @@ export function aufbau(
   const log: Record<string, LogWert>[] = [];
   const logRoh: string[] = [];
   const tenants: string[] = [];
+  const teile: (string | undefined)[] = [];
   const jtiAufrufe: string[] = [];
   const pings: number[] = [];
   const speicher = over.jti ?? new SpeicherJti();
@@ -61,8 +64,9 @@ export function aufbau(
     },
   };
   const daten: Datenzugriff = over.daten ?? {
-    mitTenant: async (tenantId, fn) => {
+    mitTenant: async (tenantId, fn, opts) => {
       tenants.push(tenantId);
+      teile.push(opts.teilId);
       return fn({ tenantId });
     },
     ping: async () => {
@@ -91,7 +95,7 @@ export function aufbau(
   // Jede Antwort dieser App gegen den Vertrag prüfen (Endpunktregister, vertrag.ts);
   // die Prüftabelle entsteht aus denselben Routen wie die App.
   mitVertragspruefung(app, baueRoutentabelle(deps, { schreibe: () => undefined }));
-  return { app, log, logRoh, tenants, jti, jtiAufrufe, pings };
+  return { app, log, logRoh, tenants, teile, jti, jtiAufrufe, pings };
 }
 
 export function claims(over: Partial<AkteurClaims> = {}): AkteurClaims {

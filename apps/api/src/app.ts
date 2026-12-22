@@ -42,6 +42,7 @@ import {
   ZEITLIMIT_MELDUNG,
   zeitlimitFehlercode,
 } from '@tcms/db';
+import { plaetzeVon } from '@tcms/service';
 import { Hono, type Context } from 'hono';
 import { ZodError } from 'zod';
 import { ClientAbbruch, kuendigtBodyAn, leseBodyRoh, pruefeContentLength } from './body';
@@ -68,7 +69,8 @@ import { pruefeZiel, roheAnfrage } from './ziel';
  * braucht keinen Tenant.
  */
 export interface Datenzugriff<Tx = unknown> {
-  mitTenant<T>(tenantId: string, fn: (tx: Tx) => Promise<T>): Promise<T>;
+  /** `opts.teilId`: Mandant, zu dessen Plätzen die Transaktion zählt (`Poolgrenzen`). */
+  mitTenant<T>(tenantId: string, fn: (tx: Tx) => Promise<T>, opts: { teilId?: string }): Promise<T>;
   ping(): Promise<void>;
 }
 
@@ -234,17 +236,20 @@ export function erzeugeApp<Tx = unknown>(deps: AppDeps<Tx>): Hono<{ Bindings: Bi
     const laufe = () => {
       if (route.mandantenListe) felder.torMs = Math.round(performance.now() - vorDemTor);
       const jetzt = deps.uhr.jetzt();
-      return deps.daten.mitTenant(akteur.tenantId, (tx) =>
-        route.handler({
-          tx,
-          akteur,
-          params: treffer.params,
-          body: eingabe,
-          query,
-          requestId,
-          jetzt,
-          abbruch,
-        }),
+      return deps.daten.mitTenant(
+        akteur.tenantId,
+        (tx) =>
+          route.handler({
+            tx,
+            akteur,
+            params: treffer.params,
+            body: eingabe,
+            query,
+            requestId,
+            jetzt,
+            abbruch,
+          }),
+        plaetzeVon(akteur),
       );
     };
     //     Ein 409 trägt genau die Konfliktgründe des Registereintrags (sonst 500).

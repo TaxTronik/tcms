@@ -12,6 +12,7 @@ export {
   keinPersonenVerzeichnis,
   normalisiereAkteur,
   personAkteur,
+  plaetzeVon,
   systemAkteur,
   ZEITZONE,
   type DienstKontext,
