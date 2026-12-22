@@ -12,6 +12,7 @@ import { mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEMO_IDS, DEMO_TENANT_ID } from '@tcms/db/demo';
 import { mitTenant } from '@tcms/db';
@@ -41,6 +42,10 @@ vi.mock('next/navigation', () => ({
   },
 }));
 
+// Stichtagsauswahl und Filter brauchen den Router; für die Liste ohne Belang.
+vi.mock('@/components/tcms/kopf', () => ({ TcmsKopf: () => null }));
+vi.mock('@/components/feststellungen/filter', () => ({ FeststellungFilter: () => null }));
+
 const ablage = mkdtempSync(join(tmpdir(), 'tcms-fest-ablage-'));
 process.env['TCMS_STORAGE_DIR'] = ablage;
 
@@ -50,6 +55,9 @@ const { legeFolgenAn, erledigeFolge } = await import('./ereignisse');
 const { landHinzufuegen } = await import('./laender');
 const { setzeVertraulich } = await import('./feststellungen');
 const { ladeFeststellungDetail } = await import('../feststellungen-daten');
+const { default: Feststellungsliste } = await import(
+  '@/app/staff/clients/[id]/tcms/feststellungen/page'
+);
 const { GET: anlageHolen } = await import('@/app/staff/clients/[id]/tcms/ereignisse/anlage/route');
 
 const als = (personId: string) => {
@@ -57,6 +65,20 @@ const als = (personId: string) => {
 };
 const imDemo = <T>(fn: Parameters<typeof mitTenant<T>>[1]) => mitTenant(DEMO_TENANT_ID, fn);
 const T = DEMO_IDS.outdoor;
+
+/** Kennzeichen „vertraulich" einer Feststellung in der gerenderten Liste. */
+async function kennzeichen(nummer: string, stand?: string): Promise<string[]> {
+  const html = renderToStaticMarkup(
+    await Feststellungsliste({
+      params: Promise.resolve({ id: T }),
+      searchParams: Promise.resolve(stand ? { stand } : {}),
+    }),
+  );
+  const zeile = html.split('<tr').find((z) => z.includes(`>${nummer}</a>`)) ?? '';
+  return [...zeile.matchAll(/<span class="badge-gray"[^>]*>(?:<svg.*?<\/svg>)? ?([^<]*)<\/span>/g)]
+    .map((m) => m[1]!)
+    .filter((text) => text.includes('vertraulich'));
+}
 
 async function umleitungVon(p: Promise<unknown>): Promise<string> {
   try {
@@ -280,8 +302,12 @@ describe.skipIf(!AKTIV)('Demo feststellungen-ereignisse gegen PostgreSQL', () =>
     als(DEMO_IDS.thomas);
     const d = await ladeFeststellungDetail(T, f.id, '2026-10-16');
     expect(d).toEqual({ maskiert: true, id: f.id, nummer: 'F-2026-004' });
-    fd.set('wert', '0');
+    // Beteiligte sehen im Rückblick den Wert zum Stichtag und den abweichenden heutigen.
     als(DEMO_IDS.anna);
+    expect(await kennzeichen('F-2026-004')).toEqual(['vertraulich']);
+    expect(await kennzeichen('F-2026-004', '2026-10-15')).toEqual(['heute: vertraulich']);
+    fd.set('wert', '0');
     expect((await setzeVertraulich(null, fd))?.ok).toMatch(/aufgehoben/);
+    expect(await kennzeichen('F-2026-004', '2026-10-15')).toEqual([]);
   });
 });

@@ -160,6 +160,8 @@ export type FeststellungListenZeile =
       auswirkung: 'JA' | 'NEIN' | 'UNKLAR';
       status: FeststellungStatus;
       vertraulich: boolean;
+      /** Heutiger Wert; weicht nur im historischen Stand von `vertraulich` ab. */
+      vertraulichAktuell: boolean;
       p153: P153Stand | null;
       p153Offen: boolean;
       verwerfenOffen: boolean;
@@ -239,6 +241,7 @@ export async function ladeFeststellungListe(
       auswirkung: f.auswirkung,
       status: f.status,
       vertraulich: f.vertraulich,
+      vertraulichAktuell: f.vertraulichAktuell,
       p153: f.p153 ? p153(f.p153) : null,
       p153Offen: f.p153Offen,
       verwerfenOffen: f.verwerfenOffen,

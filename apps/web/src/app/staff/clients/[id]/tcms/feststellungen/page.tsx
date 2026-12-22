@@ -24,6 +24,7 @@ import {
   FeststellungStatusBadge,
   P153Badge,
   VertraulichBadge,
+  VertraulichStand,
 } from '@/components/feststellungen/badges';
 import { FormDialog } from '@/components/feststellungen/dialog';
 import { FeststellungFilter } from '@/components/feststellungen/filter';
@@ -353,9 +354,12 @@ export default async function FeststellungenSeite({ params, searchParams }: Mand
                         >
                           {f.titel}
                         </Link>
-                        {f.vertraulich ? (
+                        {f.vertraulich || f.vertraulichAktuell ? (
                           <span style={{ marginLeft: 6 }}>
-                            <VertraulichBadge />
+                            <VertraulichStand
+                              vertraulich={f.vertraulich}
+                              aktuell={f.vertraulichAktuell}
+                            />
                           </span>
                         ) : null}
                         {f.verwerfenOffen ? (
