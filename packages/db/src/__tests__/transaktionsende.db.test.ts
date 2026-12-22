@@ -10,6 +10,8 @@
 // Transaktion mehr die Datenbank – nicht vor der Rückgabe der Verbindung (dort
 // liefe sie einzeln bestätigt und ohne Tenant), nicht danach (dort liefe sie in
 // der nächsten Transaktion, womöglich eines anderen Tenants).
+// Und eine Verbindung, deren Transaktion die Datenbank nicht beendet hat, kommt
+// nie zurück in den Pool.
 // =============================================================================
 
 import { randomUUID } from 'node:crypto';
@@ -34,6 +36,8 @@ describe.skipIf(!AKTIV)('Nachzügler einer beendeten Transaktion (FP-A3-09)', ()
   let c: PrismaClient;
   /** Anweisungen in der Reihenfolge, in der `pg` sie annimmt. */
   let anweisungen: string[] = [];
+  /** Diese Anweisung weist der Server ab und behält die abgebrochene Transaktion. */
+  let abweisen: string | null = null;
   beforeEach(() => {
     c = erzeugeClient(process.env['DATABASE_URL'], { max: 1 });
     anweisungen = [];
@@ -42,8 +46,15 @@ describe.skipIf(!AKTIV)('Nachzügler einer beendeten Transaktion (FP-A3-09)', ()
       this: pg.Client,
       ...a: unknown[]
     ) {
-      anweisungen.push((a[0] as { text: string }).text.trim());
-      return query.apply(this, a);
+      const { text } = a[0] as { text: string };
+      anweisungen.push(text.trim());
+      if (text !== abweisen) return query.apply(this, a);
+      const antwort = query.call(this, 'SELECT 1 / 0') as Promise<unknown>;
+      // Fehler und Bereitschaft kommen in zwei Paketen: Hier ist immer schon beides da.
+      return antwort.catch(async (e: unknown) => {
+        await vi.waitFor(() => expect(this).toHaveProperty('readyForQuery', true));
+        throw e;
+      });
     } as never);
   });
   afterEach(async () => {
@@ -129,6 +140,20 @@ describe.skipIf(!AKTIV)('Nachzügler einer beendeten Transaktion (FP-A3-09)', ()
     expect(await c.akteurJti.count({ where: { jti } })).toBe(0);
     expect(nachRollback()).toEqual([]);
   });
+
+  it.each(['COMMIT', 'ROLLBACK'])(
+    'weist die Datenbank das %s ab, kommt die Verbindung nicht zurück in den Pool',
+    async (ende) => {
+      const lauf = (tx: Tx) =>
+        ende === 'COMMIT' ? pid(tx) : Promise.reject(new Error('fachliche Abweisung'));
+      const verbindung = await mitTenant(randomUUID(), pid, { client: c });
+      abweisen = ende; // im Betrieb: ein Abbruch genau in diesem Augenblick (pg_cancel_backend)
+      expect(await fehlerVon(mitTenant(randomUUID(), lauf, { client: c }))).toBeInstanceOf(Error);
+      abweisen = null;
+      // Sonst scheiterte die nächste Anfrage an der abgebrochenen Transaktion (25P02).
+      expect(await mitTenant(randomUUID(), pid, { client: c })).not.toBe(verbindung);
+    },
+  );
 
   it.each(['COMMIT', 'ROLLBACK'])(
     'nach %s weist der Adapter jede Abfrage ab: vor der Antwort, vor der Rückgabe und danach',

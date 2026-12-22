@@ -31,6 +31,7 @@
 
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash } from 'node:crypto';
+import type { EventEmitter } from 'node:events';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { Prisma, PrismaClient } from '@prisma/client';
 
@@ -190,10 +191,10 @@ function versiegele(
       if (abfrage.sql === 'COMMIT') beende(false);
       if (abfrage.sql !== 'ROLLBACK') return executeRaw(abfrage);
       beende(performance.now() >= ablauf);
-      // Scheitert das ROLLBACK, ist die Verbindung tot oder ohne Antwort: Ihre
-      // Rückgabe schließt sie (`PoolAdapter`), und die Datenbank rollt selbst zurück.
-      // Den Fehler behandelte niemand, denn nach dem Limit schickt Prisma das ROLLBACK
-      // aus einem Zeitgeber: Node beendete den ganzen Prozess.
+      // Scheitert das ROLLBACK (Verbindung tot, ohne Antwort oder Anweisung abgebrochen),
+      // schließt die Rückgabe die Verbindung (`PoolAdapter`), und die Datenbank rollt
+      // selbst zurück. Den Fehler behandelte niemand, denn nach dem Limit schickt Prisma
+      // das ROLLBACK aus einem Zeitgeber: Node beendete den ganzen Prozess.
       return executeRaw(abfrage).catch(() => 0);
     });
   for (const abschluss of ['commit', 'rollback'] as const) {
@@ -297,11 +298,13 @@ interface Anmeldung {
 }
 
 /**
- * Adapter, der eine Verbindung mit offener Anweisung nie in den Pool
- * zurückgibt. Nach `query_timeout` verwirft `pg` auch das eingereihte ROLLBACK,
- * Prisma gibt die Verbindung aber trotzdem frei: Meldete sich die Datenbank
- * danach wieder, liefe die nächste Anfrage in der noch offenen Transaktion und
- * bestätigte deren Änderungen mit. Transaktionen gibt er nur versiegelt heraus.
+ * Adapter, der eine Verbindung mit offener Anweisung oder Transaktion nie in den
+ * Pool zurückgibt. Nach `query_timeout` verwirft `pg` auch das eingereihte
+ * ROLLBACK, Prisma gibt die Verbindung aber trotzdem frei: Meldete sich die
+ * Datenbank danach wieder, liefe die nächste Anfrage in der noch offenen
+ * Transaktion und bestätigte deren Änderungen mit. Bricht die Datenbank COMMIT
+ * oder ROLLBACK selbst ab (`pg_cancel_backend`), scheiterte die nächste Anfrage an
+ * der abgebrochenen Transaktion (25P02). Transaktionen gibt er nur versiegelt heraus.
  *
  * Vor der Verbindung nimmt eine Transaktion von `mitTenant` ihre Plätze (erst je
  * Teil, dann je Tenant) und gibt sie mit der Verbindung zurück, wie auch immer
@@ -346,11 +349,22 @@ class PoolAdapter extends PrismaPg {
 
   override async connect() {
     const adapter = await super.connect();
-    adapter.underlyingDriver().on('release', (_fehler, verbindung) => {
+    const pool = adapter.underlyingDriver();
+    /** Verbindungen, die laut letzter Antwort der Datenbank in einer Transaktion sind. */
+    const inTransaktion = new WeakSet<object>();
+    pool.on('connect', (verbindung) => {
+      // Vor `pg` selbst, das beim Ende einer Abfrage die Verbindung schon zurückgeben kann.
+      const { connection } = verbindung as unknown as { connection: EventEmitter };
+      connection.prependListener('readyForQuery', ({ status }: { status: string }) => {
+        if (status === 'I') inTransaktion.delete(verbindung);
+        else inTransaktion.add(verbindung);
+      });
+    });
+    pool.on('release', (_fehler, verbindung) => {
       // `readyForQuery` (pg) ist erst nach der letzten Antwort der Datenbank wahr.
-      if ((verbindung as { readyForQuery?: boolean }).readyForQuery === true) {
-        this.letzteAntwort = performance.now();
-      } else {
+      const beantwortet = (verbindung as { readyForQuery?: boolean }).readyForQuery === true;
+      if (beantwortet) this.letzteAntwort = performance.now();
+      if (!beantwortet || inTransaktion.has(verbindung)) {
         void verbindung.end(); // schließt den Socket; der Pool entfernt sie danach
       }
     });
