@@ -51,7 +51,7 @@ export function geplanteDurchfuehrung(
   };
 }
 
-export function gleichePeriode(a: Spanne, b: Spanne): boolean {
+function gleichePeriode(a: Spanne, b: Spanne): boolean {
   return (
     a.periodeVon.getTime() === b.periodeVon.getTime() &&
     a.periodeBis.getTime() === b.periodeBis.getTime()

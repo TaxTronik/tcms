@@ -13,7 +13,6 @@ export {
 } from './programm-beschreibung/einrichtung';
 export {
   abschnitteSha256,
-  abschnittSha256,
   fordereBeschreibungsfreigabeAn,
   gibBeschreibungZurReview,
   ladeBeschreibung,
