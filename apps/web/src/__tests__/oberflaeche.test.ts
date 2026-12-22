@@ -7,6 +7,8 @@
 //                  Server Actions aus `server/actions/`), weder Datenbank noch
 //                  Dienstkern noch Node-Module. Vom Vertrag nur `basis` (ohne
 //                  Importe).
+//   Formulare      Absenden, Dialoge, Betrags- und Datumsfelder nur über die
+//                  gemeinsamen Bausteine (`components/ui`).
 //   Actions        Jede exportierte Server Action ('use server') bildet zuerst
 //                  den Akteur der angemeldeten Person (Sitzung), bevor sie den
 //                  Dienst oder die Datenbank aufruft. Ausnahmen begründet in
@@ -177,6 +179,103 @@ describe('Client-Grenze', () => {
       'node:fs',
     ])
       expect(serverModul(m), m).toBe(true);
+  });
+});
+
+// -----------------------------------------------------------------------------
+// Formularbausteine (Befunde 32–35, 57, 58, 65, 67)
+// -----------------------------------------------------------------------------
+
+/** Verstöße gegen die Bausteinregeln in einer Datei, je „Zeile Regel“. */
+function formularVerstoesse(pfad: string, q: ts.SourceFile): string[] {
+  const out: string[] = [];
+  const melde = (n: ts.Node, regel: string) =>
+    out.push(`${pfad}:${q.getLineAndCharacterOfPosition(n.getStart(q)).line + 1} ${regel}`);
+  const besuche = (n: ts.Node): void => {
+    if (ts.isIdentifier(n) && n.text === 'useActionState' && pfad !== 'components/ui/formular.tsx')
+      melde(n, 'useActionState statt useAktionsFormular/AktionsForm');
+    if (ts.isStringLiteral(n) && /^key(down|up|press)$/.test(n.text))
+      melde(n, 'eigener Tastatur-Listener statt Ebene/Modal');
+    if (
+      ts.isPropertyAccessExpression(n) &&
+      n.name.text === 'length' &&
+      ts.isCallExpression(n.expression) &&
+      ts.isPropertyAccessExpression(n.expression.expression) &&
+      n.expression.expression.name.text === 'trim' &&
+      pfad.startsWith('components/') &&
+      pfad !== 'components/ui/text.ts'
+    )
+      melde(n, 'trim().length statt textLage');
+    if (ts.isJsxOpeningElement(n) || ts.isJsxSelfClosingElement(n)) {
+      const name = n.tagName.getText(q);
+      const attribute = new Map(
+        n.attributes.properties
+          .filter(ts.isJsxAttribute)
+          .map((a) => [
+            a.name.getText(q),
+            a.initializer && ts.isStringLiteral(a.initializer) ? a.initializer.text : null,
+          ]),
+      );
+      const typ = attribute.get('type');
+      if (name === 'dialog' && pfad !== 'components/ui/dialog.tsx')
+        melde(n, '<dialog> statt Ebene/Modal');
+      if (attribute.get('role') === 'dialog') melde(n, 'role="dialog" statt Ebene/Modal');
+      if (name === 'input' && typ === 'number') melde(n, 'type="number"');
+      if (name === 'input' && (typ === 'date' || typ === 'month') && !attribute.has('min'))
+        melde(n, `type="${typ}" ohne min`);
+      if (name === 'textarea' && attribute.has('maxLength'))
+        melde(n, 'maxLength am mehrzeiligen Feld kürzt still');
+    }
+    ts.forEachChild(n, besuche);
+  };
+  besuche(q);
+  return out;
+}
+
+/** Ausnahmen mit Begründung (Datei und Regel, ohne Zeile). */
+const FORMULAR_AUSNAHMEN: Record<string, string> = {
+  'components/profil/profil-formular.tsx type="number"':
+    'B2B-Anteil in ganzen Prozent (0–100), kein Betrag',
+};
+
+describe('Formularbausteine', () => {
+  const ohneZeile = (v: string) => v.replace(/:\d+ /, ' ');
+
+  it('Formulare, Dialoge und Felder nutzen die gemeinsamen Bausteine', () => {
+    const alle = QUELLEN.flatMap((d) => formularVerstoesse(d.pfad, d.quelle));
+    expect(alle.filter((v) => !(ohneZeile(v) in FORMULAR_AUSNAHMEN))).toEqual([]);
+    expect(alle.map(ohneZeile).sort()).toEqual(Object.keys(FORMULAR_AUSNAHMEN).sort());
+  });
+
+  it('Freitexte werden in den Server Actions nie gekürzt', () => {
+    const treffer = QUELLEN.filter((d) =>
+      /^server\/(actions\/|.*-daten\.ts$)/.test(d.pfad),
+    ).flatMap((d) => [...d.text.matchAll(/\.trim\(\)\s*\.(slice|substring)\(/g)].map(() => d.pfad));
+    expect(treffer).toEqual([]);
+  });
+
+  it('der Wächter erkennt die alten Muster (Selbsttest)', () => {
+    const probe = ts.createSourceFile(
+      'probe.tsx',
+      `const [s, a] = useActionState(f, null);
+       window.addEventListener('keydown', f);
+       const n = text.trim().length;
+       const x = <div role="dialog"><input type="number" /><input type="date" /><input type="month" min="1900-01" />
+       <textarea maxLength={4000} /><dialog /></div>;`,
+      ts.ScriptTarget.Latest,
+      true,
+      ts.ScriptKind.TSX,
+    );
+    expect(formularVerstoesse('components/probe.tsx', probe).map(ohneZeile)).toEqual([
+      'components/probe.tsx useActionState statt useAktionsFormular/AktionsForm',
+      'components/probe.tsx eigener Tastatur-Listener statt Ebene/Modal',
+      'components/probe.tsx trim().length statt textLage',
+      'components/probe.tsx role="dialog" statt Ebene/Modal',
+      'components/probe.tsx type="number"',
+      'components/probe.tsx type="date" ohne min',
+      'components/probe.tsx maxLength am mehrzeiligen Feld kürzt still',
+      'components/probe.tsx <dialog> statt Ebene/Modal',
+    ]);
   });
 });
 

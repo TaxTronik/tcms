@@ -14,7 +14,9 @@ import {
   type Geschaeftsprofil,
   type LagerArt,
 } from '@tcms/domain';
+import { FRUEHESTER_MONAT } from '@tcms/contract/basis';
 import { Icon } from '../icon';
+import { Betragsfeld } from '../ui/betragsfeld';
 
 // =============================================================================
 // Formular für das Geschäftsprofil P1–P12 (Einrichtungsassistent Schritt 2 und
@@ -270,18 +272,17 @@ export function TextChips({
   );
 }
 
-function ZahlFeld({
+/** Obergrenze der Beträge im Geschäftsprofil laut Vertrag. */
+const MAX_PROFIL_EUR = 1e12;
+
+function BetragZeile({
   label,
   wert,
   onChange,
-  einheit = '€',
-  max,
 }: {
   label: string;
   wert: number;
   onChange: (n: number) => void;
-  einheit?: string;
-  max?: number;
 }) {
   const id = useId();
   return (
@@ -290,18 +291,15 @@ function ZahlFeld({
         {label}
       </label>
       <span className="row-s shrink0">
-        <input
+        <Betragsfeld
           id={id}
-          type="number"
-          className="input mono"
-          style={{ width: 160, textAlign: 'right' }}
-          min={0}
-          max={max}
-          step={1}
-          value={Number.isFinite(wert) ? wert : 0}
-          onChange={(e) => onChange(e.target.value === '' ? 0 : Number(e.target.value))}
+          max={MAX_PROFIL_EUR}
+          breite={160}
+          style={{ textAlign: 'right' }}
+          wert={wert}
+          onWert={(n) => onChange(n ?? 0)}
         />
-        <span className="text-sm text-muted">{einheit}</span>
+        <span className="text-sm text-muted">€</span>
       </span>
     </div>
   );
@@ -389,6 +387,7 @@ export function ProfilFormular({
                 </select>
                 <input
                   type="month"
+                  min={FRUEHESTER_MONAT}
                   className="input"
                   style={{ width: 'auto' }}
                   title="Beginn"
@@ -699,6 +698,7 @@ export function ProfilFormular({
               {p.p9.ossSeit != null ? (
                 <input
                   type="month"
+                  min={FRUEHESTER_MONAT}
                   className="input"
                   style={{ width: 'auto' }}
                   aria-label="OSS seit"
@@ -735,17 +735,17 @@ export function ProfilFormular({
         </Frage>
         <Frage {...F('p10')}>
           <div className="col-s">
-            <ZahlFeld
+            <BetragZeile
               label="Vorjahresumsatz"
               wert={p.p10.vorjahresumsatzEur}
               onChange={(n) => setze('p10', { vorjahresumsatzEur: n })}
             />
-            <ZahlFeld
+            <BetragZeile
               label="EU-Fernverkäufe Vorjahr"
               wert={p.p10.euFernverkaeufeVorjahrEur}
               onChange={(n) => setze('p10', { euFernverkaeufeVorjahrEur: n })}
             />
-            <ZahlFeld
+            <BetragZeile
               label="EU-Fernverkäufe laufendes Jahr"
               wert={p.p10.euFernverkaeufeLfdEur}
               onChange={(n) => setze('p10', { euFernverkaeufeLfdEur: n })}

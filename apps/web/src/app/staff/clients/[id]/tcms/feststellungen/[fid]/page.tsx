@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { p153HatFrist } from '@tcms/contract';
+import { MAX_BETRAG_EUR, p153HatFrist } from '@tcms/contract';
 import {
   ANZEIGE_LABEL,
   AUSWIRKUNG_BADGE,
@@ -24,6 +24,7 @@ import {
 } from '@tcms/domain';
 import { Icon } from '@/components/icon';
 import { GtBadge, KlasseBadge, StatusBadge } from '@/components/ui/badges';
+import { Betragsfeld } from '@/components/ui/betragsfeld';
 import { AktionsForm, SubmitButton } from '@/components/ui/client';
 import { Leerzustand } from '@/components/ui/leer';
 import { TcmsKopf } from '@/components/tcms/kopf';
@@ -529,11 +530,13 @@ export default async function FeststellungDetailSeite({
                         <label className="label-sm" htmlFor="e-betrag">
                           Geschätzte Auswirkung (€)
                         </label>
-                        <input
+                        <Betragsfeld
                           id="e-betrag"
                           name="auswirkungEur"
-                          className="input"
-                          inputMode="decimal"
+                          min={-MAX_BETRAG_EUR}
+                          max={MAX_BETRAG_EUR}
+                          wert={null}
+                          leerErlaubt
                           placeholder="z. B. 1.234,56 · leer = zu klären"
                         />
                       </div>
