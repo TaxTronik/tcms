@@ -312,6 +312,67 @@ describe.skipIf(!AKTIV)('Grenze gleichzeitiger Transaktionen (FP-A8-04)', () => 
         await h.ende();
       }
     });
+
+    it('Nachzügler einer beendeten äußeren warten, auch solange eine innere noch läuft', async () => {
+      const tenant = randomUUID();
+      const h = halter();
+      let beendet!: () => void;
+      const ende = new Promise<void>((r) => (beendet = r));
+      let gestartet!: Promise<void>;
+      await mitTenant(
+        tenant,
+        async (tx) => {
+          await ping(tx);
+          void h.starte('innere', tenant, { client: c }); // überdauert die äußere
+          await vi.waitFor(() => expect(h.begonnen).toHaveLength(1));
+          gestartet = ende.then(() => {
+            for (let i = 0; i < 6; i++) void h.starte('Nachzügler', tenant, { client: c });
+          });
+        },
+        { client: c },
+      );
+      beendet();
+      await gestartet;
+      try {
+        await vi.waitFor(() => expect(h.begonnen).toHaveLength(2));
+        await mitTenant(randomUUID(), ping, { client: c, maxWaitMs: 1_000 });
+        expect(h.begonnen).toHaveLength(2);
+      } finally {
+        await h.ende();
+      }
+      expect(h.begonnen).toHaveLength(7);
+      await pruefeAllePlaetzeFrei(tenant);
+    });
+
+    it('aus einer offenen inneren heraus wartet keiner, auch wenn die äußere beendet ist', async () => {
+      const tenant = randomUUID();
+      const opts = { client: c, teilId: randomUUID(), maxWaitMs: 500 }; // ein Platz
+      let beendet!: () => void;
+      const ende = new Promise<void>((r) => (beendet = r));
+      let innere!: Promise<unknown>;
+      await mitTenant(
+        tenant,
+        async (tx) => {
+          await ping(tx);
+          await new Promise<void>((begonnen) => {
+            innere = mitTenant(
+              tenant,
+              async (innen) => {
+                await ping(innen);
+                begonnen();
+                await ende;
+                await mitTenant(tenant, ping, opts);
+              },
+              opts,
+            );
+          });
+        },
+        opts,
+      );
+      beendet();
+      await innere;
+      await pruefeAllePlaetzeFrei(tenant);
+    });
   });
 
   describe('Transaktion ohne mitTenant im Callback', () => {

@@ -285,10 +285,13 @@ interface Anmeldung {
   frist: number;
   /** Höchstdauer der Transaktion in ms. */
   limit: number;
-  /** Aus einer noch offenen Transaktion heraus aufgerufen: wartet nie auf einen Platz. */
-  verschachtelt: boolean;
-  /** Offene Transaktionen des äußersten Aufrufs und aller darin verschachtelten. */
-  kette: { offen: number };
+  /** Offen, solange die Transaktion ihre Plätze hält. */
+  stand: { offen: boolean };
+  /**
+   * Stände der Transaktionen, aus deren Callback der Aufruf kommt. Ist eine davon noch
+   * offen, wartet er nie auf einen Platz.
+   */
+  aeussere: { offen: boolean }[];
   /** Beginn des Callbacks (`performance.now()`), vorher `null`. */
   begonnen: number | null;
 }
@@ -325,16 +328,17 @@ class PoolAdapter extends PrismaPg {
 
   /** Plätze eines Aufrufs von `mitTenant` und ihre Rückgabe. */
   private async nimmPlaetze(a: Anmeldung): Promise<() => void> {
+    const verschachtelt = a.aeussere.some((s) => s.offen);
     const nimm = (plaetze: Plaetze, schluessel: string) =>
-      plaetze.nimm(schluessel, a.frist, a.verschachtelt);
+      plaetze.nimm(schluessel, a.frist, verschachtelt);
     const gibTeil = a.teil === null ? null : await nimm(this.jeTeil, a.teil);
     const gibTenant = await nimm(this.jeTenant, a.tenant).catch((e: unknown) => {
       gibTeil?.();
       throw e;
     });
-    a.kette.offen += 1;
+    a.stand.offen = true;
     return () => {
-      a.kette.offen -= 1;
+      a.stand.offen = false;
       gibTenant();
       gibTeil?.();
     };
@@ -731,7 +735,8 @@ export function erzeugeKontext(k: KontextKonfiguration) {
    * Datenbank sie ab (`zeitlimits`); wird kein Platz (`Poolgrenzen`) oder keine
    * Verbindung frei oder läuft das Transaktionslimit ab, wirft `mitTenant`
    * `ZeitlimitFehler`. Ein Aufruf aus einer offenen Transaktion heraus wartet
-   * nicht auf einen Platz: Der könnte an ihr selbst hängen.
+   * nicht auf einen Platz: Der könnte an ihr selbst hängen. Sind sie und
+   * jede äußere beendet, wartet er wie jeder andere.
    */
   async function mitTenant<T>(
     tenantId: string,
@@ -745,14 +750,14 @@ export function erzeugeKontext(k: KontextKonfiguration) {
     const client = opts.client ?? laufzeitClient();
     await stelleLaufzeitRolleSicher(client);
     const aussen = anmeldungen.getStore();
-    const kette = aussen && aussen.kette.offen > 0 ? aussen.kette : { offen: 0 };
     const anmeldung: Anmeldung = {
       tenant,
       teil: teilId && `${tenant}|${teilId}`,
       frist: performance.now() + grenzen.verbindung,
       limit: grenzen.transaktion,
-      verschachtelt: kette.offen > 0,
-      kette,
+      stand: { offen: false },
+      // Nur die Stände, nicht die Aufrufe selbst: So bleibt kein beendeter Aufruf erreichbar.
+      aeussere: aussen ? [aussen.stand, ...aussen.aeussere].filter((s) => s.offen) : [],
       begonnen: null,
     };
     const transaktion = () =>
