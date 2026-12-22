@@ -16,7 +16,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 
 const WURZEL = fileURLToPath(new URL('../../../../', import.meta.url));
 const SKRIPT = join(WURZEL, 'scripts/simuliere-image.sh');
@@ -124,6 +124,8 @@ describe('simuliere-image.sh: Wahl der Datenbank', () => {
 });
 
 describe.skipIf(!DB_AKTIV)('simuliere-image.sh: eigene Datenbank (Test-Cluster)', () => {
+  // Jeder Fall legt eine Datenbank an und führt tcms-migrate zweimal aus.
+  vi.setConfig({ testTimeout: 60_000 });
   const env = { ...simUmgebung, TCMS_SIM_PASSWOERTER_DANACH: 'entwicklung' };
   const ALS_APP =
     'PGHOST="$TCMS_SIM_PGHOST" PGPORT="$TCMS_SIM_PGPORT" PGUSER=tcms_app PGPASSWORD="$SIM_APP_PW" ' +

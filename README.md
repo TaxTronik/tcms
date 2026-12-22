@@ -116,6 +116,9 @@ schreibgeschützt ansehen.
 Unterschieden mit Exit 2 (CI verlangt nach den Migrationen einen leeren Abgleich). Neue Migrationen
 entstehen von Hand: Ausgabe in `packages/db/prisma/migrations/<Zeitstempel>_<name>/migration.sql`
 übernehmen, für neue Tabellen Eigentümer, RLS, Policy und Rechte ergänzen, dann `pnpm db:deploy`.
+Der bisherige Dienst läuft beim Einspielen weiter: Eine Migration, die mehrere Tabellen sperrt, sperrt
+sie zuerst gemeinsam mit kurzer Wartezeit und neuem Versuch (Muster `20261221050000_rls_tenant_je_abfrage`),
+sonst verklemmt sie sich mit laufenden Anfragen und bricht ab.
 `prisma migrate dev` ist hier nicht vorgesehen: Es braucht eine Schattendatenbank, die `tcms_owner`
 nicht anlegen darf (P3014), und spielt den Entwurf ohne diese Ergänzungen sofort ein.
 

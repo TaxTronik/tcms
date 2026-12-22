@@ -13,12 +13,39 @@
 -- (alle), Rollen (PUBLIC) und Grants bleiben unverändert. Betroffen ist jede
 -- Tabelle mit der Policy tcms_tenant. Neue Tabellen legen die Policy in dieser
 -- Form an; betrieb/pruefung.sql und rls.db.test.ts verlangen sie.
+--
+-- Sperren: ALTER POLICY sperrt jede Tabelle bis zum Ende der Migration, und der
+-- bisherige Dienst läuft beim Rollout weiter. Braucht eine seiner Transaktionen
+-- noch eine schon gesperrte Tabelle, verklemmen sich beide (40P01, die Migration
+-- bricht ab). Deshalb sperrt die Migration zuerst alle Tabellen: Dauert das
+-- Warten auf eine länger als 500 ms, gibt sie alle wieder frei und beginnt neu,
+-- höchstens zwei Minuten lang. "Mandant" und "TcmsProgramm" kommen zuerst: Dort
+-- beginnt fast jede Anfrage, neue warten also, ohne selbst etwas zu halten.
 -- =============================================================================
 
 DO $rls$
 DECLARE
+  tabellen text;
   t name;
+  bis CONSTANT timestamptz := pg_catalog.clock_timestamp() + interval '2 minutes';
 BEGIN
+  SELECT pg_catalog.string_agg(pg_catalog.format('%I', c.relname), ', '
+           ORDER BY c.relname NOT IN ('Mandant', 'TcmsProgramm'), c.relname)
+    INTO tabellen
+    FROM pg_catalog.pg_policy p
+    JOIN pg_catalog.pg_class c ON c.oid = p.polrelid
+    JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'public' AND p.polname = 'tcms_tenant';
+  LOOP
+    BEGIN
+      SET LOCAL lock_timeout = '500ms';
+      EXECUTE 'LOCK TABLE ' || tabellen || ' IN ACCESS EXCLUSIVE MODE';
+      EXIT;
+    EXCEPTION WHEN lock_not_available OR deadlock_detected THEN
+      IF pg_catalog.clock_timestamp() > bis THEN RAISE; END IF;
+      PERFORM pg_catalog.pg_sleep(0.1 + 0.2 * pg_catalog.random());
+    END;
+  END LOOP;
   FOR t IN
     SELECT c.relname
     FROM pg_catalog.pg_policy p
