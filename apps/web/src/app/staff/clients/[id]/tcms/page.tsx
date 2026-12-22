@@ -4,7 +4,6 @@ import {
   ereignistyp,
   FESTSTELLUNG_STATUS_LABEL,
   fmtDatum,
-  fmtDatumKurz,
   fmtEurGanz,
   frequenzLabel,
   isoDatum,
@@ -24,7 +23,7 @@ import { RiskHeatmap } from '@/components/ui/heatmap';
 import { Leerzustand } from '@/components/ui/leer';
 import { BarRows, Donut, PhasenStepper, SchwellenGauge } from '@/components/ui/visual';
 import { TcmsKopf } from '@/components/tcms/kopf';
-import { zeitraumEnde } from '@/components/tcms/zeitraum';
+import { zeitraumEnde, zeitraumSpanne } from '@/components/tcms/zeitraum';
 import { ZeitraumFortsetzen } from '@/components/tcms/zeitraum-fortsetzen';
 import { personKurzname, type FeststellungView } from '@/server/kontext';
 import { ladeStaffSeite } from '@/server/seite';
@@ -132,7 +131,9 @@ export default async function Cockpit({
     unterzeilen[6] =
       ctx.aktivePhase === 6
         ? `Monat ${zr.monat} von ${zr.monate}`
-        : `${fmtDatumKurz(ctx.programm.wirksamAb)}–${fmtDatum(ctx.programm.wirksamBis)}`;
+        : ctx.programm.wirksamBis
+          ? zeitraumSpanne(ctx.programm.wirksamAb, ctx.programm.wirksamBis)
+          : `ab ${fmtDatum(ctx.programm.wirksamAb)}`;
   if (ctx.programm.wirksamBis && ctx.aktivePhase < 7) {
     const ab = new Date(ctx.programm.wirksamBis.getTime() + 86_400_000);
     unterzeilen[7] = `ab ${fmtDatum(ab)}`;
@@ -325,7 +326,7 @@ export default async function Cockpit({
                 ) : null}
                 <div className="row-between mb-2">
                   <span className="text-sm text-secondary">
-                    {fmtDatumKurz(ctx.programm.wirksamAb)} – {fmtDatum(ctx.programm.wirksamBis)}
+                    {zeitraumSpanne(ctx.programm.wirksamAb, ctx.programm.wirksamBis)}
                   </span>
                 </div>
                 <div className="progress">

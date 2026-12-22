@@ -5,7 +5,21 @@
 // Grenzen des Datumsfelds.
 // =============================================================================
 
-import { addTage, fmtDatum, isoDatum, relativTage, tageZwischen, utc } from '@tcms/domain';
+import {
+  addTage,
+  fmtDatum,
+  fmtDatumKurz,
+  isoDatum,
+  relativTage,
+  tageZwischen,
+  utc,
+} from '@tcms/domain';
+
+/** Beginn und Ende; nach einer Fortsetzung über den Jahreswechsel beide mit Jahr. */
+export function zeitraumSpanne(ab: Date, bis: Date): string {
+  const beginn = ab.getUTCFullYear() === bis.getUTCFullYear() ? fmtDatumKurz(ab) : fmtDatum(ab);
+  return `${beginn} – ${fmtDatum(bis)}`;
+}
 
 /** So viele Tage vorher weist die Oberfläche auf das Ende hin (ein Quartalsturnus). */
 export const ENDE_NAHT_TAGE = 90;

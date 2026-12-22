@@ -1,6 +1,11 @@
 import { addTage, isoDatum, tageZwischen, utc } from '@tcms/domain';
 import { describe, expect, it } from 'vitest';
-import { ENDE_NAHT_TAGE, fortsetzung, zeitraumEnde } from '../components/tcms/zeitraum';
+import {
+  ENDE_NAHT_TAGE,
+  fortsetzung,
+  zeitraumEnde,
+  zeitraumSpanne,
+} from '../components/tcms/zeitraum';
 
 const ENDE = utc(2026, 12, 31);
 
@@ -30,6 +35,11 @@ describe('Ende des Wirksamkeitszeitraums', () => {
     expect(fortsetzung(ENDE, utc(2035, 1, 1)).vorschlag).toBe('2029-12-31');
     // 29. Februar: in Gemeinjahren der 28.
     expect(fortsetzung(utc(2028, 2, 29), utc(2028, 1, 1)).vorschlag).toBe('2029-02-28');
+  });
+
+  it('nennt nach einer Fortsetzung über den Jahreswechsel auch das Jahr des Beginns', () => {
+    expect(zeitraumSpanne(utc(2026, 7, 1), ENDE)).toBe('01.07. – 31.12.2026');
+    expect(zeitraumSpanne(utc(2025, 7, 1), ENDE)).toBe('01.07.2025 – 31.12.2026');
   });
 
   it('bleibt in der Grenze des Dienstes (3 × 366 Tage)', () => {
