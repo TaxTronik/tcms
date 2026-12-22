@@ -41,8 +41,12 @@ export function kontakt(id: string, mandantId: string, tenantId = DEMO_TENANT_ID
 }
 
 /** Führt `fn` im Dienstkontext des Akteurs aus (eine Transaktion im Tenant). */
-export function im<T>(a: Akteur, fn: (ctx: DienstKontext) => Promise<T>): Promise<T> {
-  return imDienst(a, PORTS, fn, { timeoutMs: 60_000 });
+export function im<T>(
+  a: Akteur,
+  fn: (ctx: DienstKontext) => Promise<T>,
+  timeoutMs = 60_000,
+): Promise<T> {
+  return imDienst(a, PORTS, fn, { timeoutMs });
 }
 
 export async function fehlerVon(p: Promise<unknown>): Promise<DienstFehler> {

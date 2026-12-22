@@ -98,11 +98,26 @@ Transaktion, am Tor (Abschnitt 4).
   (Stufe 5).
 - Mandantenübergreifende Lesepfade (Portfolio, Arbeitskorb) bekommen die Liste
   der zugänglichen Mandanten-IDs im Body (gebunden über `req.b`, höchstens
-  5 000 IDs) und liefern nur diese. Zusammen mit `bt` und `hb` (unten) trägt
+  2 500 IDs) und liefern nur diese. Zusammen mit `bt` und `hb` (unten) trägt
   ein Body höchstens 6 700 Einträge, damit jede schemagültige Liste in die
   Body-Grenze von 256 KiB passt; größere Zuständigkeitslisten teilt die
   kanzleikonsole auf mehrere Anfragen auf (Zeilen und Einträge gelten je
   Mandant).
+  - Die Grenze von 2 500 IDs folgt aus der Rechenzeit: Alle Mandanten einer
+    Anfrage liest der Dienst in einer Transaktion (Limit 30 s). Bis Dezember 2026
+    galten 5 000 allein nach der Body-Größe, und schon 2 000 scheiterten. Der
+    schlanke Lader (`kern/kontext-ueberblick.ts`) braucht für 500 Mandanten 1,4 s
+    (Portfolio) und 1,1 s (Arbeitskorb) im besten, 2,1 s und 1,5 s im mittleren
+    Lauf statt vorher 10,1 s und 10,1 s bzw. 12,4 s und 11,3 s.
+  - Gemessen auf dem Entwicklungsrechner unter Fremdlast, jeder Mandant mit
+    Programm und rund 120 Durchführungen: 2 500 Mandanten bei voll ausgelastetem
+    Rechner 15,3 bis 18,7 s (Portfolio) und 8,6 bis 11,6 s (Arbeitskorb); 5 000
+    bei 43 bis 85 % Fremdlast 17,1 bis 29,1 s und 11,1 bis 17,6 s, also ohne
+    verlässliche Reserve. Der JavaScript-Thread steht dabei nie länger als rund
+    0,1 s am Stück.
+  - Es zählen die Programme, nicht die IDs: 5 000 IDs mit 1 000 Programmen
+    brauchten bei voller Fremdlast 8,3 s und 5,1 s. Nachmessen:
+    `portfolio.perf.test.ts` (`PERF_TESTS=1`, bis zur Grenze).
 - Dieselben Lesepfade tragen je Mandant die Zuständigkeit wie `cli`:
   `bt` (Mandanten, für die die Person zuständige:r Berufsträger:in ist) und
   `hb` (Hauptbearbeitung) als Teilmengen von `mandantIds` im selben Body,
