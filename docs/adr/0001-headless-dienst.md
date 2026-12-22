@@ -111,9 +111,9 @@ Transaktion, am Tor (Abschnitt 4).
     Lauf statt vorher 10,1 s und 10,1 s bzw. 12,4 s und 11,3 s.
   - Gemessen auf dem Entwicklungsrechner unter Fremdlast, jeder Mandant mit
     Programm und rund 120 Durchführungen: 2 500 Mandanten bei voll ausgelastetem
-    Rechner 15,3 bis 18,7 s (Portfolio) und 8,6 bis 11,6 s (Arbeitskorb); 5 000
-    bei 43 bis 85 % Fremdlast 17,1 bis 29,1 s und 11,1 bis 17,6 s, also ohne
-    verlässliche Reserve. Der JavaScript-Thread steht dabei nie länger als rund
+    Rechner 13,2 bis 18,7 s (Portfolio) und 8,6 bis 13,3 s (Arbeitskorb), also
+    auch dann mit Reserve; 5 000 bei 43 bis 85 % Fremdlast 17,1 bis 29,1 s und
+    11,1 bis 17,6 s, also ohne verlässliche Reserve. Der JavaScript-Thread steht dabei nie länger als rund
     0,1 s am Stück.
   - Es zählen die Programme, nicht die IDs: 5 000 IDs mit 1 000 Programmen
     brauchten bei voller Fremdlast 8,3 s und 5,1 s. Nachmessen:
