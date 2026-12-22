@@ -24,6 +24,7 @@ import {
   type FolgeArt,
   type Klasse,
 } from '@tcms/domain';
+import { auditBezeichnung } from '@/components/audit/bezeichnungen';
 import { Icon } from '@/components/icon';
 import { KlasseBadge } from '@/components/ui/badges';
 import {
@@ -56,7 +57,6 @@ import {
   AKZEPTANZ_STATUS_BADGE,
   AKZEPTANZ_STATUS_LABEL,
   kurzName,
-  RISIKO_AUDIT_LABEL,
   RISIKO_FREIGABE_BADGE,
   RISIKO_FREIGABE_LABEL,
   RISIKO_FREIGABE_SCHRITTE,
@@ -1034,7 +1034,7 @@ export function RisikoDrawer({
                 <span className="text-xs mono text-muted shrink0">{datumZeit(a.at)}</span>
                 <span className="text-xs text-secondary shrink0">{a.actorName}</span>
                 <span className="text-sm grow">
-                  {RISIKO_AUDIT_LABEL[a.aktion] ?? a.aktion}
+                  {auditBezeichnung(a.aktion)}
                   {auditText(a.detail) ? (
                     <span className="text-11 text-muted"> · {auditText(a.detail)}</span>
                   ) : null}

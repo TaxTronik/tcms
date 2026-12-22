@@ -11,6 +11,7 @@ import {
   isoDatum,
   kurzHash,
 } from '@tcms/domain';
+import { auditBezeichnung } from '@/components/audit/bezeichnungen';
 import { Icon } from '@/components/icon';
 import { GtBadge, KlasseBadge } from '@/components/ui/badges';
 import { AktionsForm, SubmitButton } from '@/components/ui/client';
@@ -777,7 +778,9 @@ function TriagePanel({
       <div className="card-footer" style={{ display: 'block' }}>
         {detail.meldung ? (
           <span className="text-11 mono text-muted">
-            Ereignis in Audit-Chain: {detail.meldung.aktion} · {fmtDatumZeit(detail.meldung.at)}
+            Ereignis in Audit-Chain:{' '}
+            <span title={detail.meldung.aktion}>{auditBezeichnung(detail.meldung.aktion)}</span> ·{' '}
+            {fmtDatumZeit(detail.meldung.at)}
             {detail.meldung.hash ? ` · Hash ${kurzHash(detail.meldung.hash)}` : ''}
           </span>
         ) : (

@@ -21,6 +21,7 @@ import {
   type Klasse,
 } from '@tcms/domain';
 import { DurchfuehrungLink } from '@/components/durchfuehrung/durchfuehrung-link';
+import { auditBezeichnung } from '@/components/audit/bezeichnungen';
 import { Icon } from '@/components/icon';
 import { GtBadge, KlasseBadge } from '@/components/ui/badges';
 import {
@@ -43,13 +44,7 @@ import type { StaffSeite } from '@/server/seite';
 import { kurzName } from '../risiken/labels';
 import { DesignBadge, DurchfuehrungBadge, SchluesselBadge } from './badges';
 import { PLAN_UNVOLLSTAENDIG, ZurFortsetzung } from './plan-hinweis';
-import {
-  auditKurztext,
-  BETRIEB_BADGE,
-  BETRIEB_KURZ,
-  BETRIEB_LABEL,
-  KONTROLL_AUDIT_LABEL,
-} from './labels';
+import { auditKurztext, BETRIEB_BADGE, BETRIEB_KURZ, BETRIEB_LABEL } from './labels';
 
 const SEL = { padding: '5px 10px', fontSize: 13 } as const;
 const SPALTEN: { key: 'hoch' | 'mittel' | 'gering'; label: string; klassen: Klasse[] }[] = [
@@ -776,7 +771,7 @@ export function KontrolleDrawer({
               <span className="text-xs mono text-muted shrink0">{datumZeit(a.at)}</span>
               <span className="text-xs text-secondary shrink0">{a.actorName}</span>
               <span className="text-sm grow">
-                {KONTROLL_AUDIT_LABEL[a.aktion] ?? a.aktion}
+                {auditBezeichnung(a.aktion)}
                 {auditKurztext(a.detail) ? (
                   <span className="text-11 text-muted"> · {auditKurztext(a.detail)}</span>
                 ) : null}

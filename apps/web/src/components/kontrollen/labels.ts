@@ -23,17 +23,6 @@ export const BETRIEB_BADGE: Record<BetriebsStand, string> = {
   KEINE: 'badge-gray',
 };
 
-export const KONTROLL_AUDIT_LABEL: Record<string, string> = {
-  'tcms.kontrolle.design': 'Designbeurteilung erfasst',
-  'tcms.kontrolle.abweichung_beantragt': 'Frequenzabweichung beantragt',
-  'tcms.kontrolle.abweichung_freigegeben': 'Frequenzabweichung freigegeben (Vier-Augen)',
-  'tcms.kontrolle.abweichung_abgelehnt': 'Frequenzabweichung abgelehnt',
-  'tcms.kontrolle.abweichung_aufgehoben': 'Frequenzabweichung aufgehoben',
-  'tcms.kontrolle.frequenz_geaendert': 'Frequenz geändert (Ableitung)',
-  'tcms.kontrolle.neu_geplant': 'Künftige Durchführungen neu geplant',
-  'tcms.kontrolle.zustaendigkeit': 'Zuständigkeiten geändert',
-};
-
 /** Erste Zeile einer Audit-Detailangabe für die Historie. */
 export function auditKurztext(detail: Record<string, unknown>): string {
   const teile: string[] = [];
