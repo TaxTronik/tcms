@@ -352,7 +352,13 @@ const feststellungLesbar = z
     schwere: klasse,
     auswirkung: z.enum(['JA', 'NEIN', 'UNKLAR']),
     status: feststellungStatus,
+    /** Vertraulich zum Stichtag. */
     vertraulich: z.boolean(),
+    /**
+     * Vertraulich heute (unabhängig vom Stichtag). Wer Feststellungen weitergibt oder druckt,
+     * lässt aus, was heute oder zum Stichtag vertraulich ist (wie die CMS-Beschreibung).
+     */
+    vertraulichAktuell: z.boolean(),
     beteiligte: z.array(personId),
     p153Entscheidung: z
       .enum(['BERICHTIGUNG', 'KEINE_PFLICHT', 'WEITERE_KLAERUNG', 'UEBERGABE'])

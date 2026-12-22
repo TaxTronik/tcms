@@ -197,10 +197,7 @@ export async function ladeLaender(ctx: DienstKontext, eingabe: LaenderLesen): Pr
     orderBy: [{ stand: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
   });
   const feststellungen = await ctx.tx.feststellung.findMany({
-    where: {
-      programmId: programm.id,
-      ...(liestAlleVertraulichen(ctx.akteur) ? {} : { vertraulich: false }),
-    },
+    where: { programmId: programm.id },
     select: {
       id: true,
       erklaerungen: { select: { id: true, land: true }, orderBy: { id: 'asc' } },
@@ -248,9 +245,11 @@ export async function ladeLaender(ctx: DienstKontext, eingabe: LaenderLesen): Pr
         }),
       )
     : new Set<string>();
+  const alle = liestAlleVertraulichen(ctx.akteur);
   for (const f of feststellungen) {
     const zumStand = feststellungJe.get(f.id);
     if (!zumStand || zumStand.maskiert || zumStand.status === 'VERWORFEN') continue;
+    if (!alle && (zumStand.vertraulich || zumStand.vertraulichAktuell)) continue;
     const laender = new Set(
       f.erklaerungen
         .filter((e) => !spaetereErklaerungen.has(e.id))

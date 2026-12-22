@@ -85,7 +85,9 @@ import {
   ladeSpaetereEintraege,
   massnahmenZumStand,
   massnahmenZurNachkontrolle,
+  nachkontrolleZumStand,
   p153EntscheidungZumStand,
+  vertraulichZumStand,
   wirksamBisZumStand,
   wuerdigungZumStand,
   zuweisungZumStand,
@@ -261,7 +263,10 @@ export interface FeststellungView {
     | 'NACHKONTROLLE'
     | 'GESCHLOSSEN'
     | 'VERWORFEN';
+  /** Vertraulich zum Stichtag. */
   vertraulich: boolean;
+  /** Vertraulich heute; geschützt ist, was heute oder zum Stichtag vertraulich ist. */
+  vertraulichAktuell: boolean;
   /**
    * Beteiligte Personen (`beteiligteVon`); eine vertrauliche Feststellung sehen
    * außerdem Kanzleileitung, zuständige BT und Hauptbearbeitung.
@@ -887,19 +892,8 @@ function berechne(
     if (s) kontrollStandJe.set(k.id, s);
   }
 
-  // Nachkontrollen je Durchführung mit Feststellung (ohne verworfene) für den Betriebsstand.
+  // Nachkontrollen der Feststellungen je Durchführung zum Stichtag (gefüllt, sobald alle bekannt sind).
   const nachkontrollenJe = new Map<string, DurchfuehrungImBetrieb['nachkontrollen'][number][]>();
-  for (const f of programm.feststellungen) {
-    if (!f.durchfuehrungId || f.erfasstAm.getTime() > ende.getTime()) continue;
-    if (feststellungsStatusZumStand(f, nachStand(f.id), ende) === 'VERWORFEN') continue;
-    const nachkontrolle = {
-      id: f.nachkontrolleId,
-      massnahmen: massnahmenZurNachkontrolle(f.massnahmen, ende),
-    };
-    const liste = nachkontrollenJe.get(f.durchfuehrungId);
-    if (liste) liste.push(nachkontrolle);
-    else nachkontrollenJe.set(f.durchfuehrungId, [nachkontrolle]);
-  }
   const planUnvollstaendig = new Set<string>();
   const alleDurchf: (DurchfuehrungView & {
     periodeVonRaw: Date;
@@ -929,13 +923,15 @@ function berechne(
         ausgeblendet++;
         continue;
       }
+      const nachkontrollen: DurchfuehrungImBetrieb['nachkontrollen'][number][] = [];
+      nachkontrollenJe.set(d.id, nachkontrollen);
       const zeit: DurchfuehrungImBetrieb = {
         id: d.id,
         nachtragZuId: d.nachtragZuId,
         angelegtAm: d.createdAt,
         ausserplanmaessig: d.ausserplanmaessig,
         gegengezeichnetVon: d.gegengezeichnetVon,
-        nachkontrollen: nachkontrollenJe.get(d.id) ?? [],
+        nachkontrollen,
         periodeVon: d.periodeVon,
         status: d.status,
         periodeBis: d.periodeBis,
@@ -985,6 +981,19 @@ function berechne(
         zeit,
       });
     }
+  }
+
+  for (const f of programm.feststellungen) {
+    const liste = f.durchfuehrungId && nachkontrollenJe.get(f.durchfuehrungId);
+    if (!liste || f.erfasstAm.getTime() > ende.getTime()) continue;
+    const spaetere = nachStand(f.id);
+    if (feststellungsStatusZumStand(f, spaetere, ende) === 'VERWORFEN') continue;
+    liste.push({
+      id: nachkontrolleZumStand(f, [...bisStand(f.id), ...spaetere], (id) =>
+        nachkontrollenJe.has(id),
+      ),
+      massnahmen: massnahmenZurNachkontrolle(f.massnahmen, ende),
+    });
   }
 
   // ---- Risiken (Stand) ----
@@ -1292,7 +1301,8 @@ function berechne(
         schwere: wuerdigung.schwere,
         auswirkung: wuerdigung.auswirkung,
         status: statusAmStand,
-        vertraulich: f.vertraulich,
+        vertraulich: vertraulichZumStand(f, spaetere),
+        vertraulichAktuell: f.vertraulich,
         beteiligte: beteiligteVon(f),
         p153Entscheidung,
         // „Weitere Klärung“ lässt die Würdigung offen (eine Regel, @tcms/domain).
@@ -1312,9 +1322,10 @@ function berechne(
   // der dedizierte Lesepfad zeigt. Maskiert wird hier im Service, bevor eine
   // Sicht oder Kennzahl entsteht – nicht erst in der Oberfläche.
   const feststellungen: FeststellungSicht[] = alleFeststellungen.map((f) =>
-    !f.vertraulich || kannVertraulichLesen(akteur, mandant.id, f.beteiligte)
-      ? f
-      : maskiereFeststellung(f),
+    (f.vertraulich || f.vertraulichAktuell) &&
+    !kannVertraulichLesen(akteur, mandant.id, f.beteiligte)
+      ? maskiereFeststellung(f)
+      : f,
   );
   const lesbareFeststellungen = feststellungen.filter((f): f is FeststellungView => !f.maskiert);
 

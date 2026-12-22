@@ -229,6 +229,8 @@ beginnt mit dieser Stufe neu (eine neue Init-Migration ersetzt die bisherige).
   - `kannVertraulichLesen` (vertrauliche Feststellungen, Fachkonzept §13):
     Kanzleileitung (`rol.adm`) immer, sonst `KANZLEI` mit `cli.id == mandantId`
     und (`cli.bt` oder `cli.hb` oder beteiligt nach `beteiligteVon`).
+    Geschützt ist auf jedem Lesepfad mit Stichtag, was heute oder zum Stichtag
+    vertraulich ist (`vertraulichGeschuetzt`, `kern/rueckrechnung.ts`).
   - Vier-Augen-Regeln unverändert (Personen-IDs verglichen).
 - **Kanzleileitung liest alles** (Produktentscheidung Rey Koxha, 21.10.2026,
   tcms-s12): Eine Kanzleiperson mit Verwaltungsrecht (`rol.adm`, in der

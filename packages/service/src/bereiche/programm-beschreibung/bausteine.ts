@@ -176,7 +176,9 @@ export function baueBausteine(k: TcmsKontext, o: BausteinOptionen): BausteinSatz
       // Vertrauliche Feststellungen und §-153-Details gehören nicht in die
       // Beschreibung – auch nicht für Beteiligte (maskierte sind immer vertraulich).
       feststellungen: k.feststellungen
-        .filter((f): f is FeststellungView => !f.maskiert && !f.vertraulich)
+        .filter(
+          (f): f is FeststellungView => !f.maskiert && !f.vertraulich && !f.vertraulichAktuell,
+        )
         .filter((f) => f.status !== 'GESCHLOSSEN' && f.status !== 'VERWORFEN')
         .map((f) => ({
           nummer: f.nummer,

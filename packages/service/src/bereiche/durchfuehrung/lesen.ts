@@ -36,6 +36,8 @@ import { auditGrenze, heuteDatum, leseStand, tagesende } from '../../kern/zeit';
 import {
   feststellungsStatusZumStand,
   ladeSpaetereEintraege,
+  vertraulichGeschuetzt,
+  vertraulichZumStand,
   wuerdigungZumStand,
 } from '../../kern/rueckrechnung';
 import type { DienstKontext } from '../../kontext';
@@ -497,7 +499,10 @@ export async function ladeDurchfuehrung(
     (f): DurchfuehrungDetail['feststellungen'][number] => {
       const nachStand = spaetereFeststellungen.get(f.id) ?? [];
       const status = feststellungsStatusZumStand(f, nachStand, g.ende);
-      if (f.vertraulich && !kannVertraulichLesen(ctx.akteur, lage.mandantId, beteiligteVon(f))) {
+      if (
+        vertraulichGeschuetzt(f, nachStand) &&
+        !kannVertraulichLesen(ctx.akteur, lage.mandantId, beteiligteVon(f))
+      ) {
         // Positivliste wie im dedizierten Lesepfad (Fachkonzept §13, RT-01).
         return { maskiert: true, id: f.id, nummer: f.nummer, status, vertraulich: true };
       }
@@ -508,7 +513,7 @@ export async function ladeDurchfuehrung(
         titel: f.titel,
         status,
         schwere: wuerdigungZumStand(f, nachStand).schwere,
-        vertraulich: f.vertraulich,
+        vertraulich: vertraulichZumStand(f, nachStand),
       };
     },
   );

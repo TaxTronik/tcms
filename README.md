@@ -524,7 +524,9 @@ Grundelement Programm führt die Zahl als Lücke.
 Lesende Endpunkte nehmen `?stand=YYYY-MM-DD`, schreibende nie (TS-07). Vertrauliche Feststellungen
 liefert der Dienst für Nicht-Beteiligte nur maskiert (`maskiert: true`, Nummer und Status) – in jeder
 Antwort gleich (Feststellungen, Kontext, Kontrollen, Durchführung, Ereignis): keine Steuerwirkung,
-keine §-153-Angaben, keine Schwere. Kennzahlen (Portfolio, Lücken) zählen vertrauliche Feststellungen
+keine §-153-Angaben, keine Schwere. Geschützt ist, was heute oder zum Stichtag vertraulich ist;
+`vertraulich` nennt überall das Kennzeichen zum Stichtag, `vertraulichAktuell` (Feststellungen, Kontext)
+das heutige. Kennzahlen (Portfolio, Lücken) zählen vertrauliche Feststellungen
 nur, wo die Zahl aus Sichtbarem folgt (Status, Zahl der Maßnahmen); §-153 und Schwere zählen nur
 lesbare (RT-01). Lesen dürfen sie zuständige BT, Hauptbearbeitung und Beteiligte mit `cli` – und die
 Kanzleileitung (Admins/Partner) immer, auf jedem Lesepfad, ohne Beteiligung und ohne Bezug
@@ -580,8 +582,8 @@ auf den neuen Risikostand); ohne sie hebt „erledigt“ nur die Markierung auf
 (`tcms.risiko.markierung_aufgehoben`) und zählt wie eine verworfene. Eine Markierung aus einer
 Profiländerung ohne eigene Folge (`Risiko.neuBewertenProfilStandId`) hebt nur die Neubewertung auf. Eine Feststellung mit offenen Maßnahmen wird nicht verworfen, eine mit offenem
 Antrag nicht geschlossen. Der maßgebliche Stand der Nachkontrolle steht einmal in `nachkontrolleLage`
-(`@tcms/domain`) und gilt für Schließen, neue Nachkontrolle und Detail: Es zählt ihr jüngster Nachtrag, ein
-offener Nachtrag lässt das Ergebnis offen; wurde nach ihrer Ausführung eine Maßnahme angelegt oder erledigt,
+(`@tcms/domain`) und gilt für Schließen, neue Nachkontrolle, Detail und den Betriebsstand der Kontrolle: Es
+zählt ihr jüngster Nachtrag (ein entfallener nicht), ein offener Nachtrag lässt das Ergebnis offen; wurde nach ihrer Ausführung eine Maßnahme angelegt oder erledigt,
 ist sie überholt und erlaubt das Schließen nicht mehr. Eine neue Nachkontrolle ist möglich bei Stand „mit
 Befund“ oder „entfallen“ oder wenn sie überholt ist; das Detail nennt dazu `nachkontrolle.nachtrag`,
 `ueberholt`, `ohneBefund` und `ersetzbar`. Fristen und Fälligkeiten liegen höchstens fünf Jahre nach heute, das Datum eines Ereignisses höchstens zwei Jahre

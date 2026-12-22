@@ -1,10 +1,13 @@
 // =============================================================================
 // Rückblick auf Feststellungen gegen PostgreSQL (DB_TESTS=1, eigener Tenant):
-// Verwerfen-Anträge zum Stichtag, Schließen über einen Nachtrag.
+// Verwerfen-Anträge, Kennzeichen „vertraulich“ und Nachkontrolle zum Stichtag, Schließen
+// über einen Nachtrag.
 // =============================================================================
 
 import { randomUUID } from 'node:crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
+import type { Akteur } from '@tcms/contract';
+import { schreibeAudit } from '@tcms/db';
 import { ladeDurchfuehrung } from '../bereiche/durchfuehrung/lesen';
 import {
   gegenzeichneDurchfuehrung,
@@ -18,17 +21,34 @@ import {
   bestaetigeFeststellungVerwerfen,
   erfasseFeststellung,
   erledigeMassnahme,
+  fuegeErklaerungHinzu,
   legeMassnahmeAn,
   legeNachkontrolleAn,
   lehneFeststellungVerwerfenAb,
   schalteFeststellungWeiter,
+  setzeVertraulich,
 } from '../bereiche/feststellungen-ereignisse/feststellungen';
+import {
+  ladeFeststellung,
+  ladeFeststellungen,
+} from '../bereiche/feststellungen-ereignisse/feststellungen-lesen';
+import { ladeLaender } from '../bereiche/feststellungen-ereignisse/laender';
+import { leseKontext } from '../bereiche/lesepfade/kontext';
 import {
   BEGRUENDUNG,
   legeProgrammAn,
   type Programm,
 } from '../bereiche/risiken-kontrollen/__tests__/fixture';
-import { am, dienst, rueckblick, SPAETER, unterschiede, VORHER } from './rueckblick-testhilfe';
+import {
+  am,
+  DANACH,
+  dienst,
+  rueckblick,
+  SPAETER,
+  STAND,
+  unterschiede,
+  VORHER,
+} from './rueckblick-testhilfe';
 
 describe.skipIf(process.env['DB_TESTS'] !== '1')('Rückblick: Feststellungen', () => {
   let p: Programm;
@@ -209,5 +229,169 @@ describe.skipIf(process.env['DB_TESTS'] !== '1')('Rückblick: Feststellungen', (
     expect(status(l.kontext.feststellungen)?.status).toBe('GESCHLOSSEN');
     expect(status(l.feststellungen.feststellungen)?.status).toBe('GESCHLOSSEN');
     expect(status(l.details)?.status).toBe('GESCHLOSSEN');
+  });
+
+  it('vertraulich: überall das Kennzeichen zum Stichtag, geschützt auch nach dem heutigen', async () => {
+    const setze = (feststellungId: string, vertraulich: boolean) =>
+      dienst(r.bt, (ctx) =>
+        setzeVertraulich(ctx, { mandantId: p.mandantId, feststellungId, vertraulich }),
+      );
+    const { id: durchfuehrungId } = await r.db((tx) =>
+      tx.durchfuehrung.findFirstOrThrow({
+        where: { kontrolle: { programmId: p.programmId } },
+        orderBy: { id: 'asc' },
+      }),
+    );
+    const ids = await am(VORHER, async () => {
+      const spaeter = await erfasse('Geheim erst später');
+      const aufgehoben = await erfasse('Geheim bis später');
+      for (const { id: feststellungId } of [spaeter, aufgehoben])
+        await dienst(r.hb, (ctx) =>
+          fuegeErklaerungHinzu(ctx, {
+            mandantId: p.mandantId,
+            feststellungId,
+            steuerart: 'Umsatzsteuer',
+            land: 'FR',
+            zeitraum: '08/2026',
+          }),
+        );
+      await setze(aufgehoben.id, true);
+      return [spaeter.id, aufgehoben.id];
+    });
+    await r.db((tx) =>
+      tx.feststellung.updateMany({ where: { id: { in: ids } }, data: { durchfuehrungId } }),
+    );
+    /** Kennzeichen beider Feststellungen je Lesepfad (`null`: maskiert) am Stichtag. */
+    const lies = (a: Akteur) =>
+      am(DANACH, () =>
+        dienst(a, async (ctx) => {
+          const zu = { mandantId: p.mandantId, stand: STAND };
+          const wert = (f: { maskiert: boolean; vertraulich: boolean }) =>
+            f.maskiert ? null : f.vertraulich;
+          const aus = (l: readonly { id: string; maskiert: boolean; vertraulich: boolean }[]) =>
+            ids.map((id) => wert(l.find((f) => f.id === id)!));
+          const kontext = await leseKontext(ctx, zu);
+          const liste = await ladeFeststellungen(ctx, zu);
+          const detail = [];
+          for (const id of ids)
+            detail.push(await ladeFeststellung(ctx, { ...zu, feststellungId: id }));
+          const durchfuehrung = await ladeDurchfuehrung(ctx, { ...zu, durchfuehrungId });
+          const laender = await ladeLaender(ctx, zu);
+          const antworten = [kontext, liste, detail, durchfuehrung, laender];
+          return {
+            kontext: aus(kontext.feststellungen),
+            liste: aus(liste.feststellungen),
+            detail: detail.map(wert),
+            durchfuehrung: aus(durchfuehrung.feststellungen),
+            laender: ids.map((id) =>
+              laender.feststellungen.some((l) => l.eintraege.some((x) => x.id === id)),
+            ),
+            nenntTitel: antworten.map((x) => JSON.stringify(x).includes('Geheim')),
+          };
+        }),
+      );
+    const zumStichtag = [false, true];
+    const ueberall = (x: unknown) => ({ kontext: x, liste: x, detail: x, durchfuehrung: x });
+    expect(await lies(r.bt)).toMatchObject({ ...ueberall(zumStichtag), laender: [true, false] });
+
+    await am(SPAETER, async () => {
+      await setze(ids[0]!, true);
+      await setze(ids[1]!, false);
+    });
+    expect(await lies(r.bt)).toMatchObject({ ...ueberall(zumStichtag), laender: [false, false] });
+    // Die Kanzleileitung liest alles, auch im Länder-Monitor.
+    expect(await lies(r.admin)).toMatchObject({ ...ueberall(zumStichtag), laender: [true, true] });
+    // Nicht Beteiligte: heute oder zum Stichtag vertraulich → maskiert, kein Titel.
+    expect(await lies(r.leser)).toEqual({
+      ...ueberall([null, null]),
+      laender: [false, false],
+      nenntTitel: [false, false, false, false, false],
+    });
+  });
+
+  it('Altbestand: ersetzte Nachkontrolle aus den Einträgen bis zum Stichtag, auch im Betriebsstand', async () => {
+    const zeit = { VORHER: new Date(VORHER), SPAETER: new Date(SPAETER) };
+    const x = await r.db(async (tx) => {
+      const k = await tx.kontrolle.findFirstOrThrow({
+        where: { programmId: p.programmId, durchfuehrungen: { none: { status: 'MIT_BEFUND' } } },
+        include: { staende: { where: { gueltigBis: null }, orderBy: { id: 'asc' } } },
+        orderBy: { code: 'asc' },
+      });
+      const lege = (
+        periodeLabel: string,
+        status: 'OHNE_BEFUND' | 'MIT_BEFUND' | 'GEPLANT',
+        createdAt: Date,
+        ausserplanmaessig = true,
+      ) => {
+        const abgeschlossenAm = status === 'GEPLANT' ? null : createdAt;
+        return tx.durchfuehrung.create({
+          data: {
+            kontrolleId: k.id,
+            kontrolleStandId: k.staende[0]!.id,
+            periodeLabel,
+            periodeVon: new Date('2026-10-15T00:00:00Z'),
+            periodeBis: new Date('2026-10-15T00:00:00Z'),
+            faelligAm: new Date('2026-11-30T00:00:00Z'),
+            status,
+            ausserplanmaessig,
+            createdAt,
+            begonnenAm: abgeschlossenAm,
+            eingereichtAm: abgeschlossenAm,
+            abgeschlossenAm,
+            gegengezeichnetVon: abgeschlossenAm && p.personen.bt,
+          },
+        });
+      };
+      const quelle = await lege('Tag 15', 'MIT_BEFUND', zeit.VORHER, false);
+      const erste = await lege('Nachkontrolle 1', 'OHNE_BEFUND', zeit.VORHER);
+      const zweite = await lege('Nachkontrolle 2', 'GEPLANT', zeit.SPAETER);
+      const f = await tx.feststellung.create({
+        data: {
+          programmId: p.programmId,
+          nummer: 'F-2026-990',
+          titel: 'Altbestand mit ersetzter Nachkontrolle',
+          sachverhalt: 'Sachverhalt für den Rückblick.',
+          quelle: 'KONTROLLE',
+          quelleText: 'Test',
+          klasse: 'DURCHFUEHRUNGSMANGEL',
+          schwere: 'GERING',
+          auswirkung: 'NEIN',
+          status: 'NACHKONTROLLE',
+          erfasstVon: p.personen.hb,
+          erfasstAm: zeit.VORHER,
+          durchfuehrungId: quelle.id,
+          nachkontrolleId: zweite.id,
+        },
+      });
+      return { kontrolleId: k.id, f: f.id, erste: erste.id, zweite: zweite.id };
+    });
+    // Ältere Einträge nennen nur die neue, nicht die ersetzte Nachkontrolle.
+    for (const [iso, durchfuehrungId] of [
+      [VORHER, x.erste],
+      [SPAETER, x.zweite],
+    ] as const)
+      await am(iso, () =>
+        r.db((tx) =>
+          schreibeAudit(tx, {
+            actorId: p.personen.hb,
+            actorName: 'Person',
+            aktion: 'tcms.feststellung.nachkontrolle',
+            objektTyp: 'Feststellung',
+            objektId: x.f,
+            programmId: p.programmId,
+            detail: { nummer: 'F-2026-990', durchfuehrungId },
+          }),
+        ),
+      );
+    const sicht = async (stand: string) => {
+      const l = await r.lies(stand);
+      const f = l.details.find((d) => d.id === x.f) as { nachkontrolle?: { id: string } | null };
+      return [
+        l.kontext.kontrollen.find((k) => k.id === x.kontrolleId)!.betrieb,
+        f.nachkontrolle?.id,
+      ];
+    };
+    expect(await sicht(STAND)).toEqual(['OK', x.erste]);
+    expect(await sicht('2026-10-20')).toEqual(['MIT_BEFUND', x.zweite]);
   });
 });

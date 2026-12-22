@@ -4,9 +4,9 @@
 //
 // Vertraulichkeit (Fachkonzept §13) wird hier maskiert, nicht in der
 // Oberfläche: Für Nicht-Beteiligte (`kannVertraulichLesen`) enthält die
-// Antwort nur Nummer, Status und Wiedervorlagen ohne Inhalt. Maßgeblich ist
-// die Vertraulichkeit heute und – im Detail – zusätzlich zum Stichtag, damit
-// ein früher Stichtag den heutigen Inhalt nicht freilegt.
+// Antwort nur Nummer, Status und Wiedervorlagen ohne Inhalt. Geschützt ist, was
+// heute oder zum Stichtag vertraulich ist (`vertraulichGeschuetzt`): Ein früher
+// Stichtag legt den heutigen Inhalt nicht frei.
 // =============================================================================
 
 import {
@@ -34,8 +34,12 @@ import {
   ladeSpaetereEintraege,
   massnahmeErledigtAm,
   massnahmenZumStand,
+  nachkontrolleZumStand,
   p153EntschiedenAm,
   spaeterErklaerteIds,
+  verknuepfteNachkontrollen,
+  vertraulichGeschuetzt,
+  vertraulichZumStand,
   verwerfenAntragZumStand,
   wuerdigungZumStand,
 } from '../../kern/rueckrechnung';
@@ -184,11 +188,15 @@ export async function ladeFeststellungen(
     .filter((f) => f.erfasstAm.getTime() <= ende.getTime())
     .sort((a, b) => b.nummer.localeCompare(a.nummer))
     .map((f): FeststellungListenEintrag => {
-      const status = feststellungsStatusZumStand(f, spaeter.get(f.id) ?? [], ende);
+      const spaetere = spaeter.get(f.id) ?? [];
+      const status = feststellungsStatusZumStand(f, spaetere, ende);
       const zeilen = f.massnahmen
         .map((m) => massnahmeAm(m, ende))
         .filter((m): m is MassnahmeZeile => !!m);
-      if (f.vertraulich && !kannVertraulichLesen(ctx.akteur, mandantId, beteiligteVon(f))) {
+      if (
+        vertraulichGeschuetzt(f, spaetere) &&
+        !kannVertraulichLesen(ctx.akteur, mandantId, beteiligteVon(f))
+      ) {
         return {
           maskiert: true,
           id: f.id,
@@ -206,13 +214,13 @@ export async function ladeFeststellungen(
         };
       }
       const p153 = p153ZumStand(f, ende, frueherJe.get(f.id));
-      const wuerdigung = wuerdigungZumStand(f, spaeter.get(f.id) ?? []);
+      const wuerdigung = wuerdigungZumStand(f, spaetere);
       // Kennzahlen wie im Tax-CMS-Kontext über dieselben Maßnahmen wie die Zeilen.
       const kennzahlen = massnahmenZumStand(f.massnahmen, ende);
       // Maßnahmen einer (zum Stichtag) verworfenen Feststellung sind nicht mehr zu
       // erledigen und zählen nicht als offen.
       const verworfen = status === 'VERWORFEN';
-      const antrag = verwerfenAntragZumStand(f, spaeter.get(f.id) ?? []);
+      const antrag = verwerfenAntragZumStand(f, spaetere);
       personen.push(f.erfasstVon, p153?.von ?? null);
       for (const m of zeilen) personen.push(m.verantwortlich, m.erledigtVon);
       return {
@@ -226,7 +234,8 @@ export async function ladeFeststellungen(
         schwere: wuerdigung.schwere,
         auswirkung: wuerdigung.auswirkung,
         status,
-        vertraulich: f.vertraulich,
+        vertraulich: vertraulichZumStand(f, spaetere),
+        vertraulichAktuell: f.vertraulich,
         erfasstVon: f.erfasstVon,
         erfasstAm: isoZeit(f.erfasstAm),
         durchfuehrungId: f.durchfuehrungId,
@@ -397,21 +406,13 @@ export async function ladeFeststellung(
   const detail = (x: (typeof audits)[number]) => (x.detail ?? {}) as Record<string, unknown>;
   const bisStand = (x: { at: Date }) => x.at.getTime() <= auditEnde.getTime();
 
-  // Vertraulichkeit zum Stichtag aus dem jüngsten Vertraulich-Eintrag bis zum Stand.
-  const vertraulichEintraege = audits.filter((a) => a.aktion === 'tcms.feststellung.vertraulich');
-  const letzterBis = vertraulichEintraege.filter(bisStand).at(-1);
-  const ersterNach = vertraulichEintraege.find((a) => !bisStand(a));
-  const vertraulich = letzterBis
-    ? detail(letzterBis)['vertraulich'] === true
-    : ersterNach
-      ? detail(ersterNach)['vertraulich'] !== true
-      : f.vertraulich;
-  if (vertraulich && !darf) return maskiert;
+  const eigene = audits
+    .filter((a) => a.objektId === f.id)
+    .map((a) => ({ aktion: a.aktion, objektId: a.objektId, detail: detail(a), at: a.at }));
+  const nachStand = eigene.filter((a) => !bisStand(a));
+  if (vertraulichGeschuetzt(f, nachStand) && !darf) return maskiert;
 
   // Status zum Stichtag: dieselbe Regel wie Liste und Kontext (kern/rueckrechnung.ts).
-  const nachStand = audits
-    .filter((a) => a.objektId === f.id && !bisStand(a))
-    .map((a) => ({ aktion: a.aktion, objektId: a.objektId, detail: detail(a) }));
   const status = feststellungsStatusZumStand(f, nachStand, ende);
   const wuerdigung = wuerdigungZumStand(f, nachStand);
   const spaetereErklaerungen = spaeterErklaerteIds(nachStand);
@@ -432,24 +433,22 @@ export async function ladeFeststellung(
     : audits.filter((a) => a.aktion === 'tcms.feststellung.p153_entschieden' && bisStand(a)).at(-1);
   const p153 = p153ZumStand(f, ende, p153Frueher);
 
-  // Eine nach dem Stichtag angelegte Nachkontrolle galt noch nicht; davor kann
-  // eine andere verknüpft gewesen sein (Audit nennt alle angelegten).
-  const nk =
-    f.nachkontrolle?.ausserplanmaessig && f.nachkontrolle.createdAt.getTime() > ende.getTime()
-      ? await tx.durchfuehrung.findFirst({
-          where: {
-            id: {
-              in: audits
-                .filter((a) => a.aktion === 'tcms.feststellung.nachkontrolle')
-                .map((a) => text(detail(a)['durchfuehrungId'])),
-            },
-            kontrolle: { programmId: f.programmId },
-            createdAt: { lte: ende },
-          },
-          include: NACHKONTROLLE_INCLUDE,
-          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-        })
-      : f.nachkontrolle;
+  // Zum Stichtag verknüpfte Nachkontrolle (eine neue ersetzt sie; Regel wie im Kontext).
+  const gabEs = (d: { ausserplanmaessig: boolean; createdAt: Date }) =>
+    !(d.ausserplanmaessig && d.createdAt.getTime() > ende.getTime());
+  let nk = f.nachkontrolle;
+  if (nk && !gabEs(nk)) {
+    const verknuepft = await tx.durchfuehrung.findMany({
+      where: {
+        id: { in: verknuepfteNachkontrollen(f, eigene) },
+        kontrolle: { programmId: f.programmId },
+      },
+      include: NACHKONTROLLE_INCLUDE,
+      orderBy: { id: 'asc' },
+    });
+    const je = new Map(verknuepft.filter(gabEs).map((d) => [d.id, d]));
+    nk = je.get(nachkontrolleZumStand(f, eigene, (id) => je.has(id)) ?? '') ?? null;
+  }
   const nkLage = nk && (await ladeNachkontrolleLage(tx, nk, f.massnahmen, { stand, ende }));
 
   const massnahmen = f.massnahmen
@@ -498,7 +497,7 @@ export async function ladeFeststellung(
     auswirkung: wuerdigung.auswirkung,
     ursache: wuerdigung.ursache,
     status: statusStand,
-    vertraulich,
+    vertraulich: vertraulichZumStand(f, nachStand),
     vertraulichAktuell: f.vertraulich,
     p153,
     durchfuehrung: f.durchfuehrung

@@ -346,7 +346,10 @@ export const FeststellungListenEintragSchema = z.discriminatedUnion('maskiert', 
       auswirkung: AuswirkungSchema,
       /** Status zum Stichtag. */
       status: FeststellungStatusSchema,
+      /** Vertraulich zum Stichtag. */
       vertraulich: z.boolean(),
+      /** Vertraulich heute (unabhängig vom Stichtag). */
+      vertraulichAktuell: z.boolean(),
       erfasstVon: z.string(),
       erfasstAm: iso,
       durchfuehrungId: z.string().nullable(),
@@ -363,7 +366,7 @@ export const FeststellungListenEintragSchema = z.discriminatedUnion('maskiert', 
     .strict(),
   z
     .object({
-      /** Vertrauliche Feststellung, Akteur nicht beteiligt (Fachkonzept §13). */
+      /** Vertraulich heute oder zum Stichtag, Akteur nicht beteiligt (Fachkonzept §13). */
       maskiert: z.literal(true),
       id: z.string(),
       nummer: z.string(),

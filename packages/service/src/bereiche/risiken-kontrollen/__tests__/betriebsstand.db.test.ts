@@ -68,18 +68,20 @@ describe.skipIf(process.env['DB_TESTS'] !== '1')('Betriebsstand mit Nachkontroll
     for (const von of ['ERFASST', 'IN_WUERDIGUNG'] as const)
       await im(w, btVon(w), (ctx) => F.schalteFeststellungWeiter(ctx, { ...ziel, von }));
     w.stelle(`${monat}-11T09:00:00Z`);
-    await im(w, hbVon(w), (ctx) =>
-      F.erledigeMassnahme(ctx, {
-        mandantId: w.mandant,
-        massnahmeId: m.id,
-        nachweis: 'Korrektur dokumentiert und getestet.',
-      }),
-    );
+    await erledige(m.id);
     w.stelle(`${monat}-18T09:00:00Z`);
     return im(w, hbVon(w), (ctx) =>
       F.legeNachkontrolleAn(ctx, { ...ziel, kontrolleId, faelligAm: `${monat}-28` }),
     );
   };
+  const erledige = (massnahmeId: string) =>
+    im(w, hbVon(w), (ctx) =>
+      F.erledigeMassnahme(ctx, {
+        mandantId: w.mandant,
+        massnahmeId,
+        nachweis: 'Korrektur dokumentiert und getestet.',
+      }),
+    );
   const massnahme = (feststellungId: string, frist: string) =>
     im(w, btVon(w), (ctx) =>
       F.legeMassnahmeAn(ctx, {
@@ -132,8 +134,10 @@ describe.skipIf(process.env['DB_TESTS'] !== '1')('Betriebsstand mit Nachkontroll
         ladeFeststellung(ctx, { mandantId: w.mandant, feststellungId, stand }),
       );
       if (f.maskiert) throw new Error('unerwartet maskiert');
+      nachkontrolleId = f.nachkontrolle?.id;
       return [(await sicht(stand)).betrieb, f.nachkontrolle?.ohneBefund];
     };
+    let nachkontrolleId: string | undefined;
     expect(await beide()).toEqual(['OK', true]);
 
     // Offener Nachtrag: Ergebnis der Nachkontrolle offen; entfallen berichtigt er nichts (N6).
@@ -156,9 +160,31 @@ describe.skipIf(process.env['DB_TESTS'] !== '1')('Betriebsstand mit Nachkontroll
 
     // Eine spätere Maßnahme überholt die Nachkontrolle.
     w.stelle('2026-02-23T09:00:00Z');
-    await massnahme(feststellungId, '2026-03-10');
+    const zweite = await massnahme(feststellungId, '2026-03-10');
     expect(await beide()).toEqual(['MIT_BEFUND', false]);
     expect(await beide('2026-02-19')).toEqual(['MIT_BEFUND', false]);
     expect(await beide('2026-02-21')).toEqual(['OK', true]);
+
+    // Eine neue Nachkontrolle ersetzt die Verknüpfung nur ab ihrer Anlage (N1).
+    w.stelle('2026-03-02T09:00:00Z');
+    await erledige(zweite.id);
+    const neue = await im(w, hbVon(w), (ctx) =>
+      F.legeNachkontrolleAn(ctx, {
+        mandantId: w.mandant,
+        feststellungId,
+        kontrolleId,
+        faelligAm: '2026-03-20',
+      }),
+    );
+    expect(await beide()).toEqual(['MIT_BEFUND', false]);
+    expect(nachkontrolleId).toBe(neue.durchfuehrungId);
+    for (const [stand, erwartet] of [
+      ['2026-02-19', ['MIT_BEFUND', false]],
+      ['2026-02-21', ['OK', true]],
+      ['2026-02-25', ['MIT_BEFUND', false]],
+    ] as const) {
+      expect(await beide(stand)).toEqual(erwartet);
+      expect(nachkontrolleId).toBe(nk.durchfuehrungId);
+    }
   }, 60_000);
 });

@@ -634,6 +634,8 @@ export async function legeNachkontrolleAn(
           detail: {
             nummer: f.nummer,
             durchfuehrungId: d.id,
+            // Ersetzte Nachkontrolle (`nachkontrolleZumStand`, kern/rueckrechnung.ts).
+            vorher: f.nachkontrolleId,
             kontrolle: d.code,
             faelligAm: e.faelligAm,
           },

@@ -215,7 +215,8 @@ für KI-Werkzeuge.
   `kannVertraulichLesen` ist jede Ausgabe eine eigene Variante
   `maskiert: true` mit genau den Feldern des dedizierten Lesepfads (Nummer,
   Status, Erfassung, Wiedervorlagen) – als Positivliste gebaut, nie durch
-  Überschreiben einzelner Felder. Kennzahlen dürfen vertrauliche
+  Überschreiben einzelner Felder. Geschützt ist, was heute oder zum Stichtag
+  vertraulich ist (`vertraulichGeschuetzt`, `kern/rueckrechnung.ts`). Kennzahlen dürfen vertrauliche
   Feststellungen nur zählen, wo die Zahl aus Sichtbarem folgt (Status, Zahl
   der Maßnahmen); Steuerwirkung, §-153 und Schwere zählen nur lesbare (RT-01).
   Die Kanzleileitung (Admins/Partner, `rol.adm`) liest alles: Für sie ist
