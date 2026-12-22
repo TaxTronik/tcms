@@ -446,3 +446,229 @@ async function mandant(
     await setze({ status: 'FREIGEGEBEN', freigegebenVon: person(), freigegebenAm: zeit(-20, 1) });
   }
 }
+
+/**
+ * Lagen einer Nachkontrolle zu einem Befund mit der Folge für das Risiko: Nur eine geltende
+ * Nachkontrolle hebt den Befund auf, sonst entfällt der Abschlag und das Risiko liegt über
+ * dem Appetit. Je Lage ein Mandant mit einem Risiko, einer Schlüsselkontrolle und einem Befund.
+ */
+export const NACHKONTROLL_LAGEN = [
+  { lage: 'ohne Nachkontrolle', ueberAppetit: true },
+  { lage: 'ohne Befund und gegengezeichnet', ueberAppetit: false },
+  { lage: 'nicht gegengezeichnet', ueberAppetit: true },
+  { lage: 'Maßnahme danach angelegt', ueberAppetit: true },
+  { lage: 'Maßnahme danach erledigt', ueberAppetit: true },
+  { lage: 'offener Nachtrag', ueberAppetit: true },
+  { lage: 'entfallener Nachtrag', ueberAppetit: false },
+  { lage: 'mit Befund, Nachtrag ohne Befund', ueberAppetit: false },
+  { lage: 'zweite Feststellung ohne Nachkontrolle', ueberAppetit: true },
+  { lage: 'zweite Feststellung verworfen', ueberAppetit: false },
+] as const;
+type NachkontrollLage = (typeof NACHKONTROLL_LAGEN)[number]['lage'];
+
+/** Legt je Eintrag aus `NACHKONTROLL_LAGEN` einen Mandanten an (gleiche Reihenfolge). */
+export async function legeNachkontrollLagenAn(): Promise<Omit<ZufallsTenant, 'personen'>> {
+  const tenant = randomUUID();
+  const mandanten: string[] = [];
+  for (const [i, { lage }] of NACHKONTROLL_LAGEN.entries()) {
+    const mandantId = randomUUID();
+    mandanten.push(mandantId);
+    await mitTenant(tenant, (tx) => mandantMitNachkontrolle(tx, mandantId, lage, i * 10));
+  }
+  return { tenant, mandanten };
+}
+
+async function mandantMitNachkontrolle(
+  tx: Tx,
+  mandantId: string,
+  lage: NachkontrollLage,
+  /** Nummern der Wiedervorlagen ab hier (je Tenant eindeutig). */
+  abNr: number,
+): Promise<void> {
+  const tag = (iso: string) => new Date(`${iso}T00:00:00Z`);
+  const seit = tag('2026-01-01');
+  const person = randomUUID();
+  await tx.mandant.create({ data: { id: mandantId, name: lage, rechtsform: 'KapG' } });
+  const { id: programmId } = await tx.tcmsProgramm.create({
+    data: {
+      mandantId,
+      paketId: 'ecommerce',
+      paketVersion: '1.0',
+      status: 'AKTIV',
+      erklaerungsTurnus: 'MONATLICH',
+      version1Am: seit,
+      wirksamAb: seit,
+      wirksamBis: tag('2026-12-31'),
+      teilbereiche: {
+        create: {
+          name: 'Umsatzsteuer',
+          abgrenzung: 'Umsatzsteuer',
+          einschluesse: [],
+          ausschluesse: [],
+          ziele: {
+            create: {
+              text: 'Ziel',
+              wesentlichkeitEur: 100,
+              risikoappetit: 'GERING',
+              freigabe: 'FREIGEGEBEN',
+              freigegebenAm: seit,
+              createdAt: seit,
+            },
+          },
+        },
+      },
+    },
+  });
+  const { id: risikoId } = await tx.risiko.create({
+    data: {
+      programmId,
+      code: 'R-UST-01',
+      entscheidung: 'UEBERNOMMEN',
+      freigabe: 'FREIGEGEBEN',
+      aktivAb: seit,
+      createdAt: seit,
+      staende: {
+        create: {
+          version: 1,
+          titel: 'Risiko',
+          fehlerquelle: 'Quelle',
+          folge: 'Folge',
+          normanker: [],
+          s: 'M',
+          w: 'MOEGLICH',
+          r: 1,
+          gt: 'FP',
+          modell: 'M1',
+          gueltigAb: seit,
+        },
+      },
+    },
+  });
+  const { id: kontrolleId, staende } = await tx.kontrolle.create({
+    data: {
+      programmId,
+      code: 'K-UST-01',
+      aktivAb: seit,
+      staende: {
+        create: {
+          version: 1,
+          titel: 'Kontrolle',
+          ziel: 'Ziel',
+          art: 'P',
+          ausfuehrung: 'M',
+          vorlageTurnus: 'MONATLICH',
+          vorlageAnlass: false,
+          partei: 'KANZLEI',
+          schluessel: true,
+          nachweis: 'Protokoll',
+          mindestNachweise: 0,
+          schritte: [{ titel: 'Schritt', hinweis: '' }],
+          kennzahlen: [],
+          faelligNachTagen: 10,
+          design: 'ANGEMESSEN',
+          gueltigAb: seit,
+        },
+      },
+    },
+    select: { id: true, staende: { select: { id: true }, orderBy: { id: 'asc' } } },
+  });
+  await tx.risikoKontrolle.create({ data: { risikoId, kontrolleId } });
+
+  const durchfuehrung = async (
+    felder: Pick<
+      Prisma.DurchfuehrungUncheckedCreateInput,
+      'periodeLabel' | 'periodeVon' | 'periodeBis' | 'status' | 'eingereichtAm' | 'createdAt'
+    > &
+      Partial<Prisma.DurchfuehrungUncheckedCreateInput>,
+  ) => {
+    const fertig = felder.status === 'OHNE_BEFUND' || felder.status === 'MIT_BEFUND';
+    const { id } = await tx.durchfuehrung.create({
+      data: {
+        kontrolleId,
+        kontrolleStandId: staende[0]!.id,
+        faelligAm: tag('2026-10-20'),
+        durchgefuehrtVon: person,
+        abgeschlossenAm: fertig ? (felder.eingereichtAm ?? null) : null,
+        gegengezeichnetVon: fertig ? randomUUID() : null,
+        ...felder,
+      },
+      select: { id: true },
+    });
+    return id;
+  };
+  const befund = await durchfuehrung({
+    periodeLabel: 'September 2026',
+    periodeVon: tag('2026-09-01'),
+    periodeBis: tag('2026-09-30'),
+    status: 'MIT_BEFUND',
+    eingereichtAm: tag('2026-10-02'),
+    createdAt: seit,
+  });
+  const zusatz = {
+    periodeVon: tag('2026-10-08'),
+    periodeBis: tag('2026-10-08'),
+    ausserplanmaessig: true,
+    anlass: 'Nachkontrolle zu 2026-F-0001',
+  };
+  const nachkontrolleId =
+    lage === 'ohne Nachkontrolle'
+      ? null
+      : await durchfuehrung({
+          ...zusatz,
+          periodeLabel: 'Nachkontrolle',
+          status: lage === 'mit Befund, Nachtrag ohne Befund' ? 'MIT_BEFUND' : 'OHNE_BEFUND',
+          eingereichtAm: tag('2026-10-08'),
+          createdAt: tag('2026-10-06'),
+          ...(lage === 'nicht gegengezeichnet' ? { gegengezeichnetVon: null } : {}),
+        });
+  const nachtrag = {
+    'offener Nachtrag': 'IN_DURCHFUEHRUNG',
+    'entfallener Nachtrag': 'ENTFALLEN',
+    'mit Befund, Nachtrag ohne Befund': 'OHNE_BEFUND',
+  } as const;
+  if (lage in nachtrag)
+    await durchfuehrung({
+      ...zusatz,
+      periodeLabel: 'Nachkontrolle (Nachtrag)',
+      nachtragZuId: nachkontrolleId,
+      status: nachtrag[lage as keyof typeof nachtrag],
+      eingereichtAm: tag('2026-10-10'),
+      createdAt: tag('2026-10-09'),
+      entfallenAm: lage === 'entfallener Nachtrag' ? tag('2026-10-10') : null,
+    });
+  const zweite = lage.startsWith('zweite Feststellung');
+  for (const nr of zweite ? [1, 2] : [1])
+    await tx.feststellung.create({
+      data: {
+        programmId,
+        nummer: `2026-F-000${nr}`,
+        titel: 'Feststellung',
+        sachverhalt: 'Sachverhalt',
+        quelle: 'KONTROLLE',
+        quelleText: 'Kontrolle',
+        durchfuehrungId: befund,
+        nachkontrolleId: nr === 1 ? nachkontrolleId : null,
+        klasse: 'HINWEIS',
+        schwere: 'MITTEL',
+        auswirkung: 'NEIN',
+        status:
+          nr === 2 && lage === 'zweite Feststellung verworfen' ? 'VERWORFEN' : 'MASSNAHMEN_OFFEN',
+        erfasstVon: person,
+        erfasstAm: tag('2026-10-03'),
+        massnahmen: {
+          create: {
+            wiedervorlageNr: abNr + nr,
+            beschreibung: 'Maßnahme',
+            verantwortlich: person,
+            frist: tag('2026-10-31'),
+            status: 'ERLEDIGT',
+            createdAt: tag(lage === 'Maßnahme danach angelegt' ? '2026-10-12' : '2026-10-03'),
+            erledigtAm:
+              lage === 'Maßnahme danach angelegt'
+                ? null
+                : tag(lage === 'Maßnahme danach erledigt' ? '2026-10-12' : '2026-10-05'),
+          },
+        },
+      },
+    });
+}
