@@ -17,9 +17,11 @@ import { Icon } from '@/components/icon';
 import { GtBadge, KlasseBadge } from '@/components/ui/badges';
 import { AktionsForm, SubmitButton } from '@/components/ui/client';
 import { Leerzustand } from '@/components/ui/leer';
+import { KeinProgramm } from '@/components/tcms/kein-programm';
 import { TcmsKopf } from '@/components/tcms/kopf';
 import { FormDialog, Gesperrt } from '@/components/feststellungen/dialog';
-import { FolgeZeile, VorschlagZeile, type PersonOption } from '@/components/ereignisse/folge-zeile';
+import { FolgeZeile, VorschlagZeile } from '@/components/ereignisse/folge-zeile';
+import { param } from '@/components/url';
 import {
   beantrageEreignisVerwerfen,
   bestaetigeEreignisVerwerfen,
@@ -30,44 +32,32 @@ import {
   nehmeInPruefung,
   schliesseEreignisAb,
 } from '@/server/actions/ereignisse';
-import { KEIN_RECHT } from '@/server/aktion';
+import { Auswahlfeld } from '@/components/ui/auswahlfeld';
+import { personOptionen } from '@/components/tcms/personen';
+import { schreibSperre } from '@/components/tcms/sperre';
+import { ohneTitel } from '@/components/namen';
 import { ladeEreignisDetail, typInfo } from '@/server/ereignisse-daten';
 import { personKurzname, personName, type EreignisView } from '@/server/kontext';
-import { ladeStaffSeite, NUR_AKTUELL, type StaffSeite } from '@/server/seite';
+import { ladeStaffSeite, type StaffSeite, type MandantSeiteProps } from '@/server/seite';
 
 export const metadata = { title: 'Ereigniseingang' };
-
-type SP = Record<string, string | string[] | undefined>;
 
 function quelleText(e: EreignisView): string {
   return EREIGNIS_QUELLE_LABEL[e.quelle].replace(/^manuell$/, 'Kanzlei (manuell)');
 }
 
-export default async function EreignisseSeite({
-  params,
-  searchParams,
-}: {
-  params: Promise<{ id: string }>;
-  searchParams: Promise<SP>;
-}) {
+export default async function EreignisseSeite({ params, searchParams }: MandantSeiteProps) {
   const { id } = await params;
   const sp = await searchParams;
   const seite = await ladeStaffSeite(id, sp);
   const { ctx, basis, mitStand } = seite;
 
   if (!ctx.programm) {
-    return (
-      <div className="card">
-        <Leerzustand
-          icon="ShieldCheck"
-          text="Für diesen Mandanten ist noch kein Tax-CMS eingerichtet."
-        />
-      </div>
-    );
+    return <KeinProgramm />;
   }
 
   const offen = ctx.ereignisse.filter((e) => e.status === 'NEU').length;
-  const eParam = Array.isArray(sp['e']) ? sp['e'][0] : sp['e'];
+  const eParam = param(sp, 'e');
   const gewaehlt =
     ctx.ereignisse.find((e) => e.id === eParam) ??
     ctx.ereignisse.find((e) => e.status === 'NEU' || e.status === 'IN_TRIAGE') ??
@@ -75,7 +65,7 @@ export default async function EreignisseSeite({
     null;
   const detail = gewaehlt ? await ladeEreignisDetail(id, gewaehlt.id, seite.standIso) : null;
   const fNummer = new Map(ctx.feststellungen.map((f) => [f.id, f.nummer]));
-  const sperre = ctx.historisch ? NUR_AKTUELL : !seite.darfBearbeiten ? KEIN_RECHT : null;
+  const sperre = schreibSperre(seite);
 
   const erfassen = (
     <FormDialog
@@ -96,44 +86,24 @@ export default async function EreignisseSeite({
     >
       <div className="g12" style={{ gap: 12 }}>
         <div className="gc-8">
-          <label className="label-sm" htmlFor="e-typ">
-            Ereignistyp
-          </label>
-          <select
+          <Auswahlfeld
             id="e-typ"
             name="typ"
-            className="input"
-            style={{ width: '100%' }}
-            defaultValue=""
-            required
-          >
-            <option value="" disabled>
-              bitte wählen
-            </option>
-            {EREIGNISTYPEN.map((t) => (
-              <option key={t.code} value={t.code}>
-                {t.code} · {t.titel}
-              </option>
-            ))}
-          </select>
+            label="Ereignistyp"
+            optionen={EREIGNISTYPEN.map((t) => [t.code, `${t.code} · ${t.titel}`])}
+          />
         </div>
         <div className="gc-4">
-          <label className="label-sm" htmlFor="e-quelle">
-            Quelle
-          </label>
-          <select
+          <Auswahlfeld
             id="e-quelle"
             name="quelle"
-            className="input"
-            style={{ width: '100%' }}
-            defaultValue="MANUELL"
-          >
-            {(['MANUELL', 'KONTROLLE', 'STAMMDATEN', 'RSS'] as const).map((q) => (
-              <option key={q} value={q}>
-                {EREIGNIS_QUELLE_LABEL[q]}
-              </option>
-            ))}
-          </select>
+            label="Quelle"
+            vorgabe="MANUELL"
+            optionen={(['MANUELL', 'KONTROLLE', 'STAMMDATEN', 'RSS'] as const).map((q) => [
+              q,
+              EREIGNIS_QUELLE_LABEL[q],
+            ])}
+          />
         </div>
       </div>
       <div>
@@ -327,12 +297,7 @@ function TriagePanel({
   const zweitePersonNoetig = !gesperrt && fertig && !abschliessen.erlaubt;
   const ohneNeubewertung = detail.folgen.filter((f) => f.neubewertet === false);
 
-  const personen: PersonOption[] = [
-    ...[...ctx.personen.values()]
-      .filter((p) => p.art === 'KANZLEI')
-      .map((p) => ({ id: p.id, label: `${p.name.replace(/^StB\s+/, '')} (Kanzlei)` })),
-    ...ctx.mandantPersonen.map((p) => ({ id: p.id, label: `${p.name} (Mandant)` })),
-  ];
+  const personen = personOptionen(ctx);
   const frist = isoDatum(new Date(ctx.heute.getTime() + 14 * 86_400_000));
 
   // Betroffene Risiken und Kontrollen laut Katalog (Ziele der Folgen des Ereignistyps).
@@ -368,7 +333,7 @@ function TriagePanel({
           <span className="text-11 text-muted">
             Vorgang <span className="mono">{e.nummer}</span> · Eingang {fmtDatum(e.gemeldetAm)}
             {melder
-              ? ` · gemeldet von ${melder.name.replace(/^StB\s+/, '')}${melder.funktion ? ` (${melder.funktion})` : ''}`
+              ? ` · gemeldet von ${ohneTitel(melder.name)}${melder.funktion ? ` (${melder.funktion})` : ''}`
               : ''}
           </span>
         </div>
@@ -629,8 +594,7 @@ function TriagePanel({
         {detail.verwerfenAntrag ? (
           <div className="alert-warning text-sm mt-4">
             <div>
-              <strong>Verwerfen beantragt</strong> von{' '}
-              {detail.verwerfenAntrag.von.replace(/^StB\s+/, '')} ·{' '}
+              <strong>Verwerfen beantragt</strong> von {ohneTitel(detail.verwerfenAntrag.von)} ·{' '}
               {fmtDatumZeit(detail.verwerfenAntrag.am)}
             </div>
             <div className="text-xs mt-1">{detail.verwerfenAntrag.begruendung}</div>
@@ -673,8 +637,8 @@ function TriagePanel({
 
         {detail.verwerfen ? (
           <div className="alert-warning text-sm mt-4">
-            <strong>Verworfen</strong> · bestätigt von {detail.verwerfen.von.replace(/^StB\s+/, '')}{' '}
-            · {fmtDatumZeit(detail.verwerfen.am)}
+            <strong>Verworfen</strong> · bestätigt von {ohneTitel(detail.verwerfen.von)} ·{' '}
+            {fmtDatumZeit(detail.verwerfen.am)}
             <div className="text-xs mt-1">{detail.verwerfen.begruendung}</div>
           </div>
         ) : null}
@@ -756,7 +720,7 @@ function TriagePanel({
               ? 'Erledigt – alle Folgen erledigt oder begründet verworfen.'
               : 'Verworfen.'}
             {e.triagiertVon
-              ? ` Triage: ${personName(ctx, e.triagiertVon).replace(/^StB\s+/, '')}${e.triagiertAm ? `, ${fmtDatumZeit(e.triagiertAm)}` : ''}.`
+              ? ` Triage: ${ohneTitel(personName(ctx, e.triagiertVon))}${e.triagiertAm ? `, ${fmtDatumZeit(e.triagiertAm)}` : ''}.`
               : ''}
           </div>
         )}
@@ -770,7 +734,7 @@ function TriagePanel({
               {detail.verlauf.map((v) => (
                 <div key={v.id} className="text-xs">
                   <span className="mono text-muted">{fmtDatumZeit(v.at)}</span> ·{' '}
-                  <span className="font-m">{v.actorName.replace(/^StB\s+/, '')}</span> · {v.text}
+                  <span className="font-m">{ohneTitel(v.actorName)}</span> · {v.text}
                 </div>
               ))}
             </div>

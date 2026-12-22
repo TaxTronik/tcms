@@ -10,7 +10,6 @@ import type { PersonKurz } from './kontext';
 
 export {
   appetitAusZielen as appetitAus,
-  aufbauRollen as rollen,
   berechnePlan,
   pruefeKontrollZustaendigkeiten as pruefeKontrollen,
   standardKontrollZustaendigkeit as standardZustaendigkeit,

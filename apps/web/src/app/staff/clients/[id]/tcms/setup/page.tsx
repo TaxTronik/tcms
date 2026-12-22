@@ -34,21 +34,16 @@ import {
   type KontrolleZeile,
   type RisikoZeile,
 } from '@/components/setup/schritte';
-import type { PersonInfo } from '@/components/profil/profil-formular';
+import { ansprechpersonen } from '@/components/tcms/personen';
+import { param } from '@/components/url';
 import { speichereSchritt } from '@/server/actions/setup';
 import { KEIN_RECHT } from '@/server/aktion';
 import { gesetzlicheVertretungen, personName } from '@/server/kontext';
-import { berechnePlan, rollen, type Plan } from '@/server/programm-aufbau';
-import { ladeStaffSeite, NUR_AKTUELL } from '@/server/seite';
+import { berechnePlan, type Plan } from '@/server/programm-aufbau';
+import { ladeStaffSeite, NUR_AKTUELL, type MandantSeiteProps } from '@/server/seite';
 import { ladeEinrichtung, umfeldAusKontext } from '@/server/setup-daten';
 
 export const metadata = { title: 'Einrichtungsassistent' };
-
-const ROLLE: Record<string, string> = {
-  GESETZLICHER_VERTRETER: 'Gesetzliche Vertretung',
-  TAX_COMPLIANCE_BEAUFTRAGTER: 'Tax-Compliance-Beauftragte:r',
-  MITARBEITER: 'Mitarbeit',
-};
 
 function kurzfassung(
   n: number,
@@ -77,13 +72,7 @@ function kurzfassung(
   }
 }
 
-export default async function Einrichtungsassistent({
-  params,
-  searchParams,
-}: {
-  params: Promise<{ id: string }>;
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
+export default async function Einrichtungsassistent({ params, searchParams }: MandantSeiteProps) {
   const { id } = await params;
   const sp = await searchParams;
   const seite = await ladeStaffSeite(id, sp);
@@ -99,7 +88,6 @@ export default async function Einrichtungsassistent({
       }
     : null;
   const umfeld = umfeldAusKontext(ctx);
-  const r = rollen(umfeld);
   const darf = seite.darfBearbeiten;
   const gesperrtGrund = ctx.historisch ? NUR_AKTUELL : KEIN_RECHT;
 
@@ -133,7 +121,7 @@ export default async function Einrichtungsassistent({
   // ---- Entwurf ----
   const entwurf = einrichtung.entwurf;
   const max = Math.min(5, entwurf.abgeschlossen + 1);
-  const roh = Number(Array.isArray(sp['schritt']) ? sp['schritt'][0] : sp['schritt']);
+  const roh = Number(param(sp, 'schritt'));
   const schritt = Number.isInteger(roh) && roh >= 1 ? Math.min(roh, max) : max;
   const plan = berechnePlan(entwurf, umfeld);
   const href = (n: number) => `${basis}/setup?schritt=${n}`;
@@ -149,18 +137,7 @@ export default async function Einrichtungsassistent({
     gesperrtGrund,
   };
 
-  const personen: PersonInfo[] = umfeld.mandantPersonen
-    .filter(
-      (p) =>
-        p.mandantRolle === 'GESETZLICHER_VERTRETER' ||
-        p.mandantRolle === 'TAX_COMPLIANCE_BEAUFTRAGTER',
-    )
-    .map((p) => ({
-      id: p.id,
-      name: p.name,
-      funktion: p.funktion,
-      rolle: ROLLE[p.mandantRolle ?? ''] ?? 'Mandant',
-    }));
+  const personen = ansprechpersonen(umfeld.mandantPersonen);
 
   const unterzeilen: Record<number, string> = {
     1: `${PAKET.name} v${PAKET.version}`,
@@ -315,8 +292,6 @@ export default async function Einrichtungsassistent({
     );
   }
 
-  const ansprech = umfeld.mandantPersonen.filter((p) => p.mandantRolle !== 'MITARBEITER');
-
   return (
     <div style={{ maxWidth: 1100 }}>
       <div className="mb-4">
@@ -352,16 +327,13 @@ export default async function Einrichtungsassistent({
             </p>
           </div>
           <div className="text-xs text-muted" style={{ textAlign: 'right' }}>
-            {ansprech.map((p) => (
+            {personen.map((p) => (
               <div key={p.id}>
-                <span className="font-m text-secondary">
-                  {ROLLE[p.mandantRolle ?? ''] ?? 'Mandant'}:
-                </span>{' '}
-                {p.name}
+                <span className="font-m text-secondary">{p.rolle}:</span> {p.name}
                 {p.funktion ? ` (${p.funktion})` : ''}
               </div>
             ))}
-            {ansprech.length === 0 ? (
+            {personen.length === 0 ? (
               <div>Keine Ansprechpersonen beim Mandanten erfasst.</div>
             ) : null}
           </div>

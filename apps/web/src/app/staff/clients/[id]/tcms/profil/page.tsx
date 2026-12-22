@@ -17,11 +17,13 @@ import { Icon } from '@/components/icon';
 import { GtBadge, KlasseBadge } from '@/components/ui/badges';
 import { BegruendungsDialog } from '@/components/ui/client';
 import { Leerzustand } from '@/components/ui/leer';
+import { EinrichtenLink, KeinProgramm } from '@/components/tcms/kein-programm';
 import { TcmsKopf } from '@/components/tcms/kopf';
 import { ProfilAenderung, RisikoAufnehmen } from '@/components/profil/profil-aktionen';
 import { ProfilAnzeige, ProfilDiffListe } from '@/components/profil/profil-anzeige';
-import type { PersonInfo } from '@/components/profil/profil-formular';
+import { ansprechpersonen } from '@/components/tcms/personen';
 import { leseEntwurf } from '@/components/setup/entwurf';
+import { param } from '@/components/url';
 import {
   aendereProfil,
   lehneVorschlagAb,
@@ -29,17 +31,12 @@ import {
 } from '@/server/actions/profil';
 import { KEIN_RECHT } from '@/server/aktion';
 import { personKurzname } from '@/server/kontext';
-import { ladeStaffSeite, NUR_AKTUELL } from '@/server/seite';
+import { ladeStaffSeite, NUR_AKTUELL, type MandantSeiteProps } from '@/server/seite';
 import { ladeProfilDaten, type ProfilStandView } from '@/server/profil-daten';
 import { ladeSetupProgramm } from '@/server/setup-daten';
 import { tagesende } from '@/server/zeit';
 
 export const metadata = { title: 'Geschäftsprofil' };
-
-const ROLLE: Record<string, string> = {
-  GESETZLICHER_VERTRETER: 'Gesetzliche Vertretung',
-  TAX_COMPLIANCE_BEAUFTRAGTER: 'Tax-Compliance-Beauftragte:r',
-};
 
 function Abschnitt({
   titel,
@@ -89,13 +86,7 @@ function VorschlagKopf({ v }: { v: RisikoVorschlag }) {
   );
 }
 
-export default async function ProfilSeite({
-  params,
-  searchParams,
-}: {
-  params: Promise<{ id: string }>;
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
+export default async function ProfilSeite({ params, searchParams }: MandantSeiteProps) {
   const { id } = await params;
   const sp = await searchParams;
   const seite = await ladeStaffSeite(id, sp);
@@ -108,22 +99,18 @@ export default async function ProfilSeite({
     return (
       <>
         <TcmsKopf seite={seite} />
-        <div className="card">
-          <Leerzustand
-            icon="FileText"
-            text="Für diesen Mandanten ist noch kein Tax-CMS eingerichtet; das Geschäftsprofil entsteht im Einrichtungsassistenten."
-          >
-            {darf ? (
-              <Link className="btn-primary" href={`${basis}/setup`}>
-                <Icon name="Plus" /> Tax-CMS einrichten
-              </Link>
-            ) : (
-              <button type="button" className="btn-primary" disabled title={sperrGrund}>
-                <Icon name="Plus" /> Tax-CMS einrichten
-              </button>
-            )}
-          </Leerzustand>
-        </div>
+        <KeinProgramm
+          icon="FileText"
+          text="Für diesen Mandanten ist noch kein Tax-CMS eingerichtet; das Geschäftsprofil entsteht im Einrichtungsassistenten."
+        >
+          {darf ? (
+            <EinrichtenLink basis={basis} />
+          ) : (
+            <button type="button" className="btn-primary" disabled title={sperrGrund}>
+              <Icon name="Plus" /> Tax-CMS einrichten
+            </button>
+          )}
+        </KeinProgramm>
       </>
     );
   }
@@ -198,18 +185,7 @@ export default async function ProfilSeite({
   // Markierung ist ein aktueller Zustand (nicht versioniert) – im historischen Stand ausgeblendet.
   const neuBewerten = ctx.historisch ? [] : ctx.risiken.filter((r) => r.neuBewerten);
 
-  const personen: PersonInfo[] = ctx.mandantPersonen
-    .filter(
-      (p) =>
-        p.mandantRolle === 'GESETZLICHER_VERTRETER' ||
-        p.mandantRolle === 'TAX_COMPLIANCE_BEAUFTRAGTER',
-    )
-    .map((p) => ({
-      id: p.id,
-      name: p.name,
-      funktion: p.funktion,
-      rolle: ROLLE[p.mandantRolle ?? ''] ?? 'Mandant',
-    }));
+  const personen = ansprechpersonen(ctx.mandantPersonen);
 
   /** Im Voraus erfasster Stand (Anlage vor dem Gültigkeitsbeginn). */
   const vorab = (s: ProfilStandView) => isoDatum(s.createdAt) < isoDatum(s.gueltigAb);
@@ -235,13 +211,13 @@ export default async function ProfilSeite({
     </button>
   );
   const ok = sp['geaendert'] === '1';
-  const param = (k: string) => (Array.isArray(sp[k]) ? sp[k][0] : sp[k]) ?? '';
-  const zahl = (k: string) => Number(param(k)) || 0;
-  const risikoParam = (k: string) => (/^EC-[A-Z]{3}-\d{2}$/.test(param(k)) ? param(k) : null);
+  const zahl = (k: string) => Number(param(sp, k)) || 0;
+  const risikoParam = (k: string) =>
+    /^EC-[A-Z]{3}-\d{2}$/.test(param(sp, k)) ? param(sp, k) : null;
   const aufgenommen = risikoParam('aufgenommen');
   const geradeAbgelehnt = risikoParam('abgelehnt');
   const liste = (k: string) =>
-    param(k)
+    param(sp, k)
       .split(',')
       .filter((x) => /^K-EC-\d{2}$/.test(x));
 

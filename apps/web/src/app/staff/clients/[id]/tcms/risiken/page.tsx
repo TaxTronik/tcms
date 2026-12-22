@@ -12,6 +12,7 @@ import { GtBadge, KlasseBadge } from '@/components/ui/badges';
 import { AktionsForm, SubmitButton, ToggleGroupLink } from '@/components/ui/client';
 import { RiskHeatmap } from '@/components/ui/heatmap';
 import { Leerzustand } from '@/components/ui/leer';
+import { EinrichtenLink, KeinProgramm } from '@/components/tcms/kein-programm';
 import { TcmsKopf } from '@/components/tcms/kopf';
 import { RisikoDrawer } from '@/components/risiken/drawer';
 import { RisikoFilter, type FilterWerte } from '@/components/risiken/filter';
@@ -21,13 +22,13 @@ import {
   RISIKO_FREIGABE_LABEL,
   kurzName,
 } from '@/components/risiken/labels';
-import { mitParams, param } from '@/components/risiken/url';
+import { mitParams, param } from '@/components/url';
 import { risikenFreigabeSchritt } from '@/server/actions/risiken';
-import { KEIN_RECHT } from '@/server/aktion';
+import { schreibSperre } from '@/components/tcms/sperre';
 import { personName, type RisikoView } from '@/server/kontext';
 import { zweitePerson } from '@tcms/service';
 import { ladeRisikenZusatz, ladeRisikoDetail } from '@/server/risiken-daten';
-import { ladeStaffSeite, NUR_AKTUELL } from '@/server/seite';
+import { ladeStaffSeite, type MandantSeiteProps } from '@/server/seite';
 
 export const metadata = { title: 'Risikoinventar' };
 
@@ -79,13 +80,7 @@ function NettoZelle({
   );
 }
 
-export default async function Risikoinventar({
-  params,
-  searchParams,
-}: {
-  params: Promise<{ id: string }>;
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
+export default async function Risikoinventar({ params, searchParams }: MandantSeiteProps) {
   const { id } = await params;
   const sp = await searchParams;
   const seite = await ladeStaffSeite(id, sp);
@@ -94,22 +89,11 @@ export default async function Risikoinventar({
 
   if (!ctx.programm) {
     return (
-      <div className="card">
-        <Leerzustand
-          icon="ShieldCheck"
-          text="Für diesen Mandanten ist noch kein Tax-CMS eingerichtet."
-        >
-          {seite.darfBearbeiten ? (
-            <Link className="btn-primary" href={`${basis}/setup`}>
-              <Icon name="Plus" /> Tax-CMS einrichten
-            </Link>
-          ) : null}
-        </Leerzustand>
-      </div>
+      <KeinProgramm>{seite.darfBearbeiten ? <EinrichtenLink basis={basis} /> : null}</KeinProgramm>
     );
   }
 
-  const sperre = ctx.historisch ? NUR_AKTUELL : seite.darfBearbeiten ? null : KEIN_RECHT;
+  const sperre = schreibSperre(seite);
   const { hinweise, akzeptanzen } = await ladeRisikenZusatz(ctx);
   const betriebAktiv =
     !!ctx.programm.wirksamAb && ctx.programm.wirksamAb.getTime() <= ctx.stand.getTime();

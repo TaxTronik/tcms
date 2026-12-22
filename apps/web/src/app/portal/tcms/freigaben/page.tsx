@@ -3,6 +3,7 @@ import { fmtDatumZeit, isoDatum } from '@tcms/domain';
 import { Icon } from '@/components/icon';
 import { ErledigtZeile, erledigtText, FreigabeKarte } from '@/components/portal/freigabe';
 import { Leerzustand } from '@/components/ui/leer';
+import { param, type SuchParameter } from '@/components/url';
 import { ladeFreigaben, ladePostausgang } from '@/server/freigaben-daten';
 import { gesetzlicheVertretungen, ladeKontext } from '@/server/kontext';
 import { demoPersonen } from '@/server/demo';
@@ -14,12 +15,12 @@ export const metadata = { title: 'Freigaben und Kenntnisnahmen' };
 export default async function PortalFreigaben({
   searchParams,
 }: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
+  searchParams: Promise<SuchParameter>;
 }) {
   const { akteur: nutzer } = await brauchtPortal();
   const person = demoPersonen.person(nutzer.id)!;
   const sp = await searchParams;
-  const erledigtId = Array.isArray(sp['erledigt']) ? sp['erledigt'][0] : sp['erledigt'];
+  const erledigtId = param(sp, 'erledigt');
   const [uebersicht, ctx] = await Promise.all([
     ladeFreigaben(nutzer.mandantId),
     ladeKontext(nutzer.mandantId, isoDatum(heute()), false),

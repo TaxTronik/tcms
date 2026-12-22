@@ -7,6 +7,7 @@ import {
   ladeKontext as ladeKernKontext,
   type TcmsKontext as KernKontext,
 } from '@tcms/service';
+import { ohneTitel } from '@/components/namen';
 import { DEMO_PORTS, demoPersonen, zustaendigkeit, type DemoPerson } from './demo';
 import { demoAkteur } from './sitzung';
 
@@ -170,5 +171,5 @@ export function personKurzname(
 ): string {
   if (!id) return '—';
   const n = ctx.personen.get(id)?.name ?? '—';
-  return n.replace(/^StB\s+/, '');
+  return ohneTitel(n);
 }

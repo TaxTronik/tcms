@@ -3,13 +3,14 @@ import { fmtDatum, fmtDatumZeit, frequenzLabel } from '@tcms/domain';
 import { Icon } from '@/components/icon';
 import { StatusBadge } from '@/components/ui/badges';
 import { Leerzustand } from '@/components/ui/leer';
+import { KeinProgramm } from '@/components/tcms/kein-programm';
 import { TcmsKopf } from '@/components/tcms/kopf';
 import { AktionsForm, SubmitButton } from '@/components/ui/client';
 import { zieleFreigabeAnfordern } from '@/server/actions/ziele';
-import { KEIN_RECHT } from '@/server/aktion';
+import { schreibSperre } from '@/components/tcms/sperre';
 import { ladeFreigaben, type FreigabeZeile } from '@/server/kommunikation-daten';
 import { gesetzlicheVertretungen, personName, type PersonKurz } from '@/server/kontext';
-import { ladeStaffSeite, NUR_AKTUELL } from '@/server/seite';
+import { ladeStaffSeite, type MandantSeiteProps } from '@/server/seite';
 
 export const metadata = { title: 'Kommunikation und Richtlinien' };
 
@@ -40,13 +41,7 @@ function rolle(p: PersonKurz | undefined): string {
   return r ? (ROLLE[r] ?? '') : (p.funktion ?? '');
 }
 
-export default async function Kommunikation({
-  params,
-  searchParams,
-}: {
-  params: Promise<{ id: string }>;
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
+export default async function Kommunikation({ params, searchParams }: MandantSeiteProps) {
   const { id } = await params;
   const seite = await ladeStaffSeite(id, await searchParams);
   const { ctx, basis, mitStand } = seite;
@@ -55,12 +50,7 @@ export default async function Kommunikation({
     return (
       <>
         <TcmsKopf seite={seite} />
-        <div className="card">
-          <Leerzustand
-            icon="MessagesSquare"
-            text="Für diesen Mandanten ist noch kein Tax-CMS eingerichtet."
-          />
-        </div>
+        <KeinProgramm icon="MessagesSquare" />
       </>
     );
   }
@@ -68,9 +58,7 @@ export default async function Kommunikation({
   const alle = await ladeFreigaben(id, seite.standIso);
   const freigaben = alle.filter((f) => f.art !== 'KENNTNISNAHME');
   const kenntnisnahmen = alle.filter((f) => f.art === 'KENNTNISNAHME');
-  const freigegebeneBeschreibungen = ctx.beschreibungen.filter(
-    (b) => b.freigegebenAm && b.freigegebenAm.getTime() <= ctx.stand.getTime() + 86_399_999,
-  );
+  const freigegebeneBeschreibungen = ctx.beschreibungen.filter((b) => b.freigegebenAm);
   const k22 = ctx.kontrollen.find((k) => k.code === 'K-EC-22');
   const portalMeldungen = ctx.ereignisse.filter((e) => e.quelle === 'PORTAL');
   const meldeberechtigt = ctx.mandantPersonen.filter(
@@ -89,15 +77,13 @@ export default async function Kommunikation({
   const zieleOffen = ctx.ziele.some((z) => z.freigabe !== 'FREIGEGEBEN');
   const zieleAngefordert = freigaben.find((f) => f.art === 'ZIELE' && f.status === 'OFFEN');
   const vertretungen = gesetzlicheVertretungen(ctx);
-  const zieleSperre = ctx.historisch
-    ? NUR_AKTUELL
-    : !seite.darfBearbeiten
-      ? KEIN_RECHT
-      : zieleAngefordert
-        ? `Die Freigabe der Ziele ist bereits angefordert und wartet auf ${personName(ctx, zieleAngefordert.empfaengerId)}.`
-        : vertretungen.length === 0
-          ? 'Für diesen Mandanten ist keine gesetzliche Vertretung erfasst.'
-          : null;
+  const zieleSperre =
+    schreibSperre(seite) ??
+    (zieleAngefordert
+      ? `Die Freigabe der Ziele ist bereits angefordert und wartet auf ${personName(ctx, zieleAngefordert.empfaengerId)}.`
+      : vertretungen.length === 0
+        ? 'Für diesen Mandanten ist keine gesetzliche Vertretung erfasst.'
+        : null);
 
   return (
     <>

@@ -14,14 +14,12 @@ import { Icon } from '@/components/icon';
 import { EinrichtenMenue, KpiKarte, Zahl } from '@/components/portfolio/teile';
 import { Leerzustand } from '@/components/ui/leer';
 import { MiniSteps } from '@/components/ui/visual';
+import { param, type SuchParameter } from '@/components/url';
 import { KEIN_RECHT } from '@/server/aktion';
 import { ladePortfolio, type PortfolioZeile } from '@/server/portfolio-daten';
 import { brauchtKanzlei } from '@/server/sitzung';
 
 export const metadata = { title: 'Tax-CMS-Portfolio' };
-
-type SP = Record<string, string | string[] | undefined>;
-const eins = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? '';
 
 const PHASEN_KURZ = [
   'Aufbau',
@@ -34,15 +32,19 @@ const PHASEN_KURZ = [
 ];
 const ZELLE = { padding: '12px 10px' } as const;
 
-export default async function Portfolio({ searchParams }: { searchParams: Promise<SP> }) {
+export default async function Portfolio({
+  searchParams,
+}: {
+  searchParams: Promise<SuchParameter>;
+}) {
   const nutzer = await brauchtKanzlei();
   const sp = await searchParams;
   const filter = {
-    q: eins(sp['q']).trim(),
-    bt: eins(sp['bt']),
-    phase: eins(sp['phase']),
-    ueberfaellig: eins(sp['ueberfaellig']) === '1',
-    handlung: eins(sp['handlung']) === '1',
+    q: param(sp, 'q').trim(),
+    bt: param(sp, 'bt'),
+    phase: param(sp, 'phase'),
+    ueberfaellig: param(sp, 'ueberfaellig') === '1',
+    handlung: param(sp, 'handlung') === '1',
   };
   const { heute, zeilen, berufstraeger } = await ladePortfolio(nutzer);
 

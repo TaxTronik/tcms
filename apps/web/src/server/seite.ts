@@ -2,10 +2,17 @@ import 'server-only';
 import { notFound } from 'next/navigation';
 import { isoDatum } from '@tcms/domain';
 import { kannLesen, kontextRechte } from '@tcms/service';
+import type { SuchParameter } from '@/components/url';
 import type { KanzleiAkteur } from './demo';
 import { ladeKontext, type TcmsKontext } from './kontext';
 import { brauchtKanzleiFuer } from './sitzung';
 import { leseStand, mitStichtag } from './zeit';
+
+/** Eigenschaften einer Seite unter /staff/clients/[id]/tcms. */
+export interface MandantSeiteProps {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<SuchParameter>;
+}
 
 export interface StaffSeite {
   /** Akteur mit Bezug auf diesen Mandanten (wie `cli` der Akteursbestätigung). */
@@ -33,10 +40,7 @@ export interface StaffSeite {
  * Leserecht und Maskierung vertraulicher Feststellungen prüft der Service
  * (`ladeKontext`); die Rechte-Kennzeichen kommen aus `kontextRechte`.
  */
-export async function ladeStaffSeite(
-  id: string,
-  sp: Record<string, string | string[] | undefined>,
-): Promise<StaffSeite> {
+export async function ladeStaffSeite(id: string, sp: SuchParameter): Promise<StaffSeite> {
   const nutzer = await brauchtKanzleiFuer(id);
   if (!kannLesen(nutzer, id)) notFound();
   const { stand, historisch } = leseStand(sp['stand']);

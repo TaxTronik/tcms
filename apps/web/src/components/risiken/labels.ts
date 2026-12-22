@@ -1,6 +1,8 @@
 // Labels und reine Helfer für Risikoinventar (S4) und Risikodetail (S5).
 // Ohne I/O, damit Server- und Client-Komponenten sie gleichermaßen nutzen.
 
+import { ohneTitel } from '../namen';
+
 export type RisikoFreigabe = 'IDENTIFIZIERT' | 'BEWERTET' | 'ZUR_FREIGABE' | 'FREIGEGEBEN';
 
 export const RISIKO_FREIGABE_SCHRITTE: readonly RisikoFreigabe[] = [
@@ -64,7 +66,7 @@ export const AKZEPTANZ_STATUS_BADGE: Record<'OFFEN' | 'FREIGEGEBEN' | 'ABGELEHNT
 /** „StB Dr. Anna Muster" → „Dr. Muster", „Leon Mustermann" → „L. Mustermann". */
 export function kurzName(name: string | null | undefined): string {
   if (!name) return '—';
-  const n = name.replace(/^StB\s+/, '').trim();
+  const n = ohneTitel(name).trim();
   const teile = n.split(/\s+/);
   if (teile.length < 2) return n;
   const nach = teile[teile.length - 1]!;

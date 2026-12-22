@@ -22,11 +22,12 @@ import { Disclaimer } from '@/components/ui/disclaimer';
 import { RiskHeatmap } from '@/components/ui/heatmap';
 import { Leerzustand } from '@/components/ui/leer';
 import { BarRows, Donut, PhasenStepper, SchwellenGauge } from '@/components/ui/visual';
+import { grundelementSymbol } from '@/components/tcms/grundelemente';
 import { TcmsKopf } from '@/components/tcms/kopf';
 import { zeitraumEnde, zeitraumSpanne } from '@/components/tcms/zeitraum';
 import { ZeitraumFortsetzen } from '@/components/tcms/zeitraum-fortsetzen';
 import { personKurzname, type FeststellungView } from '@/server/kontext';
-import { ladeStaffSeite } from '@/server/seite';
+import { ladeStaffSeite, type MandantSeiteProps } from '@/server/seite';
 
 export const metadata = { title: 'Mandanten-Cockpit' };
 
@@ -38,13 +39,7 @@ const ICON_RING_TON: Record<string, string> = {
   green: 'green',
 };
 
-export default async function Cockpit({
-  params,
-  searchParams,
-}: {
-  params: Promise<{ id: string }>;
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
+export default async function Cockpit({ params, searchParams }: MandantSeiteProps) {
   const { id } = await params;
   const sp = await searchParams;
   const seite = await ladeStaffSeite(id, sp);
@@ -223,7 +218,7 @@ export default async function Cockpit({
                   className={`icon-ring ${g.luecken.length ? 'amber' : 'green'}`}
                   style={{ width: 26, height: 26 }}
                 >
-                  <Icon name={GE_ICON[g.key] ?? 'Circle'} className="tx-icon-xs" />
+                  <Icon name={grundelementSymbol(g.key)} className="tx-icon-xs" />
                 </span>
                 <span className="text-sm grow">{g.titel}</span>
                 {g.luecken.length ? (
@@ -666,13 +661,3 @@ export default async function Cockpit({
     </>
   );
 }
-
-const GE_ICON: Record<string, string> = {
-  kultur: 'Landmark',
-  ziele: 'Flag',
-  risiken: 'TriangleAlert',
-  programm: 'SquareCheckBig',
-  organisation: 'Users',
-  kommunikation: 'MessagesSquare',
-  ueberwachung: 'Route',
-};

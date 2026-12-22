@@ -8,9 +8,11 @@ import {
   SammelErfassung,
 } from '@/components/laender/formulare';
 import { SchwellenKarte } from '@/components/laender/schwelle';
+import { KeinProgramm } from '@/components/tcms/kein-programm';
 import { TcmsKopf } from '@/components/tcms/kopf';
 import { DetailDrawer } from '@/components/ui/client';
 import { Leerzustand } from '@/components/ui/leer';
+import { param } from '@/components/url';
 import { personName } from '@/server/kontext';
 import {
   ereignisseZumLand,
@@ -18,12 +20,9 @@ import {
   ladeLaenderDetail,
   risikenZumLand,
 } from '@/server/laender-daten';
-import { NUR_AKTUELL, ladeStaffSeite } from '@/server/seite';
+import { NUR_AKTUELL, ladeStaffSeite, type MandantSeiteProps } from '@/server/seite';
 
 export const metadata = { title: 'Länder-Monitor' };
-
-type SP = Record<string, string | string[] | undefined>;
-const eins = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
 const REG_TABELLE = {
   VOLLSTAENDIG: 'vollständig',
@@ -31,29 +30,19 @@ const REG_TABELLE = {
   PRUEFEN: 'Steuersätze prüfen',
 } as const;
 
-export default async function LaenderMonitor({
-  params,
-  searchParams,
-}: {
-  params: Promise<{ id: string }>;
-  searchParams: Promise<SP>;
-}) {
+export default async function LaenderMonitor({ params, searchParams }: MandantSeiteProps) {
   const { id } = await params;
   const sp = await searchParams;
   const seite = await ladeStaffSeite(id, sp);
   const { ctx, basis, mitStand, darfBearbeiten } = seite;
 
   if (!ctx.programm) {
-    return (
-      <div className="card">
-        <Leerzustand icon="Globe" text="Für diesen Mandanten ist noch kein Tax-CMS eingerichtet." />
-      </div>
-    );
+    return <KeinProgramm icon="Globe" />;
   }
 
   const detail = await ladeLaenderDetail(id, seite.standIso);
-  const erfassen = eins(sp['erfassen']) === '1' && darfBearbeiten;
-  const landCode = eins(sp['land']);
+  const erfassen = param(sp, 'erfassen') === '1' && darfBearbeiten;
+  const landCode = param(sp, 'land');
   const auswahl = ctx.laender.find((l) => l.land === landCode) ?? null;
   const gesperrt = ctx.historisch ? NUR_AKTUELL : 'Nur zuständige Personen erfassen Länderdaten';
   const maxLfd = Math.max(1, ...ctx.laender.map((l) => l.fernverkaeufeLfdEur));
@@ -61,8 +50,8 @@ export default async function LaenderMonitor({
     [...detail.historie.values()]
       .map((h) => h[0]!)
       .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0] ?? null;
-  const erfasst = eins(sp['erfasst']);
-  const neueEreignisse = eins(sp['ereignisse']);
+  const erfasst = param(sp, 'erfasst');
+  const neueEreignisse = param(sp, 'ereignisse');
   const p1 = ctx.profil?.p1;
   const kanaele = p1
     ? [

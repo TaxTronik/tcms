@@ -1,9 +1,9 @@
 import { fmtDatum } from '@tcms/domain';
 import { setzeZeitraumFort } from '@/server/actions/zeitraum';
-import { KEIN_RECHT } from '@/server/aktion';
-import { NUR_AKTUELL, type StaffSeite } from '@/server/seite';
+import type { StaffSeite } from '@/server/seite';
 import { FormDialog } from '../feststellungen/dialog';
 import { Icon } from '../icon';
+import { schreibSperre } from './sperre';
 import { fortsetzung } from './zeitraum';
 
 /**
@@ -14,7 +14,7 @@ import { fortsetzung } from './zeitraum';
 export function ZeitraumFortsetzen({ seite, wirksamBis }: { seite: StaffSeite; wirksamBis: Date }) {
   const { ctx } = seite;
   const f = fortsetzung(wirksamBis, ctx.heute);
-  const sperre = ctx.historisch ? NUR_AKTUELL : seite.darfBearbeiten ? null : KEIN_RECHT;
+  const sperre = schreibSperre(seite);
   return (
     <FormDialog
       key={f.bisher}
