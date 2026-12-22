@@ -11,11 +11,12 @@
 //     pnpm --filter @tcms/service exec vitest run src/bereiche/lesepfade/portfolio.perf.test.ts
 //
 // Die Grenze (25 s) liegt unter dem Transaktions- und Anfragezeitlimit des
-// Dienstes (30 s); gemessene Werte stehen im Bericht.
+// Dienstes (30 s); gemessene Werte: ADR 0001 §3.3.
 // =============================================================================
 
-import { performance } from 'node:perf_hooks';
+import { monitorEventLoopDelay, performance } from 'node:perf_hooks';
 import { describe, expect, it } from 'vitest';
+import { MAX_LISTENEINTRAEGE_JE_ANFRAGE } from '@tcms/contract';
 import { mitTenant, Prisma } from '@tcms/db';
 import { DEMO_IDS, DEMO_TENANT_ID } from '@tcms/db/demo';
 import { versionAnlegen } from '../../../../db/seeds/beschreibung';
@@ -131,7 +132,7 @@ describe.skipIf(!AKTIV)(`Portfolio und Arbeitskorb mit ${ANZAHL} Mandanten`, () 
         );
       }
       const ids = await mitTenant(DEMO_TENANT_ID, (tx) =>
-        tx.mandant.findMany({ select: { id: true } }),
+        tx.mandant.findMany({ select: { id: true }, orderBy: { id: 'asc' } }),
       );
       const zahlen = await mitTenant(DEMO_TENANT_ID, async (tx) => ({
         programme: await tx.tcmsProgramm.count(),
@@ -141,15 +142,20 @@ describe.skipIf(!AKTIV)(`Portfolio und Arbeitskorb mit ${ANZAHL} Mandanten`, () 
       }));
       const liste = {
         mandantIds: ids.map((m) => m.id),
-        hb: ids.map((m) => m.id),
+        // Mandate der Person, soweit die Liste sie fasst (`MAX_LISTENEINTRAEGE_JE_ANFRAGE`).
+        hb: ids.slice(0, MAX_LISTENEINTRAEGE_JE_ANFRAGE - ids.length).map((m) => m.id),
       };
       const anna = kanzlei(DEMO_IDS.anna, null, { admin: true, bt: true });
       const messe = async <T>(fn: () => Promise<T>) => {
         const heap = process.memoryUsage().heapUsed;
+        const schleife = monitorEventLoopDelay({ resolution: 5 });
+        schleife.enable();
         const t0 = performance.now();
         const wert = await fn();
+        schleife.disable();
         return {
           wert,
+          blockMs: Math.round(schleife.max / 1e6),
           ms: Math.round(performance.now() - t0),
           heapMb: Math.round((process.memoryUsage().heapUsed - heap) / 1e6),
         };
@@ -160,9 +166,15 @@ describe.skipIf(!AKTIV)(`Portfolio und Arbeitskorb mit ${ANZAHL} Mandanten`, () 
         JSON.stringify({
           mandanten: ids.length,
           ...zahlen,
-          portfolio: { ms: p.ms, heapMb: p.heapMb, zeilen: p.wert.zeilen.length },
+          portfolio: {
+            ms: p.ms,
+            blockMs: p.blockMs,
+            heapMb: p.heapMb,
+            zeilen: p.wert.zeilen.length,
+          },
           arbeitskorb: {
             ms: k.ms,
+            blockMs: k.blockMs,
             heapMb: k.heapMb,
             antwortKb: Math.round(JSON.stringify(k.wert).length / 1024),
           },

@@ -5,7 +5,7 @@
 // =============================================================================
 
 import { MandantenListeSchema, type Akteur, type MandantenListe } from '@tcms/contract';
-import type { KontextZugang } from '../../kern/tcms-kontext';
+import type { KontextZugang } from '../../kern/kontext-ueberblick';
 import { mitListenBezug, nurKanzlei, pruefeEingabe } from './hilfen';
 
 /** Zugänge je Mandant aus der bestätigten Liste (nur Kanzleipersonen). */

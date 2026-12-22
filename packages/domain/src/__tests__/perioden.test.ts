@@ -14,4 +14,11 @@ describe('Periode aus ihrer Bezeichnung', () => {
     for (const label of ['', 'Q5 2026', 'Mai', 'Mai 26', 'außerplanmäßig (Ereignis 2026-T-0001)'])
       expect(periodeAusLabel(label)).toBeNull();
   });
+
+  it('ohne Zeitraum (Beginn nach dem Ende) keine Perioden', () => {
+    for (const turnus of ['MONATLICH', 'QUARTALSWEISE', 'JAEHRLICH'] as const) {
+      expect(perioden(turnus, utc(2027, 1, 1), utc(2026, 12, 31))).toEqual([]);
+      expect(perioden(turnus, utc(2026, 12, 31), utc(2026, 12, 31))).toHaveLength(1);
+    }
+  });
 });
