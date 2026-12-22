@@ -104,6 +104,12 @@ const AUSNAHMEN: Record<string, { regeln: Regel[]; begruendung: string }> = {
       'Beweistest RT2-T-01 (nur mit TCMS_MIGRATE_TESTS=1, Superuser einer Testinstanz): ' +
       'CREATE/DROP DATABASE mit vom Test erzeugten Namen (Hex), keine Eingabewerte.',
   },
+  'packages/db/src/__tests__/rls-sperren.db.test.ts': {
+    regeln: ['pg-text'],
+    begruendung:
+      'Migrationstest neben laufenden Transaktionen: CREATE/DROP DATABASE mit vom Test erzeugtem ' +
+      'Namen (Hex) und der Text der Migration selbst, keine Eingabewerte.',
+  },
   'packages/db/src/__tests__/roh-sql.test.ts': {
     regeln: ['tenant-guc'],
     begruendung: 'Dieser Test: Testfälle des Prüfers enthalten verbotene Muster als Text.',
