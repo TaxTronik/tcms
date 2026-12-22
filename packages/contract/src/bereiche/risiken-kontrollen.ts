@@ -685,6 +685,7 @@ export const RisikoEintragSchema = z
     freigegebenVon: personRef,
     freigegebenAm: zeitpunkt.nullable(),
     ownerId: personRef,
+    /** Kennzeichen von heute (auch im historischen Stand; nicht versioniert). */
     neuBewerten: z.boolean(),
     vorschlagsgrund: z.string().nullable(),
     standId: z.string(),
