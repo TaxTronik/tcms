@@ -99,6 +99,7 @@ import {
   vorschlagsgrundZumStand,
 } from './rueckrechnung-risiken';
 import { pruefeEingabe as pruefeVertrag } from './eingabe';
+import { zaehleNachweise } from './nachweis-zahl';
 import { offeneUndAbgelehnte, type KontextVorschlag } from './vorschlaege';
 import { auditGrenze, heuteDatum, leseStand, tagesende } from './zeit';
 import { gueltigerKontrollStand, zustaendigkeitsStand } from './zustaendigkeit';
@@ -569,7 +570,6 @@ const PROGRAMM_INHALT = {
           abgeschlossenAm: true,
           entfallenAm: true,
           createdAt: true,
-          _count: { select: { nachweise: { where: { entferntAm: null } } } },
         },
       },
     },
@@ -640,7 +640,6 @@ function entfernteDurchfuehrung(
     abgeschlossenAm: null,
     entfallenAm: null,
     createdAt: stand.gueltigAb,
-    _count: { nachweise: 0 },
   };
 }
 type MandantRoh = { id: string; name: string; rechtsform: string; datevNr: string | null };
@@ -695,8 +694,13 @@ export async function ladeKontext(
     programm,
     spaeter,
     frueher,
-    programm && historisch
-      ? await spaetereNachweise(tx, programm.id, tagesende(stand))
+    programm
+      ? await zaehleNachweise(
+          tx,
+          durchfuehrungIds([programm]),
+          // Erst nach dem Stichtag angehängte zählen dort nicht.
+          historisch ? tagesende(stand) : null,
+        )
       : KEINE_NACHWEISE,
   );
   return vollende(ctx, k, true);
@@ -704,23 +708,8 @@ export async function ladeKontext(
 
 const KEINE_NACHWEISE: ReadonlyMap<string, number> = new Map();
 
-/** Erst nach dem Stichtag angehängte Nachweise je Durchführung (eine Abfrage je Programm). */
-async function spaetereNachweise(
-  tx: Tx,
-  programmId: string,
-  ende: Date,
-): Promise<ReadonlyMap<string, number>> {
-  const zeilen = await tx.nachweis.groupBy({
-    by: ['durchfuehrungId'],
-    where: {
-      entferntAm: null,
-      hochgeladenAm: { gt: ende },
-      durchfuehrung: { kontrolle: { programmId } },
-    },
-    _count: { _all: true },
-  });
-  return new Map(zeilen.map((z) => [z.durchfuehrungId, z._count._all]));
-}
+const durchfuehrungIds = (programme: readonly ProgrammRoh[]) =>
+  programme.flatMap((p) => p.kontrollen.flatMap((k) => k.durchfuehrungen.map((d) => d.id)));
 
 /** Zugang zu einem Mandanten in einem mandantenübergreifenden Lesepfad. */
 export interface KontextZugang {
@@ -778,6 +767,7 @@ export async function jeAktuellerKontext(
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       include: PROGRAMM_INHALT,
     });
+    const nachweiseJe = await zaehleNachweise(tx, durchfuehrungIds(programme));
     const programmJe = new Map<string, ProgrammRoh>();
     for (const p of programme) if (!programmJe.has(p.mandantId)) programmJe.set(p.mandantId, p);
     for (const m of mandanten) {
@@ -790,7 +780,7 @@ export async function jeAktuellerKontext(
         programmJe.get(m.id) ?? null,
         KEINE_SPAETEREN,
         KEINE_FRUEHEREN,
-        KEINE_NACHWEISE,
+        nachweiseJe,
       );
       fn(await vollende(ctx, k, false), akteur);
     }
@@ -802,8 +792,8 @@ export async function jeAktuellerKontext(
  * bestimmt nur die Sicht auf vertrauliche Feststellungen (Maskierung und die
  * daraus abgeleiteten Kennzahlen), nie Rechte zum Laden. `spaeter` sind die
  * Audit-Einträge nach dem Stichtag, `frueher` die Belege davor (beide nur im
- * historischen Stand, sonst leer), `nachweiseDanach` die Zahl der erst danach
- * angehängten Nachweise je Durchführung.
+ * historischen Stand, sonst leer), `nachweiseJe` die Zahl der bis zum Stichtag
+ * angehängten Nachweise je Durchführung (`zaehleNachweise`).
  */
 function berechne(
   zeit: { heute: Date; stand: Date; historisch: boolean },
@@ -813,7 +803,7 @@ function berechne(
   programm: ProgrammRoh | null,
   spaeter: SpaetereEintraege,
   frueher: FruehereEintraege,
-  nachweiseDanach: ReadonlyMap<string, number>,
+  nachweiseJe: ReadonlyMap<string, number>,
 ): TcmsKontext {
   const { heute, stand, historisch } = zeit;
   const ende = tagesende(stand);
@@ -970,7 +960,7 @@ function berechne(
         mandantBestaetigtVon: !historisch || vor(d.abgeschlossenAm) ? d.mandantBestaetigtVon : null,
         eingereichtAm: vor(d.eingereichtAm),
         abgeschlossenAm: vor(d.abgeschlossenAm),
-        nachweise: d._count.nachweise - (nachweiseDanach.get(d.id) ?? 0),
+        nachweise: nachweiseJe.get(d.id) ?? 0,
         mindestNachweise: eigener.mindestNachweise,
         gt: null,
         schluessel: aktuell.schluessel,

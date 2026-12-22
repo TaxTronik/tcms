@@ -198,9 +198,9 @@ export async function neuerKontrollStand(
 /**
  * Bedingung „unberührt": nur geplante, nicht begonnene, nicht eingereichte,
  * nicht abgeschlossene Durchführungen ohne offenen Entfallen-Antrag (der
- * Vier-Augen-Vorgang bleibt bis zur Entscheidung), ohne Nachweise und ohne
- * Bezug zu Feststellungen. Gilt bei der Auswahl (`istKandidat`, `entfernbar`
- * in profil.ts) und noch einmal beim Löschen.
+ * Vier-Augen-Vorgang bleibt bis zur Entscheidung), ohne Nachweise (auch ohne
+ * entfernte) und ohne Bezug zu Feststellungen. Gilt bei der Auswahl
+ * (`planeDurchfuehrungenNeu`) und noch einmal beim Löschen.
  */
 export const UNBERUEHRT = {
   status: 'GEPLANT',
@@ -286,24 +286,30 @@ export async function planeDurchfuehrungenNeu(
   await sperreDurchfuehrungen(tx, a.kontrolleId);
   const alle = await tx.durchfuehrung.findMany({
     where: { kontrolleId: a.kontrolleId, ausserplanmaessig: false },
-    include: {
-      _count: { select: { nachweise: true, feststellungen: true, nachkontrolleFuer: true } },
+    select: {
+      id: true,
+      periodeLabel: true,
+      periodeVon: true,
+      periodeBis: true,
+      faelligAm: true,
+      status: true,
+      createdAt: true,
     },
     orderBy: [{ periodeVon: 'asc' }, { id: 'asc' }],
   });
+  const unberuehrt = new Set(
+    (
+      await tx.durchfuehrung.findMany({
+        where: { kontrolleId: a.kontrolleId, ...UNBERUEHRT },
+        select: { id: true },
+        orderBy: { id: 'asc' },
+      })
+    ).map((d) => d.id),
+  );
   const istKandidat = (d: (typeof alle)[number]) =>
-    d.status === 'GEPLANT' &&
-    !d.begonnenAm &&
-    !d.durchgefuehrtVon &&
-    !d.eingereichtAm &&
-    !d.abgeschlossenAm &&
-    !d.entfallenBegruendung &&
-    !d.entfallenVon &&
+    unberuehrt.has(d.id) &&
     (d.periodeBis.getTime() > a.heute.getTime() ||
-      (nachTag(d.createdAt, d.periodeBis) && d.faelligAm.getTime() >= a.heute.getTime())) &&
-    d._count.nachweise === 0 &&
-    d._count.feststellungen === 0 &&
-    d._count.nachkontrolleFuer === 0;
+      (nachTag(d.createdAt, d.periodeBis) && d.faelligAm.getTime() >= a.heute.getTime()));
   const { neu, behalten, weg } = gleichePlanAb({
     turnus: a.turnusNachher,
     wirksamAb: programm.wirksamAb,

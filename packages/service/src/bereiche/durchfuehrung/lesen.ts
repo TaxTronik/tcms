@@ -32,6 +32,7 @@ import {
 } from '@tcms/contract';
 import { addTage, fmtDatum, isoDatum, statusAm, type AnzeigeStatus } from '@tcms/domain';
 import { periodeFuerPortal } from '../../kern/nachkontrolle-label';
+import { zaehleNachweise } from '../../kern/nachweis-zahl';
 import { auditGrenze, heuteDatum, leseStand, tagesende } from '../../kern/zeit';
 import {
   feststellungsStatusZumStand,
@@ -623,10 +624,13 @@ export async function listeKontrollaufgaben(
           staende: { orderBy: [{ version: 'asc' }, { id: 'asc' }] },
         },
       },
-      _count: { select: { nachweise: { where: { entferntAm: null } } } },
     },
     orderBy: [{ faelligAm: 'asc' }, { id: 'asc' }],
   });
+  const nachweiseJe = await zaehleNachweise(
+    ctx.tx,
+    zeilen.map((d) => d.id),
+  );
   const aufgaben: Kontrollaufgaben['aufgaben'] = [];
   for (const d of zeilen) {
     const k = d.kontrolle;
@@ -663,7 +667,7 @@ export async function listeKontrollaufgaben(
       art,
       eigene,
       durchfuehrendId: ks.durchfuehrendId,
-      nachweise: d._count.nachweise,
+      nachweise: nachweiseJe.get(d.id) ?? 0,
       mindestNachweise: d.kontrolleStand.mindestNachweise,
     });
   }
