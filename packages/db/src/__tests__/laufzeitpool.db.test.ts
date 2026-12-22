@@ -37,9 +37,21 @@ const anlegen = (tx: Tx) =>
 const pid = (tx: Tx) =>
   tx.$queryRaw<{ pid: number }[]>`SELECT pg_catalog.pg_backend_pid() AS pid`.then((z) => z[0]!.pid);
 
+/** Antwort des Servers: bereit, keine Transaktion offen (`ReadyForQuery`). */
+const BEREIT = Buffer.from('Z\0\0\0\x05I', 'latin1');
+/** Abschied des Servers beim Herunterfahren (57P01, `ErrorResponse`). */
+const ABSCHIED = (() => {
+  const felder = ['SFATAL', 'VFATAL', 'C57P01', 'Mterminating connection', ''].join('\0') + '\0';
+  const kopf = Buffer.alloc(5, 'E');
+  kopf.writeInt32BE(4 + felder.length, 1);
+  return Buffer.concat([kopf, Buffer.from(felder, 'latin1')]);
+})();
+
 describe.skipIf(!AKTIV)('Laufzeitpool', () => {
   let proxy: Server;
   let proxyUrl: string;
+  /** Die Datenbank fährt herunter: Auf die nächste Bereitschaft folgt sofort ihr Abschied. */
+  let faehrtHerunter = false;
   let paare: { anClient: Socket; gestaut: Buffer[] | null }[] = [];
   const clients: PrismaClient[] = [];
   const client = (url: string, pool: Parameters<typeof erzeugeClient>[1]) => {
@@ -64,7 +76,11 @@ describe.skipIf(!AKTIV)('Laufzeitpool', () => {
       const paar = { anClient, gestaut: null as Buffer[] | null };
       paare.push(paar);
       anClient.on('data', (d) => anDb.write(d));
-      anDb.on('data', (d) => (paar.gestaut ? paar.gestaut.push(d) : anClient.write(d)));
+      anDb.on('data', (d) => {
+        if (paar.gestaut) paar.gestaut.push(d);
+        else if (faehrtHerunter && d.includes(BEREIT)) anClient.end(Buffer.concat([d, ABSCHIED]));
+        else anClient.write(d);
+      });
       for (const s of [anClient, anDb]) {
         s.on('error', () => undefined);
         s.on('close', () => {
@@ -80,6 +96,7 @@ describe.skipIf(!AKTIV)('Laufzeitpool', () => {
   });
   afterEach(async () => {
     vi.restoreAllMocks();
+    faehrtHerunter = false;
     paare.forEach((p) => p.anClient.destroy());
     paare = [];
     await Promise.all(clients.splice(0).map((c) => c.$disconnect()));
@@ -182,6 +199,27 @@ describe.skipIf(!AKTIV)('Laufzeitpool', () => {
       }
     },
   );
+
+  // Bereitschaft und Abschied in einem Paket: Zwischen Pool und Prisma hört dann niemand auf
+  // `error` der neuen Verbindung, und Node beendete den Prozess samt allen übrigen Anfragen.
+  it('fährt die Datenbank im Augenblick der Anmeldung herunter, scheitert nur diese Anfrage', async () => {
+    const ausnahmen: unknown[] = [];
+    const merke = (grund: unknown) => ausnahmen.push(grund);
+    process.on('uncaughtException', merke);
+    try {
+      const c = client(proxyUrl, { max: 1 });
+      await mitTenant(randomUUID(), pid, { client: c }); // die Rollenprüfung ist erledigt
+      paare.forEach((p) => p.anClient.destroy());
+      await new Promise((r) => setTimeout(r, 50)); // der Pool ist leer
+      faehrtHerunter = true;
+      expect(await fehlerVon(mitTenant(randomUUID(), pid, { client: c }))).toBeInstanceOf(Error);
+      faehrtHerunter = false;
+      expect(ausnahmen).toEqual([]);
+      expect(await mitTenant(randomUUID(), pid, { client: c })).toBeGreaterThan(0);
+    } finally {
+      process.off('uncaughtException', merke);
+    }
+  });
 
   it('im Normalbetrieb bleibt die Verbindung im Pool, auch nach einem Rollback', async () => {
     const c = client(process.env['DATABASE_URL']!, { max: 1 });

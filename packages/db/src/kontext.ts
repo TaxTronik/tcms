@@ -353,6 +353,10 @@ class PoolAdapter extends PrismaPg {
     /** Verbindungen, die laut letzter Antwort der Datenbank in einer Transaktion sind. */
     const inTransaktion = new WeakSet<object>();
     pool.on('connect', (verbindung) => {
+      // Fährt die Datenbank genau jetzt herunter, kommt ihr Abschied im selben Paket wie die
+      // Bereitschaft: Der Pool hört dann nicht mehr auf `error`, Prisma noch nicht, und Node
+      // beendete den ganzen Prozess. Die Transaktion scheitert ohnehin an ihrem BEGIN.
+      verbindung.on('error', () => undefined);
       // Vor `pg` selbst, das beim Ende einer Abfrage die Verbindung schon zurückgeben kann.
       const { connection } = verbindung as unknown as { connection: EventEmitter };
       connection.prependListener('readyForQuery', ({ status }: { status: string }) => {
