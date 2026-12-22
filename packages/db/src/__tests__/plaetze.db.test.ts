@@ -263,6 +263,32 @@ describe.skipIf(!AKTIV)('Grenze gleichzeitiger Transaktionen (FP-A8-04)', () => 
       await pruefeAllePlaetzeFrei(tenant);
     });
 
+    it('gelten als verschachtelt, solange die äußere offen ist, auch nach dem Ende der inneren', async () => {
+      const tenant = randomUUID();
+      const opts = { client: c, teilId: randomUUID(), maxWaitMs: 500 }; // ein Platz
+      await mitTenant(
+        tenant,
+        async (tx) => {
+          await ping(tx);
+          let innereFertig!: () => void;
+          const fertig = new Promise<void>((r) => (innereFertig = r));
+          let danach!: Promise<unknown>;
+          await mitTenant(
+            tenant,
+            async (innen) => {
+              await ping(innen);
+              danach = fertig.then(() => mitTenant(tenant, ping, opts));
+            },
+            opts,
+          );
+          innereFertig();
+          await danach;
+        },
+        opts,
+      );
+      await pruefeAllePlaetzeFrei(tenant);
+    });
+
     it('was die Transaktion überdauert, wartet wieder wie jeder andere', async () => {
       const tenant = randomUUID();
       const h = halter();
@@ -285,6 +311,50 @@ describe.skipIf(!AKTIV)('Grenze gleichzeitiger Transaktionen (FP-A8-04)', () => 
       } finally {
         await h.ende();
       }
+    });
+  });
+
+  describe('Transaktion ohne mitTenant im Callback', () => {
+    it('zählt nicht mit und wartet nicht, auch nach Ablauf der äußeren Wartezeit', async () => {
+      const tenant = randomUUID();
+      const teilId = randomUUID(); // ein Platz, den der äußere Aufruf belegt
+      const anderer = erzeugeClient(process.env['DATABASE_URL'], { max: 2 }); // ein Platz je Teil
+      const h = halter();
+      try {
+        await mitTenant(
+          tenant,
+          async (tx) => {
+            await ping(tx);
+            // Beim anderen Client belegt derselbe Mandant seinen Platz selbst.
+            void h.starte('x', tenant, { client: anderer, teilId });
+            await vi.waitFor(() => expect(h.begonnen).toHaveLength(1));
+            await pause(150); // länger als `maxWaitMs`
+            for (const client of [anderer, c]) {
+              await client.$transaction((frei) => ping(frei));
+            }
+          },
+          { client: c, teilId, maxWaitMs: 100 },
+        );
+      } finally {
+        await h.ende();
+        await anderer.$disconnect();
+      }
+      await pruefeAllePlaetzeFrei(tenant);
+    });
+
+    it('beendet die äußere nicht: Was danach folgt, bleibt verschachtelt', async () => {
+      const tenant = randomUUID();
+      const opts = { client: c, teilId: randomUUID(), maxWaitMs: 500 }; // ein Platz
+      await mitTenant(
+        tenant,
+        async (tx) => {
+          await ping(tx);
+          await c.$transaction((frei) => ping(frei));
+          await mitTenant(tenant, ping, opts);
+        },
+        opts,
+      );
+      await pruefeAllePlaetzeFrei(tenant);
     });
   });
 

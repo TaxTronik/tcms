@@ -200,10 +200,11 @@ class Plaetze {
           clearTimeout(timer);
           los();
         };
-        const timer = setTimeout(() => {
+        const gibAuf = () => {
           stand.wartende.delete(dran);
           scheitere(new ZeitlimitFehler('POOL_WARTEZEIT', undefined));
-        }, frist - performance.now());
+        };
+        const timer = setTimeout(gibAuf, Math.max(0, frist - performance.now()));
         stand.wartende.add(dran);
       });
     }
@@ -252,8 +253,10 @@ interface Anmeldung {
   frist: number;
   /** Aus einer noch offenen Transaktion heraus aufgerufen: wartet nie auf einen Platz. */
   verschachtelt: boolean;
-  /** Seine Transaktion ist gerade offen. */
-  offen: boolean;
+  /** Offene Transaktionen des äußersten Aufrufs und aller darin verschachtelten. */
+  kette: { offen: number };
+  /** Beginn des Callbacks (`performance.now()`), vorher `null`. */
+  begonnen: number | null;
 }
 
 /**
@@ -286,10 +289,8 @@ class PoolAdapter extends PrismaPg {
     this.jeTeil = new Plaetze(grenzen.jeTeil);
   }
 
-  /** Plätze des laufenden `mitTenant` und ihre Rückgabe; ohne einen (Seed) unbegrenzt. */
-  private async nimmPlaetze(): Promise<() => void> {
-    const a = this.anmeldungen.getStore();
-    if (!a) return () => undefined;
+  /** Plätze eines Aufrufs von `mitTenant` und ihre Rückgabe. */
+  private async nimmPlaetze(a: Anmeldung): Promise<() => void> {
     const nimm = (plaetze: Plaetze, schluessel: string) =>
       plaetze.nimm(schluessel, a.frist, a.verschachtelt);
     const gibTeil = a.teil === null ? null : await nimm(this.jeTeil, a.teil);
@@ -297,9 +298,9 @@ class PoolAdapter extends PrismaPg {
       gibTeil?.();
       throw e;
     });
-    a.offen = true;
+    a.kette.offen += 1;
     return () => {
-      a.offen = false;
+      a.kette.offen -= 1;
       gibTenant();
       gibTeil?.();
     };
@@ -317,7 +318,11 @@ class PoolAdapter extends PrismaPg {
     });
     const beginne = adapter.startTransaction.bind(adapter);
     adapter.startTransaction = async (isolation) => {
-      const gibPlaetze = await this.nimmPlaetze();
+      const a = this.anmeldungen.getStore();
+      // Eine Transaktion ohne `mitTenant` (Seed) ist unbegrenzt, auch in dessen Callback:
+      // Seine eigene beginnt vor ihm.
+      const eigene = a?.begonnen === null ? a : undefined;
+      const gibPlaetze = eigene ? await this.nimmPlaetze(eigene) : () => undefined;
       try {
         return versiegele(await beginne(isolation), gibPlaetze);
       } catch (e) {
@@ -703,18 +708,20 @@ export function erzeugeKontext(k: KontextKonfiguration) {
     const grenzen = zeitlimits(opts);
     const client = opts.client ?? laufzeitClient();
     await stelleLaufzeitRolleSicher(client);
+    const aussen = anmeldungen.getStore();
+    const kette = aussen && aussen.kette.offen > 0 ? aussen.kette : { offen: 0 };
     const anmeldung: Anmeldung = {
       tenant,
       teil: teilId && `${tenant}|${teilId}`,
       frist: performance.now() + grenzen.verbindung,
-      verschachtelt: anmeldungen.getStore()?.offen === true,
-      offen: false,
+      verschachtelt: kette.offen > 0,
+      kette,
+      begonnen: null,
     };
-    let begonnen: number | null = null;
     const transaktion = () =>
       client.$transaction(
         async (tx) => {
-          begonnen = performance.now();
+          anmeldung.begonnen = performance.now();
           // is_local = true: gilt nur bis zum Ende dieser Transaktion, nie für die
           // Poolverbindung danach.
           if (akteurK) {
@@ -746,6 +753,7 @@ export function erzeugeKontext(k: KontextKonfiguration) {
     try {
       return await anmeldungen.run(anmeldung, transaktion);
     } catch (e) {
+      const { begonnen } = anmeldung;
       const laeuftSeitMs = begonnen === null ? null : performance.now() - begonnen;
       throw transaktionsZeitlimit(e, laeuftSeitMs, grenzen.transaktion) ?? e;
     }

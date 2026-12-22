@@ -185,6 +185,7 @@ nummer)`). Ereignisnummern laufen je Programm, nicht je Kanzlei:
   sie eine Verbindung nehmen; Platz und Verbindung zusammen müssen in den 10 s frei werden, sonst
   `POOL_WARTEZEIT`. Der Platz wird mit der Verbindung frei, wie auch immer die Transaktion endet.
   Ein Aufruf aus einer offenen Transaktion heraus zählt mit, wartet aber nicht auf einen Platz.
+  Eine Transaktion ohne `mitTenant` (Seed) zählt nie mit, auch nicht in dessen Callback.
 - Stiller Ausfall der Datenbank (Host, Failover, Netz): Die Zeitlimits oben wirken
   nur, wenn die Datenbank noch antwortet. Die Verbindungen nutzen deshalb TCP-Keepalive
   (nach 10 s Stille; das Image bricht eine tote Verbindung nach rund 20 s ab) und 15 s
