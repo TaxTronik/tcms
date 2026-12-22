@@ -43,6 +43,7 @@ import {
   verwerfenAntragZumStand,
   wuerdigungZumStand,
 } from '../../kern/rueckrechnung';
+import { periodeFuerKanzlei } from '../../kern/nachkontrolle-label';
 import { vorhandenZumStand } from '../../kern/rueckrechnung-plan';
 import type { DienstKontext } from '../../kontext';
 import { beteiligteVon, kannVertraulichLesen } from '../../rechte';
@@ -489,7 +490,7 @@ export async function ladeFeststellung(
           id: f.durchfuehrung.id,
           kontrolleId: f.durchfuehrung.kontrolleId,
           code: f.durchfuehrung.kontrolle.code,
-          periodeLabel: f.durchfuehrung.periodeLabel,
+          periodeLabel: periodeFuerKanzlei(f.durchfuehrung),
         }
       : null,
     ereignis: f.ereignisId

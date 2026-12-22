@@ -397,6 +397,14 @@ describe.skipIf(!AKTIV)('Nachkontrolle: maßgeblicher Stand', () => {
       ladeDurchfuehrung(ctx, { mandantId: f.mandant, durchfuehrungId: spaetere }),
     );
     expect(detail.letzte.find((d) => d.id === nk.durchfuehrungId)?.periodeLabel).toBe(label);
+    // Eine Feststellung, die aus der Nachkontrolle entstanden ist, nennt ihn in der Quelle.
+    await f.tx((tx) =>
+      tx.feststellung.update({
+        where: { id: x.id },
+        data: { durchfuehrungId: nk.durchfuehrungId },
+      }),
+    );
+    expect((await x.detail()).durchfuehrung?.periodeLabel).toBe(label);
   });
 
   it('Portal: Nachtrag zu einem älteren Eintrag nennt die Nummer weder selbst noch im Original (Befund 41)', async () => {
