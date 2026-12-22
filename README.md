@@ -366,7 +366,7 @@ und Zuständigkeit ergänzt die kanzleikonsole):
 | Methode | Pfad                                                         | Recht                                                                                                |
 | ------- | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
 | GET     | `/v1/mandanten/:mandantId/kontext?stand=`                    | Kanzleiperson mit `cli`; vertrauliche Feststellungen maskiert (RT-01)                                |
-| POST    | `/v1/portfolio`                                              | Kanzleiperson; Body `{ mandantIds, bt?, hb? }` (≤ 2 500 je Liste, ≤ 6 700 zusammen, ADR §3.3)        |
+| POST    | `/v1/portfolio`                                              | Kanzleiperson; Body `{ mandantIds, bt?, hb? }` (≤ 5 000 je Liste, ≤ 6 700 zusammen, ADR §3.3)        |
 | POST    | `/v1/arbeitskorb`                                            | wie Portfolio; Zuständigkeit nur aus `bt`/`hb` der Liste                                             |
 | GET     | `/v1/mandanten/:mandantId/portal/uebersicht`                 | Mandantenkontakt mit aktiver Rolle (`portal: true`)                                                  |
 | PUT     | `/v1/mandanten/:mandantId`                                   | `kannBearbeiten`; Anker anlegen/aktualisieren, auditiert                                             |
