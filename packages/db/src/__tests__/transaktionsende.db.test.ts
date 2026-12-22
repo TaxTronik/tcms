@@ -38,7 +38,10 @@ describe.skipIf(!AKTIV)('Nachzügler einer beendeten Transaktion (FP-A3-09)', ()
   let anweisungen: string[] = [];
   /** Diese Anweisung weist der Server ab und behält die abgebrochene Transaktion. */
   let abweisen: string | null = null;
+  /** Läuft einmal, sobald `pg` die Prüfung des Kontexts vor dem COMMIT annimmt. */
+  let nachPruefung: ((_: unknown) => void) | null = null;
   beforeEach(() => {
+    nachPruefung = null;
     c = erzeugeClient(process.env['DATABASE_URL'], { max: 1 });
     anweisungen = [];
     const query = pg.Client.prototype.query as (...a: unknown[]) => unknown;
@@ -48,6 +51,7 @@ describe.skipIf(!AKTIV)('Nachzügler einer beendeten Transaktion (FP-A3-09)', ()
     ) {
       const { text } = a[0] as { text: string };
       anweisungen.push(text.trim());
+      if (text.includes('current_setting')) nachPruefung?.(null);
       if (text !== abweisen) return query.apply(this, a);
       const antwort = query.call(this, 'SELECT 1 / 0') as Promise<unknown>;
       // Fehler und Bereitschaft kommen in zwei Paketen: Hier ist immer schon beides da.
@@ -139,6 +143,31 @@ describe.skipIf(!AKTIV)('Nachzügler einer beendeten Transaktion (FP-A3-09)', ()
     await new Promise((r) => setTimeout(r, 100));
     expect(await c.akteurJti.count({ where: { jti } })).toBe(0);
     expect(nachRollback()).toEqual([]);
+  });
+
+  it('bricht ein Nachzügler die Transaktion vor dem COMMIT ab, gilt sie nicht als gespeichert', async () => {
+    const [tenant, id] = [randomUUID(), randomUUID()];
+    const anlegen = (tx: Tx) =>
+      tx.mandant.create({ data: { id, name: 'Mandant A', rechtsform: 'KapG' } });
+    let nachzuegler!: Promise<unknown>;
+    const lauf = mitTenant(
+      tenant,
+      async (tx) => {
+        await anlegen(tx);
+        // Der Callback fängt den Fehler einer Teilaufgabe ab, die andere läuft weiter.
+        await Promise.all([
+          Promise.reject(new Error('fachliche Abweisung')),
+          (nachzuegler = new Promise((r) => (nachPruefung = r)).then(() => fehlerVon(anlegen(tx)))),
+        ]).catch(() => undefined);
+        return 'gespeichert';
+      },
+      { client: c },
+    );
+    const ergebnis = await lauf.catch((e: unknown) => e);
+    expect(await nachzuegler).toMatchObject({ code: 'P2002' });
+    // Auf das COMMIT einer abgebrochenen Transaktion antwortet PostgreSQL ohne Fehler mit ROLLBACK.
+    expect(await mitTenant(tenant, (tx) => tx.mandant.count(), { client: c })).toBe(0);
+    expect(ergebnis).toBeInstanceOf(TenantFehler);
   });
 
   it.each(['COMMIT', 'ROLLBACK'])(

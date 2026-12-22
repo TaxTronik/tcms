@@ -152,7 +152,7 @@ type AdapterTransaktion = Awaited<
  *
  * Gesperrt wird schon beim Absenden, nicht erst bei der Antwort: `pg` arbeitet
  * die Anweisungen einer Verbindung der Reihe nach ab. Was vor dem ROLLBACK
- * ankommt, läuft noch in der Transaktion.
+ * ankommt, läuft noch in der Transaktion. Bricht es sie ab, scheitert das COMMIT.
  *
  * `ablauf`: ab wann (`performance.now()`) ein ROLLBACK vom Transaktionslimit
  * kommt. Dann ist das Limit die Ursache jedes weiteren Fehlers, auch einer
@@ -185,10 +185,23 @@ function versiegele(
   };
   const queryRaw = tx.queryRaw.bind(tx);
   const executeRaw = tx.executeRaw.bind(tx);
+  // Auf das COMMIT einer abgebrochenen Transaktion antwortet PostgreSQL ohne Fehler, aber mit
+  // ROLLBACK. Dazu kommt es, wenn nach der letzten Prüfung noch eine Abfrage scheitert, auf die
+  // niemand wartet. `executeRaw` verschweigt die Antwort, `performIO` nicht.
+  const bestaetige = async (abfrage: Parameters<typeof executeRaw>[0]) => {
+    const { command } = await (
+      tx as unknown as { performIO(a: typeof abfrage): Promise<{ command: string }> }
+    ).performIO(abfrage);
+    if (command !== 'COMMIT') throw new TenantFehler('Transaktion abgebrochen statt bestätigt.');
+    return 0;
+  };
   tx.queryRaw = (abfrage) => fuehreAus(() => queryRaw(abfrage));
   tx.executeRaw = (abfrage) =>
     fuehreAus(() => {
-      if (abfrage.sql === 'COMMIT') beende(false);
+      if (abfrage.sql === 'COMMIT') {
+        beende(false);
+        return bestaetige(abfrage);
+      }
       if (abfrage.sql !== 'ROLLBACK') return executeRaw(abfrage);
       beende(performance.now() >= ablauf);
       // Scheitert das ROLLBACK (Verbindung tot, ohne Antwort oder Anweisung abgebrochen),
