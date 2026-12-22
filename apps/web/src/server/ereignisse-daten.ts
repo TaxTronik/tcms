@@ -132,6 +132,8 @@ export interface FolgeDetail {
   status: 'VORGESCHLAGEN' | 'ANGELEGT' | 'ERLEDIGT' | 'VERWORFEN';
   erledigtAm: Date | null;
   objektId: string | null;
+  /** Erledigte Risikofolge mit neuem Risikostand; `false`: ohne, `null`: andere Folgen. */
+  neubewertet: boolean | null;
   durchfuehrung: {
     id: string;
     code: string;
@@ -146,6 +148,8 @@ export interface FolgeDetail {
 
 export interface EreignisDetail {
   id: string;
+  /** Rechte-Kennzeichen des Dienstes (gleiche Vorbedingung wie die Operationen). */
+  rechte: DienstDetail['rechte'];
   folgen: FolgeDetail[];
   anlagen: Anlage[];
   /** `hash` nur für die Kanzleileitung (sonst null, Dienst). */
@@ -189,6 +193,7 @@ export async function ladeEreignisDetail(
   const name = (id: string | null | undefined) => (id && namen.get(id)) || '—';
   return {
     id: d.id,
+    rechte: d.rechte,
     folgen: d.folgen.map((f) => ({
       id: f.id,
       art: f.art,
@@ -200,6 +205,7 @@ export async function ladeEreignisDetail(
       status: f.status,
       erledigtAm: f.erledigtAm ? datum(f.erledigtAm) : null,
       objektId: f.objektId,
+      neubewertet: f.neubewertet,
       durchfuehrung: f.durchfuehrung
         ? { ...f.durchfuehrung, faelligAm: datum(f.durchfuehrung.faelligAm) }
         : null,

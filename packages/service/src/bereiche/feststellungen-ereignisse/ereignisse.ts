@@ -175,7 +175,7 @@ function pruefeKeinAntrag(e: { verwerfenBegruendung: string | null }): void {
 }
 
 /** Folge zur Bewertung eines Risikos: trägt die Markierung „neu bewerten“. */
-function istRisikoFolge(f: { art: FolgeArt }): boolean {
+export function istRisikoFolge(f: { art: FolgeArt }): boolean {
   return f.art === 'RISIKO_NEU_BEWERTEN' || f.art === 'RISIKO_AKTIVIEREN';
 }
 

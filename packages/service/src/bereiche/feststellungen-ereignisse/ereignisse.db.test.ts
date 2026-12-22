@@ -675,12 +675,17 @@ describe.skipIf(!AKTIV)('Ereignisse gegen PostgreSQL', () => {
       im(hb, (ctx) => schliesseEreignisAb(ctx, { ...ziel, ereignisId: e.id }));
     const detail = (e: { id: string }) =>
       im(hb, (ctx) => ladeEreignis(ctx, { ...ziel, ereignisId: e.id }));
+    const neubewertet = async (e: { id: string }) =>
+      (await detail(e)).folgen.map((f) => `${f.status}:${f.neubewertet}`).sort();
+    const verworfene = ['VERWORFEN:null', 'VERWORFEN:null', 'VERWORFEN:null', 'VERWORFEN:null'];
     const risiko = () =>
       inTenant(v, (tx) => tx.risiko.findUniqueOrThrow({ where: { id: v.risiko } }));
 
     // Ohne Neubewertung: keine Wirkung, das Protokoll behauptet keine Neubewertung.
     const ohne = await ereignis('RISIKO_NEU_BEWERTEN');
+    expect(await neubewertet(ohne)).toEqual(['ANGELEGT:null', ...verworfene]);
     await erledige(ohne);
+    expect(await neubewertet(ohne)).toEqual(['ERLEDIGT:false', ...verworfene]);
     expect((await risiko()).neuBewerten).toBe(false);
     expect(await auditZahl(v, v.risiko, 'tcms.risiko.neubewertung_erledigt')).toBe(0);
     expect(await auditZahl(v, v.risiko, 'tcms.risiko.markierung_aufgehoben')).toBe(1);
@@ -728,6 +733,7 @@ describe.skipIf(!AKTIV)('Ereignisse gegen PostgreSQL', () => {
     const neu = await offenerStand();
     expect(neu.id).not.toBe(alt.id);
     expect((await detail(mit)).folgen.find((f) => f.id === mit.folge)?.objektId).toBe(neu.id);
+    expect(await neubewertet(mit)).toEqual(['ERLEDIGT:true', ...verworfene]);
     // Es gab nichts mehr aufzuheben: weiterhin nur ein Eintrag.
     expect(await auditZahl(v, v.risiko, 'tcms.risiko.markierung_aufgehoben')).toBe(1);
     await expect(schliesse(mit)).resolves.toMatchObject({ status: 'ERLEDIGT' });
