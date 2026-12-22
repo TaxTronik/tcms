@@ -335,7 +335,8 @@ für KI-Werkzeuge.
 - Ersetzen und Abzeichnen nur auf dem gesehenen Stand (`bisher`, SHA-256 aus dem Lesen, verglichen
   unter der Zeilensperre, sonst `KONFLIKT`, TS-05): Abschnitt der Beschreibung
   (`abschnittMerkmale`), Speichern und Einreichen einer Durchführung (`inhalt`), Gegenzeichnen und
-  Bestätigen beim Mandanten (`fassung`: Inhalt und aktive Nachweise). Aufrufer senden das Merkmal der
+  Bestätigen beim Mandanten (`fassung`: Inhalt und aktive Nachweise), Würdigungsangaben einer
+  Feststellung (`wuerdigungMerkmal`). Aufrufer senden das Merkmal der
   geladenen Seite, nie ein frisch nachgelesenes.
 - Eine Risikoakzeptanz hält den Risikostand fest, den ihr Text nennt (`Freigabe.risikoStandId`);
   „überholt“ folgt daraus, nie aus Zeitpunkten (nur Altbestand ohne Stand). Eine unveränderte

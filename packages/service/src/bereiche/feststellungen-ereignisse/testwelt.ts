@@ -289,6 +289,7 @@ export interface FeststellungRoh {
     | 'GESCHLOSSEN'
     | 'VERWORFEN';
   auswirkung?: 'JA' | 'NEIN' | 'UNKLAR';
+  ursache?: string;
   vertraulich?: boolean;
   erfasstVon?: string;
   p153Entscheidung?: 'BERICHTIGUNG' | 'KEINE_PFLICHT' | 'WEITERE_KLAERUNG' | 'UEBERGABE' | null;
@@ -311,6 +312,7 @@ export async function neueFeststellung(w: Welt, f: FeststellungRoh = {}, tenant 
           klasse: 'STEUERLICHER_FEHLER',
           schwere: 'MITTEL',
           auswirkung: f.auswirkung ?? 'JA',
+          ursache: f.ursache ?? null,
           status: f.status ?? 'ERFASST',
           vertraulich: f.vertraulich ?? false,
           erfasstVon: f.erfasstVon ?? w.p.hb,

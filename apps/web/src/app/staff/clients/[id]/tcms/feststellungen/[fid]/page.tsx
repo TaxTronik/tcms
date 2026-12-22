@@ -310,12 +310,8 @@ export default async function FeststellungDetailSeite({
                   felder={{
                     mandantId: id,
                     id: f.id,
-                    // Gesehener Stand; als JSON, damit Zeilenenden erhalten bleiben.
-                    bisher: JSON.stringify({
-                      schwere: f.schwere,
-                      auswirkung: f.auswirkung,
-                      ursache: f.ursache,
-                    }),
+                    // Gesehener Stand (im historischen Stand keiner, dort gesperrt).
+                    bisher: f.wuerdigungMerkmal ?? '',
                   }}
                   disabled={!kannAendern}
                   disabledGrund={sperre ?? undefined}

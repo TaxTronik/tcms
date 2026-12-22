@@ -15,6 +15,7 @@ import {
 import type { DienstKontext } from '../../kontext';
 import { ladeKontext } from '../../kern/tcms-kontext';
 import { aktualisiereWuerdigung } from '../feststellungen-ereignisse/feststellungen';
+import { wuerdigungMerkmal } from '../feststellungen-ereignisse/gemeinsam';
 import {
   ladeDurchfuehrung,
   ladeKontrollaufgabe,
@@ -159,7 +160,7 @@ describe.skipIf(!AKTIV)('Durchführung: Lader gegen PostgreSQL', () => {
           schwere: 'GERING',
           auswirkung: 'NEIN',
           ursache: 'Beleg eingegangen',
-          bisher: { schwere: 'HOCH', auswirkung: 'UNKLAR', ursache: null },
+          bisher: wuerdigungMerkmal({ schwere: 'HOCH', auswirkung: 'UNKLAR', ursache: null }),
         }),
       );
       const lesen = (stand?: string) =>

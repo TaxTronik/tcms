@@ -8,6 +8,7 @@
 import { DienstFehler } from '@tcms/contract';
 import type { Tx } from '@tcms/db';
 import { kalenderjahr, kalendertagVon } from '@tcms/domain';
+import { kanonisch, sha256 } from '@tcms/domain/audit';
 import { mitAudit, type Protokoll } from '../../audit';
 import type { DienstKontext } from '../../kontext';
 import { alsKonflikt as alsDbKonflikt, istDbKonflikt } from '../../kern/konflikt';
@@ -25,6 +26,19 @@ export const VERTRAULICH = 'Diese Feststellung ist vertraulich und nur für Bete
 export const KEIN_PROGRAMM = 'Für diesen Mandanten ist noch kein Tax-CMS eingerichtet.';
 export const ZWEITE_PERSON = 'Die Bestätigung muss durch eine zweite Person erfolgen.';
 export const GEAENDERT = 'Der Stand hat sich zwischenzeitlich geändert. Bitte neu laden.';
+
+// ---------------------------------------------------------------------------
+// Gesehener Stand (TS-05)
+// ---------------------------------------------------------------------------
+
+/** Merkmal der gespeicherten Würdigungsangaben (Detail → `bisher` beim Ändern). */
+export function wuerdigungMerkmal(f: {
+  schwere: string;
+  auswirkung: string;
+  ursache: string | null;
+}): string {
+  return sha256(kanonisch({ schwere: f.schwere, auswirkung: f.auswirkung, ursache: f.ursache }));
+}
 
 // ---------------------------------------------------------------------------
 // Änderung mit Protokoll; Unique-Verletzung und Schreibkonflikt → KONFLIKT

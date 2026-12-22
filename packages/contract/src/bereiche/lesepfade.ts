@@ -21,6 +21,12 @@ import { einzeilig } from '../zeichen';
 export const StandSchema = KalendertagSchema;
 
 /**
+ * Merkmal (SHA-256, hex, klein) eines gesehenen Stands: Der Leser liefert es, die Änderung
+ * sendet es zurück, der Dienst vergleicht es unter der Zeilensperre (sonst `409`, TS-05).
+ */
+export const GesehenSchema = z.string().regex(/^[0-9a-f]{64}$/, 'Ungültiges Stand-Merkmal');
+
+/**
  * Tax-CMS-Kontext eines Mandanten lesen. Ohne `stand` gilt „heute" der Uhr;
  * ein Stand ab heute ist der aktuelle Stand (nicht historisch).
  */

@@ -43,6 +43,7 @@ const { codeAnfordern, kenntnisnehmen } = await import('./freigaben');
 const { aktualisiereWuerdigung, entscheideP153, erfasseFeststellung } = await import(
   './feststellungen'
 );
+const { ladeFeststellungDetail } = await import('../feststellungen-daten');
 const { brauchtPortal } = await import('../sitzung');
 
 const als = (personId: string) => {
@@ -105,6 +106,8 @@ describe.skipIf(!AKTIV)('Demo-Actions gegen PostgreSQL', () => {
           auswirkung: 'JA',
           status: 'IN_WUERDIGUNG',
           erfasstVon: DEMO_IDS.leon,
+          // Vor dem Demo-Tag, sonst gäbe es sie auf der Seite noch nicht.
+          erfasstAm: new Date('2026-10-15T09:00:00Z'),
         },
       }),
     ]);
@@ -242,8 +245,11 @@ describe.skipIf(!AKTIV)('Demo-Actions gegen PostgreSQL', () => {
   });
 
   it('Würdigungsangaben: das Formular sendet den gesehenen Stand mit, ein veraltetes ergibt einen Konflikt', async () => {
-    const stand = { schwere: 'MITTEL', auswirkung: 'JA', ursache: null as string | null };
-    const speichern = (schwere: string, ursache: string, bisher?: typeof stand) =>
+    als(DEMO_IDS.anna);
+    // Merkmal der geladenen Seite (verstecktes Feld).
+    const seite = await ladeFeststellungDetail(DEMO_IDS.talwind, p153Feststellung, '2026-10-16');
+    const stand = !seite || seite.maskiert ? null : seite.wuerdigungMerkmal;
+    const speichern = (schwere: string, ursache: string, bisher?: string | null) =>
       aktualisiereWuerdigung(
         null,
         form({
@@ -252,10 +258,9 @@ describe.skipIf(!AKTIV)('Demo-Actions gegen PostgreSQL', () => {
           schwere,
           auswirkung: 'JA',
           ursache,
-          ...(bisher ? { bisher: JSON.stringify(bisher) } : {}),
+          ...(bisher ? { bisher } : {}),
         }),
       );
-    als(DEMO_IDS.anna);
     expect(await speichern('HOCH', 'Meldung fehlt', stand)).toMatchObject({
       ok: expect.any(String),
     });

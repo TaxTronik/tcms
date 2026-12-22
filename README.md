@@ -565,8 +565,8 @@ Ereignisnummern (`<Jahr>-T-<nnnn>`) laufen wie Feststellungsnummern je Programm 
 Kanzlei: Kontakte sehen sie im Portal, eine kanzleiweite Folge verriete das Meldeaufkommen anderer
 Mandanten. Wiedervorlage-Nummern bleiben kanzleiweit.
 
-`…/{id}/wuerdigung` nennt in `bisher` die gesehenen Angaben (`schwere`, `auswirkung`, `ursache` oder
-`null`); hat sie inzwischen jemand geändert, antwortet der Dienst `409` und ändert nichts.
+`…/{id}/wuerdigung` nennt in `bisher` das Merkmal der gesehenen Angaben (SHA-256, `wuerdigungMerkmal` aus
+dem Detail); hat sie inzwischen jemand geändert, antwortet der Dienst `409` und ändert nichts.
 `…/{id}/p153` verlangt `frist` bei Berichtigung und weiterer Klärung und weist sie bei den anderen beiden
 Entscheidungen ab (`400` mit Feld `frist`).
 

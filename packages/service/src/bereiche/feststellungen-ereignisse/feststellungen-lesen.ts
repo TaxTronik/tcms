@@ -58,6 +58,7 @@ import {
   pruefeKanzleiZugriff,
   pruefeMandant,
   text,
+  wuerdigungMerkmal,
 } from './gemeinsam';
 import { ladeNachkontrolleLage } from './nachkontrolle';
 
@@ -498,6 +499,7 @@ export async function ladeFeststellung(
     schwere: wuerdigung.schwere,
     auswirkung: wuerdigung.auswirkung,
     ursache: wuerdigung.ursache,
+    wuerdigungMerkmal: historisch ? null : wuerdigungMerkmal(f),
     status: statusStand,
     vertraulich: vertraulichZumStand(f, nachStand),
     vertraulichAktuell: f.vertraulich,

@@ -27,6 +27,7 @@ import {
   DATEINAME_GESPEICHERT_UNZULAESSIG,
   einzeilig,
   freitext,
+  GesehenSchema,
   gueltigerDateiname,
   StandSchema,
 } from './lesepfade';
@@ -191,17 +192,13 @@ export const WuerdigungBodySchema = z
     auswirkung: AuswirkungSchema,
     ursache: freitext(0, 2000).nullable().optional(),
     /**
-     * Angaben, die der Aufrufer im Detail gesehen hat (`ursache` null = keine).
-     * Hat sie inzwischen jemand geändert, antwortet der Dienst `409`: Ein
-     * veraltetes Formular setzt keine spätere Einstufung zurück (TS-05).
+     * Merkmal der gesehenen Angaben (`wuerdigungMerkmal` aus dem Detail). Hat sie
+     * inzwischen jemand geändert, antwortet der Dienst `409`: Ein veraltetes
+     * Formular setzt keine spätere Einstufung zurück (TS-05). Ein Merkmal statt der
+     * Angaben selbst: So lässt sich auch eine gespeicherte Ursache ersetzen, die
+     * heute unzulässig wäre.
      */
-    bisher: z
-      .object({
-        schwere: SchwereSchema,
-        auswirkung: AuswirkungSchema,
-        ursache: freitext(0, 2000).nullable(),
-      })
-      .strict(),
+    bisher: GesehenSchema,
   })
   .strict();
 export const WuerdigungSchema = WuerdigungBodySchema.extend(feststellung).strict();
@@ -410,6 +407,11 @@ export const FeststellungDetailSchema = z.discriminatedUnion('maskiert', [
       schwere: SchwereSchema,
       auswirkung: AuswirkungSchema,
       ursache: z.string().nullable(),
+      /**
+       * Merkmal (SHA-256) von Schwere, Auswirkung und Ursache für `bisher` beim Ändern;
+       * im historischen Stand `null` (keine Änderungen).
+       */
+      wuerdigungMerkmal: z.string().nullable(),
       status: FeststellungStatusSchema,
       /** Vertraulich zum Stichtag. */
       vertraulich: z.boolean(),

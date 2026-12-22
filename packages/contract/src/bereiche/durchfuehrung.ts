@@ -16,7 +16,13 @@
 
 import { z } from 'zod';
 import { VERWEIGERUNG_GRUENDE } from '../fehler';
-import { einzeilig, gueltigerDateiname, mitTextBasis, StandSchema } from './lesepfade';
+import {
+  einzeilig,
+  GesehenSchema,
+  gueltigerDateiname,
+  mitTextBasis,
+  StandSchema,
+} from './lesepfade';
 
 // ---------------------------------------------------------------------------
 // Grenzen und Bausteine
@@ -65,9 +71,6 @@ const ziel = {
   mandantId: MandantIdSchema,
   durchfuehrungId: DurchfuehrungIdSchema,
 };
-
-/** SHA-256 (hex, klein) eines gesehenen Stands (Inhalt bzw. Antrag, TS-05). */
-const GesehenSchema = z.string().regex(/^[0-9a-f]{64}$/, 'Ungültiges Stand-Merkmal');
 
 // ---------------------------------------------------------------------------
 // Lesen
