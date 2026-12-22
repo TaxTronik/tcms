@@ -79,6 +79,11 @@ export default async function Kommunikation({
       p.mandantRolle === 'TAX_COMPLIANCE_BEAUFTRAGTER',
   );
   const p = (pid: string | null) => ctx.personen.get(pid ?? '');
+  // Rollen sind nicht versioniert: im historischen Stand als heutiger Wert gekennzeichnet.
+  const rolleHeute = (x: PersonKurz | undefined) => {
+    const r = rolle(x);
+    return ctx.historisch && r ? `heute: ${r}` : r;
+  };
 
   // Freigabe der Ziele nach Version 1 anfordern (z. B. GV erst später erfasst).
   const zieleOffen = ctx.ziele.some((z) => z.freigabe !== 'FREIGEGEBEN');
@@ -144,7 +149,7 @@ export default async function Kommunikation({
                         </td>
                         <td style={TD}>
                           <div className="text-sm">{personName(ctx, f.empfaengerId)}</div>
-                          <div className="text-11 text-muted">{rolle(p(f.empfaengerId))}</div>
+                          <div className="text-11 text-muted">{rolleHeute(p(f.empfaengerId))}</div>
                         </td>
                         <td style={{ ...TD, whiteSpace: 'nowrap' }}>
                           <div className="text-xs">{fmtDatumZeit(f.angefordertAm)}</div>
@@ -198,7 +203,7 @@ export default async function Kommunikation({
                   <thead>
                     <tr>
                       <th style={TD}>Person</th>
-                      <th style={TD}>Rolle</th>
+                      <th style={TD}>{ctx.historisch ? 'Rolle heute' : 'Rolle'}</th>
                       <th style={TD}>Dokument</th>
                       <th style={TD}>Bestätigt</th>
                     </tr>
@@ -397,7 +402,7 @@ export default async function Kommunikation({
                     Portal bisher
                   </div>
                   <div className="text-11 text-muted mt-1">
-                    Meldeberechtigt:{' '}
+                    {ctx.historisch ? 'Meldeberechtigt (heutige Rollen)' : 'Meldeberechtigt'}:{' '}
                     {meldeberechtigt.length
                       ? meldeberechtigt.map((x) => `${x.name} (${rolle(x)})`).join(', ')
                       : '—'}
