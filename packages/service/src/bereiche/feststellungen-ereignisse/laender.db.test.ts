@@ -96,8 +96,11 @@ describe.skipIf(!AKTIV)('Länder-Monitor gegen PostgreSQL', () => {
         (await fehlerVon(im(a, (ctx) => ladeLaender(ctx, { mandantId: w.mandant })))).code,
       ).toBe('NICHT_GEFUNDEN');
     }
-    for (const p of [hinzu(A.leser, land('AT')), staende(A.leser, [land('AT')])]) {
-      expect(await fehlerVon(p)).toMatchObject({ code: 'NICHT_BERECHTIGT', grund: 'BEARBEITEN' });
+    for (const aufruf of [() => hinzu(A.leser, land('AT')), () => staende(A.leser, [land('AT')])]) {
+      expect(await fehlerVon(aufruf())).toMatchObject({
+        code: 'NICHT_BERECHTIGT',
+        grund: 'BEARBEITEN',
+      });
     }
     // Programm eines anderen Mandanten bleibt unberührt.
     expect(
