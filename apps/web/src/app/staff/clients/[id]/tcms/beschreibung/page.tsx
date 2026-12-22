@@ -12,16 +12,19 @@ import { AbschnittAnsicht } from '@/components/beschreibung/abschnitt';
 import { AbschnittEditor } from '@/components/beschreibung/editor';
 import {
   BeschreibungStatusBadge,
+  type BeschreibungStatus,
   BESCHREIBUNG_STATUS_LABEL,
   fmtIso,
 } from '@/components/beschreibung/status';
 import type { BausteinQuelle } from '@/components/beschreibung/typen';
 import { Icon } from '@/components/icon';
+import { KeinProgramm } from '@/components/tcms/kein-programm';
 import { TcmsKopf } from '@/components/tcms/kopf';
 import { Hash } from '@/components/ui/badges';
 import { AktionsForm, BegruendungsDialog, SubmitButton } from '@/components/ui/client';
 import { Disclaimer } from '@/components/ui/disclaimer';
 import { Leerzustand } from '@/components/ui/leer';
+import { param } from '@/components/url';
 import {
   freigabeAnfordern,
   neueVersion,
@@ -33,7 +36,6 @@ import {
   ladeBeschreibungsDaten,
   normalisiereAbschnitte,
   type BeschreibungsDaten,
-  type BeschreibungStatus,
   type VersionRoh,
 } from '@/server/beschreibung-daten';
 import {
@@ -42,35 +44,19 @@ import {
   personName,
   type PersonKurz,
 } from '@/server/kontext';
-import { NUR_AKTUELL, ladeStaffSeite } from '@/server/seite';
+import { NUR_AKTUELL, ladeStaffSeite, type MandantSeiteProps } from '@/server/seite';
 import { tagesende } from '@/server/zeit';
 
 export const metadata = { title: 'CMS-Beschreibung' };
 
-type SP = Record<string, string | string[] | undefined>;
-const eins = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
-
-export default async function BeschreibungSeite({
-  params,
-  searchParams,
-}: {
-  params: Promise<{ id: string }>;
-  searchParams: Promise<SP>;
-}) {
+export default async function BeschreibungSeite({ params, searchParams }: MandantSeiteProps) {
   const { id } = await params;
   const sp = await searchParams;
   const seite = await ladeStaffSeite(id, sp);
   const { ctx, basis, mitStand, nutzer, darfBearbeiten } = seite;
 
   if (!ctx.programm) {
-    return (
-      <div className="card">
-        <Leerzustand
-          icon="FileText"
-          text="Für diesen Mandanten ist noch kein Tax-CMS eingerichtet."
-        />
-      </div>
-    );
+    return <KeinProgramm icon="FileText" />;
   }
 
   // Status zum Stichtag, ausgeblendete spätere Schritte und Prüfungen liefert der Service.
@@ -121,9 +107,9 @@ export default async function BeschreibungSeite({
     );
   }
 
-  const v = versionen.find((x) => x.id === eins(sp['version'])) ?? aktuell;
+  const v = versionen.find((x) => x.id === param(sp, 'version')) ?? aktuell;
   const istAktuell = v.id === aktuell.id;
-  const abschnittKey = eins(sp['abschnitt']) ?? 'teilbereich';
+  const abschnittKey = param(sp, 'abschnitt') || 'teilbereich';
   const gesamt = abschnittKey === 'alle';
   const vorlage = ABSCHNITTE.find((a) => a.key === abschnittKey) ?? ABSCHNITTE[0]!;
 
@@ -160,7 +146,7 @@ export default async function BeschreibungSeite({
       : v.status !== 'ENTWURF'
         ? 'Nur Entwürfe sind bearbeitbar – Änderungen entstehen als neue Version'
         : null;
-  const bearbeiten = bearbeitbar && eins(sp['bearbeiten']) === '1' && !gesamt;
+  const bearbeiten = bearbeitbar && param(sp, 'bearbeiten') === '1' && !gesamt;
   const reviewGrund = !darfBearbeiten
     ? ctx.historisch
       ? NUR_AKTUELL
@@ -465,12 +451,12 @@ export default async function BeschreibungSeite({
               {eingefroren ? (
                 <>
                   {hashOk === true ? (
-                    <span className="row-s text-sm" style={{ color: '#166534' }}>
+                    <span className="row-s text-sm" style={{ color: 'var(--ton-gruen)' }}>
                       <Icon name="CheckCircle2" className="tx-icon-xs" /> Hash geprüft: Inhalt
                       unverändert
                     </span>
                   ) : hashOk === false ? (
-                    <span className="row-s text-sm" style={{ color: '#b42318' }}>
+                    <span className="row-s text-sm" style={{ color: 'var(--ton-rot)' }}>
                       <Icon name="TriangleAlert" className="tx-icon-xs" /> Hash weicht vom
                       gespeicherten Inhalt ab
                     </span>

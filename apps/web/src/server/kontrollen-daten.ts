@@ -3,7 +3,8 @@ import type { KontrollDurchfuehrung } from '@tcms/contract';
 import { isoDatum } from '@tcms/domain';
 import { ladeKontrolle, ladeKontrollen } from '@tcms/service';
 import type { TcmsKontext } from './kontext';
-import { liesImDienst } from './risiken-kontrollen-aufruf';
+import { datumOder, liesImDienst } from './lesezugriff';
+import { alsAuditSpur, type AuditZeile } from './risiken-kontrollen-aufruf';
 
 // =============================================================================
 // Zusatzdaten für die Kontrollmatrix (S6) aus @tcms/service (Bereich
@@ -39,14 +40,6 @@ export interface KontrolleStandView {
   aenderungen: string[];
 }
 
-export interface AuditZeile {
-  pos: number;
-  at: Date;
-  actorName: string;
-  aktion: string;
-  detail: Record<string, unknown>;
-}
-
 export interface KontrolleDetail {
   staende: KontrolleStandView[];
   audit: AuditZeile[];
@@ -66,8 +59,6 @@ export interface KontrollenZusatz {
   offeneAbweichungen: Map<string, { von: string | null; am: Date | null }>;
   detail: KontrolleDetail | null;
 }
-
-const datumOder = (iso: string | null) => (iso ? new Date(iso) : null);
 
 /**
  * Feststellungen je Durchführung, Antragsteller:innen offener Abweichungen
@@ -119,13 +110,7 @@ export async function ladeKontrollenZusatz(
             gueltigBis: datumOder(s.gueltigBis),
             designAm: datumOder(s.designAm),
           })),
-          audit: detail.audit.map((a) => ({
-            pos: a.pos,
-            at: new Date(a.at),
-            actorName: (a.actorId && detail.namen[a.actorId]) || '—',
-            aktion: a.aktion,
-            detail: a.detail,
-          })),
+          audit: alsAuditSpur(detail),
           abweichungBeantragtVon: detail.kontrolle.abweichung?.beantragtVon ?? null,
           abweichungBeantragtAm: datumOder(detail.kontrolle.abweichung?.beantragtAm ?? null),
         }

@@ -43,6 +43,17 @@ describe('Betragsfeld (Befunde 33, 57)', () => {
     expect(leseBetrag('-12,5', { min: -100, max: 100 }).wert).toBe(-12.5);
   });
 
+  // Das Minus der Anzeige („−1.000,00 €") nimmt der Parser an; die Zahl der
+  // Nachkommastellen zählt in derselben Schreibweise.
+  it.each(['-1.234', '−1.234', '−12.500.000', '−1.234,50', '−1234.5'])(
+    'negative Beträge „%s“ mit Tausenderpunkt',
+    (eingabe) => {
+      const r = leseBetrag(eingabe, { min: -1e9, max: 1e9 });
+      expect(r.fehler).toBeNull();
+      expect(r.wert).toBe(leseBetrag(eingabe.replace('−', '-'), { min: -1e9, max: 1e9 }).wert);
+    },
+  );
+
   it('die Anzeige wird wieder als derselbe Betrag gelesen', () => {
     for (const n of [0, 5, 999, 1000, 12000, 1250.5, 0.05, 999999.99])
       expect(leseBetrag(zeigeBetrag(n), regel).wert, zeigeBetrag(n)).toBe(n);

@@ -30,6 +30,7 @@ import {
 import { AdminKopf, LinkTabs, NurAdmin } from '@/components/admin/teile';
 import { Icon } from '@/components/icon';
 import { GtBadge, KlasseBadge } from '@/components/ui/badges';
+import { param, type SuchParameter } from '@/components/url';
 import { brauchtKanzlei } from '@/server/sitzung';
 
 export const metadata = { title: 'Tax-CMS-Katalog' };
@@ -58,15 +59,11 @@ const W_KURZ: Record<string, string> = {
 const TH = { padding: '10px 14px' } as const;
 const TD = { padding: '10px 14px', verticalAlign: 'top' } as const;
 
-export default async function Katalog({
-  searchParams,
-}: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
+export default async function Katalog({ searchParams }: { searchParams: Promise<SuchParameter> }) {
   const nutzer = await brauchtKanzlei();
   if (!nutzer.istAdmin) return <NurAdmin titel="Tax-CMS-Katalog" />;
   const sp = await searchParams;
-  const roh = Array.isArray(sp['tab']) ? sp['tab'][0] : sp['tab'];
+  const roh = param(sp, 'tab');
   const tab: Tab = TABS.some(([t]) => t === roh) ? (roh as Tab) : 'risiken';
 
   return (

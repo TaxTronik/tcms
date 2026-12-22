@@ -33,6 +33,7 @@ import { DEMO_PORTS, demoAblage, demoPersonen, zustaendigkeit } from './demo';
 import type { Ergebnis } from './ergebnis';
 import { brauchtKanzleiFuer, brauchtPortal } from './sitzung';
 import { dateinameBereinigt, mimeBereinigt } from './dateien';
+import { datum, datumOder } from './lesezugriff';
 import { ausHistorischemStand, feld as text } from './formular';
 
 // =============================================================================
@@ -235,10 +236,6 @@ export interface DurchfuehrungDetail {
 type DienstDetail = Awaited<ReturnType<typeof ladeDurchfuehrung>>;
 type DienstAufgabe = Awaited<ReturnType<typeof ladeKontrollaufgabe>>;
 
-const zeit = (iso: string): Date => new Date(iso);
-const zeitN = (iso: string | null): Date | null => (iso ? new Date(iso) : null);
-const tag = (iso: string): Date => new Date(`${iso}T00:00:00.000Z`);
-
 function personenVerzeichnis(): Record<string, PersonInfo> {
   const out: Record<string, PersonInfo> = {};
   for (const p of demoPersonen.alle()) {
@@ -265,15 +262,15 @@ function alsDetail(d: DienstDetail | DienstAufgabe): DurchfuehrungDetail {
     },
     kontrolle: {
       ...d.kontrolle,
-      gueltigAb: zeit(d.kontrolle.gueltigAb),
+      gueltigAb: datum(d.kontrolle.gueltigAb),
       design: kanzlei?.kontrolle.design ?? 'NICHT_BEURTEILT',
       designVon: kanzlei?.kontrolle.designVon ?? null,
-      designAm: zeitN(kanzlei?.kontrolle.designAm ?? null),
+      designAm: datumOder(kanzlei?.kontrolle.designAm ?? null),
     },
     periodeLabel: d.periodeLabel,
-    periodeVon: tag(d.periodeVon),
-    periodeBis: tag(d.periodeBis),
-    faelligAm: tag(d.faelligAm),
+    periodeVon: datum(d.periodeVon),
+    periodeBis: datum(d.periodeBis),
+    faelligAm: datum(d.faelligAm),
     status: d.status,
     anzeige: d.anzeige,
     ausserplanmaessig: d.ausserplanmaessig,
@@ -286,22 +283,22 @@ function alsDetail(d: DienstDetail | DienstAufgabe): DurchfuehrungDetail {
     ergebnis: d.ergebnis,
     ergebnisKommentar: d.ergebnisKommentar,
     durchgefuehrtVon: d.durchgefuehrtVon,
-    begonnenAm: zeitN(d.begonnenAm),
-    eingereichtAm: zeitN(d.eingereichtAm),
+    begonnenAm: datumOder(d.begonnenAm),
+    eingereichtAm: datumOder(d.eingereichtAm),
     mandantBestaetigtVon: d.mandantBestaetigtVon,
-    mandantBestaetigtAm: zeitN(d.mandantBestaetigtAm),
+    mandantBestaetigtAm: datumOder(d.mandantBestaetigtAm),
     gegengezeichnetVon: d.gegengezeichnetVon,
-    abgeschlossenAm: zeitN(d.abgeschlossenAm),
+    abgeschlossenAm: datumOder(d.abgeschlossenAm),
     zurueckgewiesenVon: d.zurueckgewiesenVon,
-    zurueckgewiesenAm: zeitN(d.zurueckgewiesenAm),
+    zurueckgewiesenAm: datumOder(d.zurueckgewiesenAm),
     zurueckweisungsgrund: d.zurueckweisungsgrund,
     entfallenBegruendung: d.entfallenBegruendung,
     entfallenVon: kanzlei?.entfallenVon ?? null,
     entfallenAntrag: kanzlei?.entfallenAntrag ?? null,
-    entfallenAm: zeitN(d.entfallenAm),
+    entfallenAm: datumOder(d.entfallenAm),
     entfallenFreigegebenVon: kanzlei?.entfallenFreigegebenVon ?? null,
     nachtragZuId: kanzlei?.nachtragZuId ?? null,
-    createdAt: zeit(d.createdAt),
+    createdAt: datum(d.createdAt),
     vorhandenZumStand: d.vorhandenZumStand,
     nachweise: d.nachweise.map((n) => ({
       id: n.id,
@@ -311,7 +308,7 @@ function alsDetail(d: DienstDetail | DienstAufgabe): DurchfuehrungDetail {
       sha256: n.sha256,
       gesperrt: n.gesperrt,
       hochgeladenVon: n.hochgeladenVon,
-      hochgeladenAm: zeit(n.hochgeladenAm),
+      hochgeladenAm: datum(n.hochgeladenAm),
     })),
     nachweiseAusgeblendet: d.nachweiseAusgeblendet,
     feststellungen: (kanzlei?.feststellungen ?? []).map((f) =>
@@ -332,7 +329,7 @@ function alsDetail(d: DienstDetail | DienstAufgabe): DurchfuehrungDetail {
     original: d.original,
     verlauf: (kanzlei?.verlauf ?? []).map((v) => ({
       pos: v.pos,
-      at: zeit(v.at),
+      at: datum(v.at),
       actorId: v.actorId,
       actorName: v.system ? 'System' : ((v.actorId && personen[v.actorId]?.name) ?? '—'),
       aktion: v.aktion,
@@ -444,6 +441,13 @@ export function pruefungAus(d: DurchfuehrungDetail): EinreichPruefung {
 
 export { text };
 
+/** Hinweis eines Feldes; von den englischen Standardtexten des Schemas bleibt nur die Höchstlänge. */
+function aufDeutsch(text: string): string | null {
+  const max = /^Too big: expected string to have <=(\d+) characters$/.exec(text)?.[1];
+  if (max) return `Text zu lang (höchstens ${Number(max).toLocaleString('de-DE')} Zeichen)`;
+  return /^(Too (big|small)|Invalid|Unrecognized)\b/.test(text) ? null : text;
+}
+
 /**
  * Fehler des Service als Meldung der Action. Nicht sichtbare Objekte ergeben
  * immer dieselbe Meldung; andere Fehler werden weitergeworfen.
@@ -452,7 +456,9 @@ export function alsErgebnis(e: unknown, nichtGefunden: string): Ergebnis {
   if (!(e instanceof DienstFehler)) throw e;
   if (e.code === 'NICHT_GEFUNDEN') return { fehler: nichtGefunden };
   if (e.code === 'UNGUELTIG' && e.felder) {
-    const details = Object.values(e.felder).flat();
+    const alle = Object.values(e.felder).flat();
+    const details = alle.map(aufDeutsch).filter((t) => t !== null);
+    if (alle.length > 0 && details.length === 0) return { fehler: 'Bitte die Eingaben prüfen.' };
     return {
       fehler: details.length
         ? `${e.message.replace(/\.$/, '')}: ${details.join(', ')}.`

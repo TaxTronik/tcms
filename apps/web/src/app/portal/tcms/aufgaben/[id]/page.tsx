@@ -15,6 +15,7 @@ import { BegruendungsDialog } from '@/components/ui/client';
 import { DurchfuehrungEditor } from '@/components/durchfuehrung/editor';
 import { AktionsKnopf, EntwurfFormular } from '@/components/durchfuehrung/formulare';
 import { NachweiseKarte } from '@/components/durchfuehrung/karten';
+import { type SuchParameter } from '@/components/url';
 import {
   bestaetigeAufgabe,
   entferneAnlage,
@@ -83,7 +84,7 @@ export default async function Kontrollaufgabe({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
+  searchParams: Promise<SuchParameter>;
 }) {
   const nutzer = (await brauchtPortal()).akteur;
   const { id } = await params;
@@ -297,7 +298,9 @@ export default async function Kontrollaufgabe({
           {offen && (offeneSchritte > 0 || fehlendeAnlagen > 0) ? (
             <div
               className="row-s text-xs mt-2"
-              style={{ color: d.anzeige === 'UEBERFAELLIG' ? '#b42318' : 'rgb(var(--text-muted))' }}
+              style={{
+                color: d.anzeige === 'UEBERFAELLIG' ? 'var(--ton-rot)' : 'rgb(var(--text-muted))',
+              }}
             >
               <Icon
                 name={d.anzeige === 'UEBERFAELLIG' ? 'TriangleAlert' : 'Info'}

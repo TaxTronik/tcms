@@ -128,7 +128,7 @@ export function RisikoAufnehmen({
       {state?.fehler ? (
         <span
           className="text-11"
-          style={{ color: '#b42318', maxWidth: 320, textAlign: 'right' }}
+          style={{ color: 'var(--ton-rot)', maxWidth: 320, textAlign: 'right' }}
           role="alert"
         >
           {state.fehler}

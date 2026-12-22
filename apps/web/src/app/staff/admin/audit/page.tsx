@@ -8,6 +8,7 @@ import { Icon } from '@/components/icon';
 import { Hash } from '@/components/ui/badges';
 import { AktionsForm, SubmitButton } from '@/components/ui/client';
 import { Leerzustand } from '@/components/ui/leer';
+import { param, type SuchParameter } from '@/components/url';
 import { pruefeHashkette } from '@/server/actions/admin';
 import { imDienst, kannVerwalten, ladeAudit } from '@tcms/service';
 import { DEMO_PORTS } from '@/server/demo';
@@ -19,19 +20,17 @@ const PRO_SEITE = 50;
 /** Akteursart maskierter Einträge (ohne Namen). */
 const AKTEUR_ART = { KANZLEI: 'Kanzlei', MANDANT: 'Mandant', SYSTEM: 'System' } as const;
 const TD = { padding: '9px 10px', verticalAlign: 'top' } as const;
-type SP = Record<string, string | string[] | undefined>;
-const eins = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? '';
 
-export default async function AuditLog({ searchParams }: { searchParams: Promise<SP> }) {
+export default async function AuditLog({ searchParams }: { searchParams: Promise<SuchParameter> }) {
   const nutzer = await brauchtKanzlei();
   if (!kannVerwalten(nutzer)) return <NurAdmin titel="Audit-Log" />;
   const sp = await searchParams;
   // Filter nur in gültiger Form an den Service (sonst ignoriert); Mandanten aus dem Verzeichnis.
-  const mandantRoh = eins(sp['mandant']);
+  const mandantRoh = param(sp, 'mandant');
   const mandantId = DEMO_MANDANTEN.some((m) => m.id === mandantRoh) ? mandantRoh : '';
-  const aktionRoh = eins(sp['aktion']).trim();
+  const aktionRoh = param(sp, 'aktion').trim();
   const aktion = /^[a-z0-9._]{1,100}$/.test(aktionRoh) ? aktionRoh : '';
-  const vorRoh = eins(sp['vor']);
+  const vorRoh = param(sp, 'vor');
   const vor = /^[0-9]{1,10}$/.test(vorRoh)
     ? Math.min(Number(vorRoh), MAX_AUDIT_POS)
     : MAX_AUDIT_POS;

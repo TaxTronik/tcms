@@ -9,6 +9,7 @@ import {
   zustaendigkeit,
   type KanzleiAkteur,
 } from './demo';
+import { datum, datumOder } from './lesezugriff';
 import { heute as heuteFn } from './zeit';
 
 // =============================================================================
@@ -107,8 +108,6 @@ export interface Arbeitskorb {
   mandantenZustaendig: number;
 }
 
-const datum = (iso: string) => new Date(iso);
-const datumOder = (iso: string | null) => (iso ? new Date(iso) : null);
 const name = (id: string | null | undefined) => (id ? (demoPersonen.person(id)?.name ?? '—') : '—');
 
 function vierAugenHref(v: ArbeitskorbAntwort['vierAugen'][number], basis: string): string {

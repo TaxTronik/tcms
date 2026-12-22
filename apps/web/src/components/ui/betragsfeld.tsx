@@ -81,7 +81,7 @@ export function Betragsfeld({
           id={fehlerId}
           role="alert"
           className="text-11"
-          style={{ display: 'block', color: '#b42318', whiteSpace: 'normal' }}
+          style={{ display: 'block', color: 'var(--ton-rot)', whiteSpace: 'normal' }}
         >
           {fehler}
         </span>

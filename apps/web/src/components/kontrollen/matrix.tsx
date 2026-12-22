@@ -48,7 +48,7 @@ export function KontrollMatrix({
                   <Link
                     href={kontrolleHref(k.id)}
                     className="unstyled mono"
-                    style={k.schluessel ? { color: 'rgb(var(--brand-700))' } : undefined}
+                    style={k.schluessel ? { color: 'var(--ton-blau)' } : undefined}
                   >
                     {k.code.replace(/^K-EC-/, '')}
                   </Link>

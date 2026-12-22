@@ -16,14 +16,14 @@ import { DurchfuehrungLink } from '@/components/durchfuehrung/durchfuehrung-link
 import { Icon } from '@/components/icon';
 import { PLAN_UNVOLLSTAENDIG } from '@/components/kontrollen/plan-hinweis';
 import { Leerzustand } from '@/components/ui/leer';
+import { KeinProgramm } from '@/components/tcms/kein-programm';
 import { TcmsKopf } from '@/components/tcms/kopf';
+import { param } from '@/components/url';
 import type { DurchfuehrungView } from '@/server/kontext';
-import { ladeStaffSeite } from '@/server/seite';
+import { ladeStaffSeite, type MandantSeiteProps } from '@/server/seite';
 
 export const metadata = { title: 'Kontrollkalender' };
 
-type SP = Record<string, string | string[] | undefined>;
-const eins = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? '';
 const MON_KURZ = [
   'Jan',
   'Feb',
@@ -87,13 +87,7 @@ function Punkt({ d, href }: { d: DurchfuehrungView; href: string }) {
   );
 }
 
-export default async function Kalender({
-  params,
-  searchParams,
-}: {
-  params: Promise<{ id: string }>;
-  searchParams: Promise<SP>;
-}) {
+export default async function Kalender({ params, searchParams }: MandantSeiteProps) {
   const { id } = await params;
   const sp = await searchParams;
   const seite = await ladeStaffSeite(id, sp);
@@ -103,12 +97,7 @@ export default async function Kalender({
     return (
       <>
         <TcmsKopf seite={seite} />
-        <div className="card">
-          <Leerzustand
-            icon="CalendarRange"
-            text="Für diesen Mandanten ist noch kein Tax-CMS eingerichtet."
-          />
-        </div>
+        <KeinProgramm icon="CalendarRange" />
       </>
     );
   }
@@ -116,7 +105,7 @@ export default async function Kalender({
   // ---- Zeitraum der Matrix: 12 Monate ab Wirksamkeitsbeginn bzw. Kalenderjahr ----
   const p = ctx.programm;
   const standMonat = monatPlus(ctx.stand, 0);
-  const abRoh = eins(sp['ab']);
+  const abRoh = param(sp, 'ab');
   const abParam = /^\d{4}-(0[1-9]|1[0-2])$/.test(abRoh) ? abRoh : '';
   const jahresbeginn = utc(ctx.stand.getUTCFullYear(), 1, 1);
   let start: Date;
@@ -136,8 +125,8 @@ export default async function Kalender({
     m.getTime() <= monatPlus(p.wirksamBis, 0).getTime();
 
   // ---- Filter ----
-  const partei = eins(sp['partei']);
-  const nurSchluessel = eins(sp['schluessel']) === '1';
+  const partei = param(sp, 'partei');
+  const nurSchluessel = param(sp, 'schluessel') === '1';
   const kontrollen = ctx.kontrollen.filter(
     (k) => (!partei || k.partei === partei) && (!nurSchluessel || k.schluessel),
   );
@@ -279,13 +268,11 @@ export default async function Kalender({
                           minWidth: 52,
                           ...(jetzt
                             ? {
-                                color: 'rgb(var(--brand-700))',
+                                color: 'var(--ton-blau)',
                                 boxShadow: 'inset 0 -2px 0 rgb(var(--brand-600))',
                               }
                             : {}),
-                          ...(imZeitraum(m) && !jetzt
-                            ? { backgroundColor: 'rgb(var(--brand-50))' }
-                            : {}),
+                          ...(imZeitraum(m) && !jetzt ? { backgroundColor: 'var(--auswahl)' } : {}),
                         }}
                       >
                         {MON_KURZ[m.getUTCMonth()]}
@@ -338,9 +325,7 @@ export default async function Kalender({
                         <td
                           key={ym(m)}
                           style={
-                            imZeitraum(m)
-                              ? { backgroundColor: 'rgb(var(--brand-50) / 0.45)' }
-                              : undefined
+                            imZeitraum(m) ? { backgroundColor: 'var(--auswahl-zart)' } : undefined
                           }
                         >
                           {liste.length === 0 ? (
@@ -436,7 +421,7 @@ export default async function Kalender({
                     style={
                       ym(m) === ym(standMonat)
                         ? {
-                            color: 'rgb(var(--brand-700))',
+                            color: 'var(--ton-blau)',
                             boxShadow: 'inset 0 -2px 0 rgb(var(--brand-600))',
                           }
                         : undefined

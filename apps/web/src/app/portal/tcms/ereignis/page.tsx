@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { EREIGNIS_STATUS_BADGE, fmtDatum, fmtDatumZeit, isoDatum } from '@tcms/domain';
 import { imDienst, ladePortalMeldungen } from '@tcms/service';
+import { param, type SuchParameter } from '@/components/url';
 import { DEMO_PORTS, demoPersonen, zustaendigkeit } from '@/server/demo';
 import { Icon } from '@/components/icon';
 import { Leerzustand } from '@/components/ui/leer';
@@ -17,12 +18,14 @@ import { heute } from '@/server/zeit';
 
 export const metadata = { title: 'Ereignis melden' };
 
-type SP = Record<string, string | string[] | undefined>;
-
-export default async function PortalEreignisSeite({ searchParams }: { searchParams: Promise<SP> }) {
+export default async function PortalEreignisSeite({
+  searchParams,
+}: {
+  searchParams: Promise<SuchParameter>;
+}) {
   const { akteur: nutzer, rollen } = await brauchtPortal();
   const sp = await searchParams;
-  const gemeldetNr = Array.isArray(sp['gemeldet']) ? sp['gemeldet'][0] : sp['gemeldet'];
+  const gemeldetNr = param(sp, 'gemeldet');
 
   // Lesen über den Service (Rechte: aktive Rolle beim eigenen Mandanten).
   const daten = await imDienst(nutzer, DEMO_PORTS, (ctx) =>

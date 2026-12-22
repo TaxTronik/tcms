@@ -4,6 +4,7 @@ import type { AnzeigeStatus } from '@tcms/domain';
 import { imDienst, ladePortalUebersicht } from '@tcms/service';
 import { DEMO_PORTS, demoPersonen, zustaendigkeit, type MandantAkteur } from './demo';
 import type { PersonKurz } from './kontext';
+import { datumOder } from './lesezugriff';
 import { personKurz } from './kontext';
 
 // =============================================================================
@@ -69,7 +70,6 @@ export interface PortalStart {
 }
 
 const name = (id: string | null) => (id ? (demoPersonen.person(id)?.name ?? '—') : '—');
-const datumOder = (iso: string | null) => (iso ? new Date(iso) : null);
 
 /** Kanzleiteam des Mandanten (Berufsträger:in und Bearbeitung) aus dem Demo-Verzeichnis. */
 export function kanzleiTeam(mandantId: string): { person: PersonKurz; rolle: string }[] {

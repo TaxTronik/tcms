@@ -1,8 +1,6 @@
 import 'server-only';
-import { DienstFehler } from '@tcms/contract';
-import { imDienst, ladeFreigabenHistorie } from '@tcms/service';
-import { DEMO_PORTS } from './demo';
-import { demoAkteur } from './sitzung';
+import { ladeFreigabenHistorie } from '@tcms/service';
+import { datum, datumOder, liesImDienst } from './lesezugriff';
 
 // =============================================================================
 // S13 Kommunikation: Freigaben und Kenntnisnahmen des Programms zum Stichtag
@@ -24,20 +22,13 @@ export interface FreigabeZeile {
 }
 
 export async function ladeFreigaben(mandantId: string, standIso: string): Promise<FreigabeZeile[]> {
-  const akteur = await demoAkteur(mandantId);
-  if (!akteur) return [];
-  try {
-    const h = await imDienst(akteur, DEMO_PORTS, (ctx) =>
-      ladeFreigabenHistorie(ctx, { mandantId, stand: standIso }),
-    );
-    return h.freigaben.map((f) => ({
-      ...f,
-      angefordertAm: new Date(f.angefordertAm),
-      erledigtAm: f.erledigtAm ? new Date(f.erledigtAm) : null,
-      codeAblauf: f.codeStatus === 'AKTIV' && f.codeAblauf ? new Date(f.codeAblauf) : null,
-    }));
-  } catch (e) {
-    if (e instanceof DienstFehler && e.code === 'NICHT_GEFUNDEN') return [];
-    throw e;
-  }
+  const h = await liesImDienst(mandantId, (ctx) =>
+    ladeFreigabenHistorie(ctx, { mandantId, stand: standIso }),
+  );
+  return (h?.freigaben ?? []).map((f) => ({
+    ...f,
+    angefordertAm: datum(f.angefordertAm),
+    erledigtAm: datumOder(f.erledigtAm),
+    codeAblauf: f.codeStatus === 'AKTIV' ? datumOder(f.codeAblauf) : null,
+  }));
 }

@@ -2,6 +2,28 @@
 html {
   font-family: 'Inter Variable', 'Inter', ui-sans-serif, system-ui, sans-serif;
 }
+/* Farben der Bauteile mit dunkler Variante; feste Farben im Bauteil sind dort unlesbar. */
+:root {
+  --auswahl: rgb(var(--brand-50));
+  --auswahl-zart: rgb(var(--brand-50) / 0.45);
+  --ton-blau: rgb(var(--brand-700));
+  --ton-rot: #b42318;
+  --ton-rot-flaeche: #fbeae8;
+  --ton-rot-rand: #f3cdc7;
+  --ton-gruen: #166534;
+  --ton-lila: #6d28d9;
+}
+.dark {
+  color-scheme: dark; /* Kalendersymbol der Datumsfelder, Auswahllisten, Bildlaufleisten */
+  --auswahl: rgb(var(--brand-500) / 0.1);
+  --auswahl-zart: rgb(var(--brand-500) / 0.05);
+  --ton-blau: rgb(var(--brand-300));
+  --ton-rot: #fca5a5;
+  --ton-rot-flaeche: rgb(239 68 68 / 0.1);
+  --ton-rot-rand: rgb(239 68 68 / 0.3);
+  --ton-gruen: #6ee7b7;
+  --ton-lila: #c4b5fd;
+}
 /* Sprungziele (Anker) nicht unter der festen Kopfzeile (3.5rem). */
 .card[id],
 tr[id] {
@@ -47,7 +69,7 @@ a.unstyled,
 }
 .btn-secondary[aria-current='page'] {
   border-color: rgb(var(--brand-300));
-  color: rgb(var(--brand-700));
+  color: var(--ton-blau);
 }
 .demo-hinweis {
   font-size: 11.5px;
@@ -69,17 +91,9 @@ a.unstyled,
 .tbl td.wrap-cell {
   white-space: normal;
 }
-.tbl .sel {
-  background-color: rgb(var(--brand-50));
-}
-.dark .tbl .sel {
-  background-color: rgb(var(--brand-500) / 0.1);
-}
+.tbl .sel,
 .list-row.sel {
-  background-color: rgb(var(--brand-50));
-}
-.dark .list-row.sel {
-  background-color: rgb(var(--brand-500) / 0.1);
+  background-color: var(--auswahl);
 }
 .inline-form {
   display: inline;
@@ -194,6 +208,14 @@ button.link {
 }
 .btn-danger-outline:disabled:hover {
   background-color: rgb(var(--surface-card));
+}
+
+/* Mini-Schritte (Portal, Länder-Monitor): Text auch im dunklen Design lesbar */
+.steps-mini .st.done {
+  color: var(--ton-gruen);
+}
+.steps-mini .st.now {
+  color: var(--ton-blau);
 }
 
 /* Balken: Füllung als Block, auch wenn als <span> gerendert */

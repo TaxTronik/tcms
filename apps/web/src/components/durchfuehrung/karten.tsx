@@ -16,13 +16,14 @@ import { Icon } from '../icon';
 import { Hash, StatusBadge } from '../ui/badges';
 import { EntfernenKnopf, UploadFormular } from './formulare';
 import { fmtGroesse } from './werte';
+import { ohneTitel } from '../namen';
 
 type Aktion = (prev: Ergebnis, fd: FormData) => Promise<Ergebnis>;
 const RAND = '1px solid rgb(var(--border-subtle))';
 
 function name(d: DurchfuehrungDetail, id: string | null | undefined): string {
   if (!id) return '—';
-  return (d.personen[id]?.name ?? '—').replace(/^StB\s+/, '');
+  return ohneTitel(d.personen[id]?.name ?? '—');
 }
 
 function dateiIcon(n: NachweisZeile): string {
@@ -299,11 +300,8 @@ export function VerlaufKarte({ d, titel = 'Verlauf' }: { d: DurchfuehrungDetail;
               <span className="mono text-muted">
                 {e.system ? fmtDatum(e.at) : fmtDatumZeit(e.at)}
               </span>{' '}
-              ·{' '}
-              <span className="font-m">
-                {e.system ? 'System' : e.actorName.replace(/^StB\s+/, '')}
-              </span>{' '}
-              · {e.text}
+              · <span className="font-m">{e.system ? 'System' : ohneTitel(e.actorName)}</span> ·{' '}
+              {e.text}
             </div>
           </div>
         ))}

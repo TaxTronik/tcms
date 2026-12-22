@@ -1,15 +1,10 @@
 import 'server-only';
-import { DienstFehler, type PortalFreigabenView } from '@tcms/contract';
+import type { PortalFreigabenView } from '@tcms/contract';
 import type { Abschnitt } from '@tcms/domain';
-import {
-  FREIGABE_CODE_ARTEN,
-  freigabeBrauchtCode,
-  imDienst,
-  ladePortalFreigaben,
-} from '@tcms/service';
+import { FREIGABE_CODE_ARTEN, freigabeBrauchtCode, ladePortalFreigaben } from '@tcms/service';
 import type { BausteinSatz, Snapshot } from '@/components/beschreibung/typen';
-import { db, DEMO_PORTS, demoPersonen } from './demo';
-import { demoAkteur } from './sitzung';
+import { db, demoPersonen } from './demo';
+import { datum, datumOder, liesImDienst } from './lesezugriff';
 
 // =============================================================================
 // Freigaben und Kenntnisnahmen im Portal (Fachkonzept §10 P4, §13): liest über
@@ -84,7 +79,6 @@ export interface FreigabenUebersicht {
   lesen: boolean;
 }
 
-const datum = (s: string | null) => (s ? new Date(s) : null);
 const name = (id: string | null) => (id ? (demoPersonen.person(id)?.name ?? '—') : '—');
 
 function abbilden(v: PortalFreigabenView): FreigabenUebersicht {
@@ -96,30 +90,30 @@ function abbilden(v: PortalFreigabenView): FreigabenUebersicht {
       inhalt: f.inhalt,
       status: f.status,
       angefordertVon: name(f.angefordertVon),
-      angefordertAm: new Date(f.angefordertAm),
+      angefordertAm: datum(f.angefordertAm),
       empfaengerId: f.empfaengerId,
       empfaengerName: name(f.empfaengerId),
-      codeAblauf: datum(f.code?.ablauf ?? null),
+      codeAblauf: datumOder(f.code?.ablauf ?? null),
       hatCode: f.code?.status === 'AKTIV' || f.code?.status === 'ABGELAUFEN',
       codeGesperrt: f.code?.status === 'GESPERRT',
       verbleibendeVersuche: f.code?.verbleibendeVersuche ?? null,
       darfFreigeben: f.darfFreigeben,
       darfKenntnisnehmen: f.darfKenntnisnehmen,
       anmerkung: f.anmerkung,
-      erledigtAm: datum(f.erledigtAm),
+      erledigtAm: datumOder(f.erledigtAm),
       version: f.version
         ? {
             ...f.version,
             snapshot: (f.version.snapshot as Snapshot | null) ?? null,
             freigegebenVon: f.version.freigegebenVon ? name(f.version.freigegebenVon) : null,
-            freigegebenAm: datum(f.version.freigegebenAm),
+            freigegebenAm: datumOder(f.version.freigegebenAm),
           }
         : null,
     })),
     fruehere: v.fruehere.map((x) => ({
       ...x,
       freigegebenVon: name(x.freigegebenVon),
-      freigegebenAm: new Date(x.freigegebenAm),
+      freigegebenAm: datum(x.freigegebenAm),
     })),
     live: v.live ? { stand: v.live.stand, satz: v.live.bausteine as BausteinSatz } : null,
     istGv: v.istGesetzlicherVertreter,
@@ -129,23 +123,8 @@ function abbilden(v: PortalFreigabenView): FreigabenUebersicht {
 
 /** Freigaben und Kenntnisnahmen des eigenen Mandanten für die angemeldete Kontaktperson. */
 export async function ladeFreigaben(mandantId: string): Promise<FreigabenUebersicht> {
-  const akteur = await demoAkteur(mandantId);
-  const leer: FreigabenUebersicht = {
-    eintraege: [],
-    fruehere: [],
-    live: null,
-    istGv: false,
-    lesen: false,
-  };
-  if (!akteur) return leer;
-  try {
-    return abbilden(
-      await imDienst(akteur, DEMO_PORTS, (ctx) => ladePortalFreigaben(ctx, { mandantId })),
-    );
-  } catch (e) {
-    if (e instanceof DienstFehler && e.code === 'NICHT_GEFUNDEN') return leer;
-    throw e;
-  }
+  const v = await liesImDienst(mandantId, (ctx) => ladePortalFreigaben(ctx, { mandantId }));
+  return v ? abbilden(v) : { eintraege: [], fruehere: [], live: null, istGv: false, lesen: false };
 }
 
 /**

@@ -1,5 +1,4 @@
 import Link from 'next/link';
-import type { ReactNode } from 'react';
 import {
   brutto as berechneBrutto,
   EREIGNIS_STATUS_BADGE,
@@ -24,7 +23,6 @@ import {
   type FolgeArt,
   type Klasse,
 } from '@tcms/domain';
-import { auditBezeichnung } from '@/components/audit/bezeichnungen';
 import { Icon } from '@/components/icon';
 import { KlasseBadge } from '@/components/ui/badges';
 import {
@@ -33,6 +31,15 @@ import {
   DetailDrawer,
   SubmitButton,
 } from '@/components/ui/client';
+import {
+  Abschnitt,
+  AntragAblehnen,
+  AuditSpur,
+  datumZeit,
+  DrawerKopf,
+  SELECT_KOMPAKT,
+} from '@/components/ui/detail';
+import { VerdeckteFelder } from '@/components/ui/formular';
 import { BETRIEB_BADGE, BETRIEB_KURZ, BETRIEB_LABEL } from '@/components/kontrollen/labels';
 import { DesignBadge, DurchfuehrungBadge } from '@/components/kontrollen/badges';
 import {
@@ -72,34 +79,6 @@ const W_KURZ = {
   WAHRSCHEINLICH: 'wahrsch.',
   HAEUFIG: 'häufig',
 } as const;
-
-/** Datum mit Uhrzeit; reine Tagesdaten (UTC-Mitternacht) ohne Uhrzeit. */
-function datumZeit(d: Date): string {
-  return d.getUTCHours() === 0 && d.getUTCMinutes() === 0 ? fmtDatum(d) : fmtDatumZeit(d);
-}
-const SEL = { padding: '5px 10px', fontSize: 13 } as const;
-
-function Abschnitt({
-  titel,
-  offen,
-  children,
-  rechts,
-}: {
-  titel: ReactNode;
-  offen?: boolean;
-  children: ReactNode;
-  rechts?: ReactNode;
-}) {
-  return (
-    <details className="details-box" open={offen}>
-      <summary>
-        <span className="grow">{titel}</span>
-        {rechts}
-      </summary>
-      <div className="details-body col">{children}</div>
-    </details>
-  );
-}
 
 function auditText(detail: Record<string, unknown>): string {
   const teile: string[] = [];
@@ -179,26 +158,18 @@ export function RisikoDrawer({
   const istZweite = zweitePerson(nutzer, r.freigabeEingereichtVon);
 
   const kopf = (
-    <>
-      <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
-        <span className="text-base font-b text-primary">
-          {r.code} · {r.titel}
+    <DrawerKopf
+      code={r.code}
+      titel={r.titel}
+      merkmale={`Gruppe ${r.gruppe} · Governance-Typ ${r.gt} · Brutto ${KLASSE_LABEL[b.brutto.klasse]} · Netto ${betriebAktiv ? 'Betrieb' : 'Design'} ${KLASSE_LABEL[r.netto]} · Verantwortlich: ${personName(ctx, r.ownerId)}`}
+    >
+      <span className={RISIKO_FREIGABE_BADGE[r.freigabe]}>{RISIKO_FREIGABE_LABEL[r.freigabe]}</span>
+      {hinweise.length ? (
+        <span className="badge-yellow" title={hinweise.map((h) => h.text).join('\n')}>
+          <Icon name="RefreshCw" className="tx-icon-xs" /> neu bewerten
         </span>
-        <span className={RISIKO_FREIGABE_BADGE[r.freigabe]}>
-          {RISIKO_FREIGABE_LABEL[r.freigabe]}
-        </span>
-        {hinweise.length ? (
-          <span className="badge-yellow" title={hinweise.map((h) => h.text).join('\n')}>
-            <Icon name="RefreshCw" className="tx-icon-xs" /> neu bewerten
-          </span>
-        ) : null}
-      </div>
-      <div className="text-xs text-muted mt-1">
-        Gruppe {r.gruppe} · Governance-Typ {r.gt} · Brutto {KLASSE_LABEL[b.brutto.klasse]} · Netto{' '}
-        {betriebAktiv ? 'Betrieb' : 'Design'} {KLASSE_LABEL[r.netto]} · Verantwortlich:{' '}
-        {personName(ctx, r.ownerId)}
-      </div>
-    </>
+      ) : null}
+    </DrawerKopf>
   );
 
   const neuBewertenDialog = (
@@ -222,7 +193,13 @@ export function RisikoDrawer({
           <label className="label-sm" htmlFor={`nb-s-${r.id}`}>
             Schadensintensität (S)
           </label>
-          <select id={`nb-s-${r.id}`} name="s" className="input" style={SEL} defaultValue={r.s}>
+          <select
+            id={`nb-s-${r.id}`}
+            name="s"
+            className="input"
+            style={SELECT_KOMPAKT}
+            defaultValue={r.s}
+          >
             {(['N', 'M', 'H'] as const).map((s) => (
               <option key={s} value={s}>
                 {s} — {SCHADEN_LABEL[s]}
@@ -234,7 +211,13 @@ export function RisikoDrawer({
           <label className="label-sm" htmlFor={`nb-w-${r.id}`}>
             Wahrscheinlichkeit (W)
           </label>
-          <select id={`nb-w-${r.id}`} name="w" className="input" style={SEL} defaultValue={r.w}>
+          <select
+            id={`nb-w-${r.id}`}
+            name="w"
+            className="input"
+            style={SELECT_KOMPAKT}
+            defaultValue={r.w}
+          >
             {(['SELTEN', 'MOEGLICH', 'WAHRSCHEINLICH', 'HAEUFIG'] as const).map((w) => (
               <option key={w} value={w}>
                 {WAHRSCHEINLICHKEIT_LABEL[w]}
@@ -250,7 +233,7 @@ export function RisikoDrawer({
             id={`nb-r-${r.id}`}
             name="r"
             className="input"
-            style={SEL}
+            style={SELECT_KOMPAKT}
             defaultValue={String(r.r)}
           >
             {([1, 2, 3] as const).map((x) => (
@@ -264,7 +247,13 @@ export function RisikoDrawer({
           <label className="label-sm" htmlFor={`nb-gt-${r.id}`}>
             Governance-Typ
           </label>
-          <select id={`nb-gt-${r.id}`} name="gt" className="input" style={SEL} defaultValue={r.gt}>
+          <select
+            id={`nb-gt-${r.id}`}
+            name="gt"
+            className="input"
+            style={SELECT_KOMPAKT}
+            defaultValue={r.gt}
+          >
             {(['FP', 'FF', 'IN'] as const).map((g) => (
               <option key={g} value={g}>
                 {GOVERNANCE_LABEL[g]}
@@ -463,7 +452,7 @@ export function RisikoDrawer({
                     id={`u-sicht-${r.id}`}
                     name="sicht"
                     className="input"
-                    style={SEL}
+                    style={SELECT_KOMPAKT}
                     defaultValue={betriebAktiv ? 'BETRIEB' : 'DESIGN'}
                   >
                     <option value="DESIGN">
@@ -482,7 +471,7 @@ export function RisikoDrawer({
                     id={`u-klasse-${r.id}`}
                     name="klasse"
                     className="input"
-                    style={SEL}
+                    style={SELECT_KOMPAKT}
                     defaultValue=""
                   >
                     <option value="" disabled>
@@ -655,7 +644,7 @@ export function RisikoDrawer({
                   id={`ak-empf-${r.id}`}
                   name="empfaengerId"
                   className="input"
-                  style={SEL}
+                  style={SELECT_KOMPAKT}
                   defaultValue={gesetzlicheVertreter[0]?.id}
                 >
                   {gesetzlicheVertreter.map((p) => (
@@ -685,6 +674,7 @@ export function RisikoDrawer({
           {uebersteuerungen.map((u) => {
             const geltend = wirksamU(u.sicht)?.id === u.id;
             const darf = zweitePerson(nutzer, u.beantragtVon);
+            const felderU = { id: u.id, stand: seite.standFeld, mandantId: ctx.mandant.id };
             const grund =
               sperre ??
               (darf ? undefined : 'Beantragt von dir – die Entscheidung trifft eine zweite Person');
@@ -735,7 +725,7 @@ export function RisikoDrawer({
                       titel="Übersteuerung aufheben"
                       hinweis="Danach gilt wieder der berechnete Wert."
                       action={uebersteuerungAufheben}
-                      felder={{ id: u.id, stand: seite.standFeld, mandantId: ctx.mandant.id }}
+                      felder={felderU}
                       bestaetigen="Aufheben"
                       vierAugen={false}
                       disabled={!!sperre}
@@ -746,10 +736,7 @@ export function RisikoDrawer({
                 {u.status === 'BEANTRAGT' ? (
                   <div className="row-s">
                     <AktionsForm action={uebersteuerungEntscheiden} className="inline-form">
-                      <input type="hidden" name="id" value={u.id} />
-                      <input type="hidden" name="mandantId" value={ctx.mandant.id} />
-                      <input type="hidden" name="entscheidung" value="freigeben" />
-                      <input type="hidden" name="stand" value={seite.standFeld} />
+                      <VerdeckteFelder felder={{ ...felderU, entscheidung: 'freigeben' }} />
                       <SubmitButton
                         className="btn-primary btn-tiny"
                         disabled={!!grund}
@@ -758,21 +745,12 @@ export function RisikoDrawer({
                         <Icon name="Check" className="tx-icon-xs" /> Freigeben
                       </SubmitButton>
                     </AktionsForm>
-                    {/* Die beantragende Person zieht ihren Antrag auf demselben Weg zurück. */}
-                    <BegruendungsDialog
-                      ausloeser={darf ? 'Ablehnen…' : 'Zurückziehen…'}
-                      titel={darf ? 'Übersteuerung ablehnen' : 'Antrag zurückziehen'}
+                    <AntragAblehnen
+                      zweitePerson={darf}
+                      titel="Übersteuerung ablehnen"
                       action={uebersteuerungEntscheiden}
-                      felder={{
-                        id: u.id,
-                        entscheidung: 'ablehnen',
-                        stand: seite.standFeld,
-                        mandantId: ctx.mandant.id,
-                      }}
-                      bestaetigen={darf ? 'Ablehnen' : 'Zurückziehen'}
-                      vierAugen={false}
-                      disabled={!!sperre}
-                      disabledGrund={sperre ?? undefined}
+                      felder={{ ...felderU, entscheidung: 'ablehnen' }}
+                      sperre={sperre}
                     />
                   </div>
                 ) : null}
@@ -1029,18 +1007,7 @@ export function RisikoDrawer({
 
         <Abschnitt titel="Historie">
           <div className="col-s">
-            {(detail?.audit ?? []).map((a) => (
-              <div key={a.pos} className="row" style={{ alignItems: 'flex-start' }}>
-                <span className="text-xs mono text-muted shrink0">{datumZeit(a.at)}</span>
-                <span className="text-xs text-secondary shrink0">{a.actorName}</span>
-                <span className="text-sm grow">
-                  {auditBezeichnung(a.aktion)}
-                  {auditText(a.detail) ? (
-                    <span className="text-11 text-muted"> · {auditText(a.detail)}</span>
-                  ) : null}
-                </span>
-              </div>
-            ))}
+            <AuditSpur zeilen={detail?.audit ?? []} kurztext={auditText} />
             {detail ? (
               <div className="row">
                 <span className="text-xs mono text-muted shrink0">{fmtDatum(detail.aktivAb)}</span>

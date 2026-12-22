@@ -10,6 +10,7 @@ import {
 } from '@tcms/domain';
 import { FRUEHESTER_TAG } from '@tcms/contract/basis';
 import { Icon } from '../icon';
+import { ohneTitel } from '../namen';
 import { GtBadge, KlasseBadge } from '../ui/badges';
 import { Betragsfeld } from '../ui/betragsfeld';
 import { BEGRUENDUNG_MAX, textLage } from '../ui/text';
@@ -86,15 +87,15 @@ export function SchrittTeilbereich({
         </div>
 
         <div className="mt-4">
-          <label className="label" htmlFor="abgrenzung">
-            Abgrenzungstext
-          </label>
-          <textarea
+          <ZaehlerFeld
             id="abgrenzung"
-            className="input"
+            label="Abgrenzungstext"
             rows={4}
-            value={tb.abgrenzung}
-            onChange={(e) => setTb({ ...tb, abgrenzung: e.target.value })}
+            wert={tb.abgrenzung}
+            onChange={(abgrenzung) => setTb({ ...tb, abgrenzung })}
+            min={30}
+            max={4000}
+            required={false}
           />
           <p className="hint">
             Erscheint in der CMS-Beschreibung, Abschnitt 0 „Teilbereich &amp; Abgrenzung". Die
@@ -282,15 +283,20 @@ export function SchrittZiele({
                   onChange={(e) => aendere(z.key, { aktiv: e.target.checked })}
                 />
                 {z.eigen || bearbeiten === z.key ? (
-                  <textarea
-                    className="input grow"
-                    rows={2}
-                    style={{ minHeight: 56 }}
-                    placeholder="Ziel formulieren …"
-                    aria-label="Zieltext"
-                    value={z.text}
-                    onChange={(e) => aendere(z.key, { text: e.target.value })}
-                  />
+                  <div className="grow">
+                    <ZaehlerFeld
+                      id={`ziel-${z.key}`}
+                      rows={2}
+                      style={{ minHeight: 56 }}
+                      placeholder="Ziel formulieren …"
+                      aria-label="Zieltext"
+                      wert={z.text}
+                      onChange={(text) => aendere(z.key, { text })}
+                      min={20}
+                      max={1000}
+                      required={false}
+                    />
+                  </div>
                 ) : (
                   <div className="text-sm font-s grow">{z.text}</div>
                 )}
@@ -545,7 +551,7 @@ export function SchrittRisiken({
                             required={false}
                             fussClass="row-between text-11 text-muted mt-1"
                             hinweis={
-                              <span style={zuKurz ? { color: '#b42318' } : undefined}>
+                              <span style={zuKurz ? { color: 'var(--ton-rot)' } : undefined}>
                                 Ablehnen erfordert eine Begründung; sie wird mit Name und Zeitpunkt
                                 protokolliert.
                               </span>
@@ -692,7 +698,7 @@ function PersonSelect({
       {leer || !wert ? <option value="">—</option> : null}
       {pool.map((p) => (
         <option key={p.id} value={p.id}>
-          {kurzname(p.name)}
+          {ohneTitel(p.name)}
         </option>
       ))}
     </select>
@@ -701,7 +707,6 @@ function PersonSelect({
 
 const ZELLE = { padding: '8px 6px' } as const;
 const AUSWAHL = { fontSize: 12.5, padding: '4px 4px' } as const;
-const kurzname = (n: string) => n.replace(/^StB\s+/, '');
 
 export function SchrittKontrollen({
   gruppen,
@@ -867,7 +872,7 @@ export function SchrittKontrollen({
                                   <optgroup label="Kanzlei">
                                     {kanzlei.map((p) => (
                                       <option key={p.id} value={p.id}>
-                                        {kurzname(p.name)}
+                                        {ohneTitel(p.name)}
                                       </option>
                                     ))}
                                   </optgroup>
@@ -877,7 +882,7 @@ export function SchrittKontrollen({
                                         .filter((p) => p.id === w.vertretungId)
                                         .map((p) => (
                                           <option key={p.id} value={p.id}>
-                                            {kurzname(p.name)}
+                                            {ohneTitel(p.name)}
                                           </option>
                                         ))}
                                     </optgroup>
@@ -889,7 +894,7 @@ export function SchrittKontrollen({
                                     // Frühere Wahl, die nicht mehr passt: sichtbar lassen, die
                                     // Prüfung des Schritts nennt den Grund.
                                     <option value={w.gegenzeichnerId ?? ''}>
-                                      {kurzname(
+                                      {ohneTitel(
                                         mandant.find((p) => p.id === w.gegenzeichnerId)?.name ?? '',
                                       )}{' '}
                                       (Mandant – nicht zulässig)
@@ -899,7 +904,7 @@ export function SchrittKontrollen({
                                 {k.schluessel ? (
                                   <span
                                     className="font-b"
-                                    style={{ color: '#b42318' }}
+                                    style={{ color: 'var(--ton-rot)' }}
                                     title="Pflicht bei Schlüsselkontrolle"
                                   >
                                     *

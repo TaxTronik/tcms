@@ -12,7 +12,7 @@ import {
 import { createPortal } from 'react-dom';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { X } from 'lucide-react';
-import { AktionsForm, SubmitButton, type Aktion } from './formular';
+import { AktionsForm, SubmitButton, VerdeckteFelder, type Aktion } from './formular';
 import { textLage } from './text';
 import { ZaehlerFeld } from './textfeld';
 
@@ -183,9 +183,7 @@ export function DialogFormular({
   return (
     <Modal titel={titel} hinweis={hinweis} breite={breite} onSchliessen={onSchliessen}>
       <AktionsForm action={action} className="p-4 col" onErfolg={onSchliessen}>
-        {Object.entries(verdeckt ?? {}).map(([k, v]) => (
-          <input key={k} type="hidden" name={k} value={v} />
-        ))}
+        <VerdeckteFelder felder={verdeckt ?? {}} />
         {children}
         {begruendung ? (
           <ZaehlerFeld

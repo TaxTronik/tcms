@@ -111,7 +111,11 @@ export function P153Block({
   };
   const mitFrist = optionen.find((o) => o.wert === wahl)?.mitFrist ?? null;
   const gesperrt = !darf;
-  const rot = { border: '#f3cdc7', bg: '#fbeae8', text: '#b42318' };
+  const rot = {
+    border: 'var(--ton-rot-rand)',
+    bg: 'var(--ton-rot-flaeche)',
+    text: 'var(--ton-rot)',
+  };
 
   const kopf = offen ? (
     <div className="card-header" style={{ backgroundColor: rot.bg, borderBottomColor: rot.border }}>
@@ -217,7 +221,7 @@ export function P153Block({
                           ...(aktiv
                             ? {
                                 borderColor: 'rgb(var(--brand-300))',
-                                backgroundColor: 'rgb(var(--brand-50))',
+                                backgroundColor: 'var(--auswahl)',
                               }
                             : {}),
                         }}

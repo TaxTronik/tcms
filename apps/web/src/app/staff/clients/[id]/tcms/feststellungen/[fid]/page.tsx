@@ -26,12 +26,14 @@ import { Icon } from '@/components/icon';
 import { GtBadge, KlasseBadge, StatusBadge } from '@/components/ui/badges';
 import { Betragsfeld } from '@/components/ui/betragsfeld';
 import { AktionsForm, SubmitButton } from '@/components/ui/client';
+import { Freitextfeld } from '@/components/ui/textfeld';
 import { Leerzustand } from '@/components/ui/leer';
 import { TcmsKopf } from '@/components/tcms/kopf';
 import { FeststellungStatusBadge, VertraulichBadge } from '@/components/feststellungen/badges';
 import { FormDialog, Gesperrt } from '@/components/feststellungen/dialog';
 import { P153Block } from '@/components/feststellungen/p153-block';
 import { VertraulichSchalter } from '@/components/feststellungen/vertraulich';
+import { type SuchParameter } from '@/components/url';
 import {
   aktualisiereWuerdigung,
   beantrageVerwerfen,
@@ -43,6 +45,10 @@ import {
   lehneVerwerfenAb,
   schalteFeststellungWeiter,
 } from '@/server/actions/feststellungen';
+import { Auswahlfeld } from '@/components/ui/auswahlfeld';
+import { personOptionen } from '@/components/tcms/personen';
+import { schreibSperre } from '@/components/tcms/sperre';
+import { ohneTitel } from '@/components/namen';
 import { KEIN_RECHT, NUR_BERUFSTRAEGER } from '@/server/aktion';
 import { kannVerwerfenBestaetigen } from '@/server/berechtigung';
 import {
@@ -59,14 +65,12 @@ export const metadata = { title: 'Feststellung' };
 
 const LAENDER_AUSWAHL = Object.entries(LAND_NAME).sort(([, a], [, b]) => a.localeCompare(b, 'de'));
 
-type SP = Record<string, string | string[] | undefined>;
-
 export default async function FeststellungDetailSeite({
   params,
   searchParams,
 }: {
   params: Promise<{ id: string; fid: string }>;
-  searchParams: Promise<SP>;
+  searchParams: Promise<SuchParameter>;
 }) {
   const { id, fid } = await params;
   const seite = await ladeStaffSeite(id, await searchParams);
@@ -99,13 +103,8 @@ export default async function FeststellungDetailSeite({
   }
 
   const offen = f.status !== 'GESCHLOSSEN' && f.status !== 'VERWORFEN';
-  const sperre = ctx.historisch
-    ? NUR_AKTUELL
-    : !seite.darfBearbeiten
-      ? KEIN_RECHT
-      : !offen
-        ? 'Feststellung ist geschlossen oder verworfen'
-        : null;
+  const abgeschlossen = offen ? null : 'Feststellung ist geschlossen oder verworfen';
+  const sperre = schreibSperre(seite) ?? abgeschlossen;
   const kannAendern = sperre === null;
   const p153Pfad = p153Erforderlich(f.auswirkung);
   const p153Fertig = p153Abschliessend(f.p153?.entscheidung);
@@ -154,12 +153,6 @@ export default async function FeststellungDetailSeite({
       ? `${f.ereignis.nummer} (${f.ereignis.typ})`
       : null;
 
-  const personenOptionen = [
-    ...[...ctx.personen.values()]
-      .filter((p) => p.art === 'KANZLEI')
-      .map((p) => ({ id: p.id, label: `${p.name.replace(/^StB\s+/, '')} (Kanzlei)` })),
-    ...ctx.mandantPersonen.map((p) => ({ id: p.id, label: `${p.name} (Mandant)` })),
-  ];
   const plus14 = isoDatum(new Date(ctx.heute.getTime() + 14 * 86_400_000));
   const vorschlagKontrolle = f.durchfuehrung?.kontrolleId ?? f.nachkontrolle?.kontrolleId ?? '';
   const erklaerungOffen = f.erklaerungen.some((e) => e.auswirkungEur == null);
@@ -174,9 +167,7 @@ export default async function FeststellungDetailSeite({
     ? NUR_AKTUELL
     : !seite.darfWuerdigen
       ? NUR_BERUFSTRAEGER
-      : !offen
-        ? 'Feststellung ist geschlossen oder verworfen'
-        : null;
+      : abgeschlossen;
   const rolle = nutzer.istBerufstraeger ? 'Berufsträger:in' : 'Bearbeitung';
   const p153Hinweis = ctx.historisch
     ? `Historischer Stand zum ${fmtDatum(ctx.stand)} – nur Lesen.`
@@ -359,17 +350,16 @@ export default async function FeststellungDetailSeite({
                       ) : null}
                     </div>
                   </div>
-                  <div>
-                    <label className="label-sm" htmlFor="w-ursache">
-                      Ursache
-                    </label>
-                    <textarea
-                      id="w-ursache"
-                      name="ursache"
-                      className="input"
-                      defaultValue={f.ursache ?? ''}
-                    />
-                  </div>
+                  <Freitextfeld
+                    id="w-ursache"
+                    name="ursache"
+                    label="Ursache"
+                    labelClass="label-sm"
+                    vorgabe={f.ursache ?? ''}
+                    min={0}
+                    max={2000}
+                    required={false}
+                  />
                 </FormDialog>
               ) : null}
             </div>
@@ -484,6 +474,8 @@ export default async function FeststellungDetailSeite({
                         name="steuerart"
                         className="input"
                         required
+                        minLength={2}
+                        maxLength={120}
                         placeholder="z. B. USt (OSS), ZM, USt-VA"
                       />
                     </div>
@@ -519,6 +511,8 @@ export default async function FeststellungDetailSeite({
                           name="zeitraum"
                           className="input"
                           required
+                          minLength={2}
+                          maxLength={40}
                           placeholder="Q3 2026"
                         />
                       </div>
@@ -611,26 +605,12 @@ export default async function FeststellungDetailSeite({
                   </div>
                   <div className="g12" style={{ gap: 12 }}>
                     <div className="gc-8">
-                      <label className="label-sm" htmlFor="m-verantwortlich">
-                        Verantwortlich
-                      </label>
-                      <select
+                      <Auswahlfeld
                         id="m-verantwortlich"
                         name="verantwortlich"
-                        className="input"
-                        style={{ width: '100%' }}
-                        defaultValue=""
-                        required
-                      >
-                        <option value="" disabled>
-                          bitte wählen
-                        </option>
-                        {personenOptionen.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.label}
-                          </option>
-                        ))}
-                      </select>
+                        label="Verantwortlich"
+                        optionen={personOptionen(ctx).map((p) => [p.id, p.label])}
+                      />
                     </div>
                     <div className="gc-4">
                       <label className="label-sm" htmlFor="m-frist">
@@ -676,7 +656,7 @@ export default async function FeststellungDetailSeite({
                           Verantwortlich: {personKurzname(ctx, m.verantwortlich)} · Frist{' '}
                           {fmtDatum(m.frist)}
                           {m.status === 'OFFEN' ? (
-                            <span style={ueber ? { color: '#b42318' } : undefined}>
+                            <span style={ueber ? { color: 'var(--ton-rot)' } : undefined}>
                               {' '}
                               ({relativTage(tage)})
                             </span>
@@ -723,20 +703,15 @@ export default async function FeststellungDetailSeite({
                                   : KEIN_RECHT
                             }
                           >
-                            <div>
-                              <label className="label-sm" htmlFor={`n-${m.id}`}>
-                                Nachweis der Umsetzung{' '}
-                                <span className="text-muted">(mindestens 10 Zeichen)</span>
-                              </label>
-                              <textarea
-                                id={`n-${m.id}`}
-                                name="nachweis"
-                                className="input"
-                                required
-                                minLength={10}
-                                placeholder="Was wurde umgesetzt, wo liegt der Beleg?"
-                              />
-                            </div>
+                            <Freitextfeld
+                              id={`n-${m.id}`}
+                              name="nachweis"
+                              label="Nachweis der Umsetzung"
+                              labelClass="label-sm"
+                              min={10}
+                              max={2000}
+                              placeholder="Was wurde umgesetzt, wo liegt der Beleg?"
+                            />
                           </FormDialog>
                         ) : null}
                       </span>
@@ -979,8 +954,7 @@ export default async function FeststellungDetailSeite({
                   >
                     <div className="text-xs">
                       <span className="mono text-muted">{fmtDatumZeit(v.at)}</span> ·{' '}
-                      <span className="font-m">{v.actorName.replace(/^StB\s+/, '')}</span> ·{' '}
-                      {v.text}
+                      <span className="font-m">{ohneTitel(v.actorName)}</span> · {v.text}
                     </div>
                   </div>
                 ))}

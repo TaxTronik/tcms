@@ -1,25 +1,18 @@
 import Link from 'next/link';
 import { fmtDatum, fmtDatumZeit, frequenzLabel, MONATE } from '@tcms/domain';
-import { Icon, type IconName } from '@/components/icon';
+import { Icon } from '@/components/icon';
 import { Hash } from '@/components/ui/badges';
 import { Disclaimer } from '@/components/ui/disclaimer';
 import { Leerzustand } from '@/components/ui/leer';
 import { ZeitraumLeiste } from '@/components/ui/visual';
+import { KeinProgramm } from '@/components/tcms/kein-programm';
+import { grundelementSymbol } from '@/components/tcms/grundelemente';
 import { TcmsKopf } from '@/components/tcms/kopf';
 import { personName } from '@/server/kontext';
-import { ladeStaffSeite } from '@/server/seite';
+import { ladeStaffSeite, type MandantSeiteProps } from '@/server/seite';
 
 export const metadata = { title: 'Prüfungsvorbereitung' };
 
-const GE_ICON: Record<string, IconName> = {
-  kultur: 'Landmark',
-  ziele: 'Flag',
-  risiken: 'TriangleAlert',
-  programm: 'SquareCheckBig',
-  organisation: 'Users',
-  kommunikation: 'MessagesSquare',
-  ueberwachung: 'Route',
-};
 const GE_LINK: Record<string, string> = {
   risiken: 'risiken',
   programm: 'kontrollen',
@@ -28,13 +21,7 @@ const GE_LINK: Record<string, string> = {
 };
 const TD = { padding: '10px 14px' } as const;
 
-export default async function Pruefung({
-  params,
-  searchParams,
-}: {
-  params: Promise<{ id: string }>;
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
+export default async function Pruefung({ params, searchParams }: MandantSeiteProps) {
   const { id } = await params;
   const seite = await ladeStaffSeite(id, await searchParams);
   const { ctx, basis, mitStand } = seite;
@@ -43,21 +30,15 @@ export default async function Pruefung({
     return (
       <>
         <TcmsKopf seite={seite} />
-        <div className="card">
-          <Leerzustand
-            icon="FileSearch"
-            text="Für diesen Mandanten ist noch kein Tax-CMS eingerichtet."
-          />
-        </div>
+        <KeinProgramm icon="FileSearch" />
       </>
     );
   }
 
   const p = ctx.programm;
   const zr = ctx.zeitraum;
-  const ende = ctx.stand.getTime() + 86_399_999;
   const stichtag =
-    p.angemessenheitStichtag && p.angemessenheitStichtag.getTime() <= ende
+    p.angemessenheitStichtag && p.angemessenheitStichtag <= ctx.stand
       ? p.angemessenheitStichtag
       : null;
 
@@ -65,7 +46,7 @@ export default async function Pruefung({
   // Zahlen und Regeln (Fälligkeit im Zeitraum + 60 Tage Nachlauf oder Periode
   // darin) rechnet der Service im Kontext (`zeitraum`); die Seite zeigt sie nur an.
   const abgeschlossen = (zr?.ohneBefund ?? 0) + (zr?.mitBefund ?? 0);
-  const zeitraumBegonnen = !!p.wirksamAb && p.wirksamAb.getTime() <= ende;
+  const zeitraumBegonnen = !!p.wirksamAb && p.wirksamAb <= ctx.stand;
 
   // ---- Lückenanalyse ----
   // Wiederkehrende Kontrollen ohne jede (auch geplante) Durchführung mit Fälligkeit im Zeitraum.
@@ -81,9 +62,7 @@ export default async function Pruefung({
       f.status !== 'GESCHLOSSEN' &&
       f.status !== 'VERWORFEN',
   ).length;
-  const freigegeben = ctx.beschreibungen.filter(
-    (b) => b.freigegebenAm && b.freigegebenAm.getTime() <= ende,
-  );
+  const freigegeben = ctx.beschreibungen.filter((b) => b.freigegebenAm);
   const risikenOhneFreigabe = ctx.risiken.filter((r) => r.freigabe !== 'FREIGEGEBEN').length;
   const ohneDesign = ctx.kontrollen.filter((k) => k.design === 'NICHT_BEURTEILT').length;
   const p153 = ctx.feststellungen.filter((f) => !f.maskiert && f.p153Offen).length;
@@ -354,7 +333,7 @@ export default async function Pruefung({
                   className={`icon-ring ${g.luecken.length ? 'amber' : 'green'}`}
                   style={{ width: 26, height: 26 }}
                 >
-                  <Icon name={GE_ICON[g.key] ?? 'Circle'} className="tx-icon-xs" />
+                  <Icon name={grundelementSymbol(g.key)} className="tx-icon-xs" />
                 </span>
                 <div className="grow">
                   <div className="text-sm">{g.titel}</div>

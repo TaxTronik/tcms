@@ -9,6 +9,7 @@ import {
   zustaendigkeit,
   type KanzleiAkteur,
 } from './demo';
+import { datum } from './lesezugriff';
 import { heute as heuteFn } from './zeit';
 
 // =============================================================================
@@ -75,8 +76,6 @@ export interface Portfolio {
   zeilen: PortfolioZeile[];
   berufstraeger: { id: string; name: string }[];
 }
-
-const datum = (iso: string) => new Date(iso);
 
 function zeitraum(z: PortfolioAntwort['zeilen'][number]['zeitraum']): PortfolioZeile['zeitraum'] {
   if (z.art === 'OFFEN') return z;

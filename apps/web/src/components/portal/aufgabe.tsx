@@ -39,7 +39,7 @@ export function AufgabeKarte({ a }: { a: PortalAufgabe }) {
   return (
     <div
       className="card p-3"
-      style={{ boxShadow: 'none', ...(ueber ? { borderColor: '#f3cdc7' } : {}) }}
+      style={{ boxShadow: 'none', ...(ueber ? { borderColor: 'var(--ton-rot-rand)' } : {}) }}
     >
       <div className="row" style={{ alignItems: 'flex-start', gap: 12 }}>
         <span className={`icon-ring ${ueber ? 'red' : zurueck ? 'amber' : 'brand'}`}>
@@ -82,7 +82,9 @@ export function AufgabeKarte({ a }: { a: PortalAufgabe }) {
           </div>
           <div
             className="text-xs mt-2"
-            style={ueber || zurueck ? { color: '#b42318' } : { color: 'rgb(var(--text-muted))' }}
+            style={
+              ueber || zurueck ? { color: 'var(--ton-rot)' } : { color: 'rgb(var(--text-muted))' }
+            }
           >
             {ueber ? (
               <strong>überfällig seit {fmtDatum(d.faelligAm)}</strong>

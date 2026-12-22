@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import '@fontsource-variable/inter';
+import { DARSTELLUNG_SKRIPT } from '@/components/ui/darstellung';
+import { DarstellungNachziehen } from '@/components/ui/darstellung-nachziehen';
 import './taxtronik.css';
 import './app.css';
 
@@ -9,16 +11,16 @@ export const metadata: Metadata = {
   description: 'Tax Compliance Management System – Branchenpaket E-Commerce',
 };
 
-// Setzt die gespeicherte Darstellung vor dem ersten Paint (kein Flackern).
-const THEME_BOOTSTRAP = `try{var t=localStorage.getItem('tcms-theme');if(t==='dark'||(!t&&window.matchMedia('(prefers-color-scheme: dark)').matches)){document.documentElement.classList.add('dark')}}catch(e){}`;
-
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="de" suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: THEME_BOOTSTRAP }} />
+        <script dangerouslySetInnerHTML={{ __html: DARSTELLUNG_SKRIPT }} />
       </head>
-      <body>{children}</body>
+      <body>
+        <DarstellungNachziehen />
+        {children}
+      </body>
     </html>
   );
 }

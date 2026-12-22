@@ -161,7 +161,7 @@ function Inhalt<A extends BausteinArt>({ art, d }: { art: A; d: NonNullable<Baus
                     <span
                       title="über dem Risikoappetit"
                       style={{
-                        color: '#b42318',
+                        color: 'var(--ton-rot)',
                         marginLeft: 6,
                         display: 'inline-flex',
                         verticalAlign: 'middle',

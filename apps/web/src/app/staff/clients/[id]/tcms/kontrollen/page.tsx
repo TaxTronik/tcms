@@ -12,6 +12,7 @@ import { Icon } from '@/components/icon';
 import { GtBadge } from '@/components/ui/badges';
 import { ToggleGroupLink } from '@/components/ui/client';
 import { Leerzustand } from '@/components/ui/leer';
+import { EinrichtenLink, KeinProgramm } from '@/components/tcms/kein-programm';
 import { TcmsKopf } from '@/components/tcms/kopf';
 import { DesignBadge, DurchfuehrungBadge } from '@/components/kontrollen/badges';
 import { KontrolleDrawer } from '@/components/kontrollen/drawer';
@@ -22,11 +23,11 @@ import {
   TurnusVerstrichen,
 } from '@/components/kontrollen/plan-hinweis';
 import { kurzName } from '@/components/risiken/labels';
-import { mitParams, param } from '@/components/risiken/url';
-import { KEIN_RECHT } from '@/server/aktion';
+import { schreibSperre } from '@/components/tcms/sperre';
+import { mitParams, param } from '@/components/url';
 import { personName, type KontrolleView } from '@/server/kontext';
 import { ladeKontrollenZusatz } from '@/server/kontrollen-daten';
-import { ladeStaffSeite, NUR_AKTUELL } from '@/server/seite';
+import { ladeStaffSeite, type MandantSeiteProps } from '@/server/seite';
 
 export const metadata = { title: 'Kontrollmatrix' };
 
@@ -70,13 +71,7 @@ function FrequenzZelle({ k, beantragtVon }: { k: KontrolleView; beantragtVon: st
   );
 }
 
-export default async function Kontrollmatrix({
-  params,
-  searchParams,
-}: {
-  params: Promise<{ id: string }>;
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
+export default async function Kontrollmatrix({ params, searchParams }: MandantSeiteProps) {
   const { id } = await params;
   const sp = await searchParams;
   const seite = await ladeStaffSeite(id, sp);
@@ -85,22 +80,11 @@ export default async function Kontrollmatrix({
 
   if (!ctx.programm) {
     return (
-      <div className="card">
-        <Leerzustand
-          icon="ShieldCheck"
-          text="Für diesen Mandanten ist noch kein Tax-CMS eingerichtet."
-        >
-          {seite.darfBearbeiten ? (
-            <Link className="btn-primary" href={`${basis}/setup`}>
-              <Icon name="Plus" /> Tax-CMS einrichten
-            </Link>
-          ) : null}
-        </Leerzustand>
-      </div>
+      <KeinProgramm>{seite.darfBearbeiten ? <EinrichtenLink basis={basis} /> : null}</KeinProgramm>
     );
   }
 
-  const sperre = ctx.historisch ? NUR_AKTUELL : seite.darfBearbeiten ? null : KEIN_RECHT;
+  const sperre = schreibSperre(seite);
   const ansicht = param(sp, 'ansicht') === 'matrix' ? 'matrix' : 'liste';
   const auswahl = ctx.kontrollen.find((k) => k.id === param(sp, 'kontrolle')) ?? null;
   const { feststellungen, offeneAbweichungen, detail } = await ladeKontrollenZusatz(
@@ -252,7 +236,7 @@ export default async function Kontrollmatrix({
                         {!k.pflichtattributeOk ? (
                           <div
                             className="text-11"
-                            style={{ color: '#b42318' }}
+                            style={{ color: 'var(--ton-rot)' }}
                             title={k.pflichtattributeLuecken.join(', ')}
                           >
                             Pflichtattribute unvollständig
@@ -333,7 +317,7 @@ export default async function Kontrollmatrix({
                                 href={mitStand(`${basis}/feststellungen/${f.id}`)}
                                 className="text-11"
                                 style={{
-                                  color: !f.maskiert && f.p153Offen ? '#b42318' : undefined,
+                                  color: !f.maskiert && f.p153Offen ? 'var(--ton-rot)' : undefined,
                                 }}
                               >
                                 → {f.nummer}
@@ -353,7 +337,9 @@ export default async function Kontrollmatrix({
                       <td style={{ ...P, whiteSpace: 'nowrap' }} className="text-sm">
                         {n ? (
                           <span
-                            style={n.anzeige === 'UEBERFAELLIG' ? { color: '#b42318' } : undefined}
+                            style={
+                              n.anzeige === 'UEBERFAELLIG' ? { color: 'var(--ton-rot)' } : undefined
+                            }
                             className={n.anzeige === 'UEBERFAELLIG' ? '' : 'text-secondary'}
                             title={`${n.periodeLabel} · ${n.anzeige.toLowerCase()}`}
                           >

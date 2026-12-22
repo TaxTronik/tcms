@@ -11,6 +11,7 @@ import { Icon } from '../icon';
 import { StatusBadge } from '../ui/badges';
 import { AktionsForm, SubmitButton } from '../ui/client';
 import { FormDialog, Gesperrt } from '../feststellungen/dialog';
+import { ohneTitel } from '@/components/namen';
 import { erledigeFolge, verwerfeFolge } from '@/server/actions/ereignisse';
 import {
   FOLGE_STATUS_BADGE,
@@ -85,7 +86,7 @@ export function VorschlagZeile({
           {f.text}
         </span>
         {hinweis ? (
-          <span className="text-11" style={{ display: 'block', color: '#b42318' }}>
+          <span className="text-11" style={{ display: 'block', color: 'var(--ton-rot)' }}>
             {hinweis}
           </span>
         ) : null}
@@ -250,7 +251,7 @@ export function FolgeZeile({
           {zustaendigName ? `Zuständig: ${zustaendigName}` : 'ohne Zuständigkeit'}
           {f.frist ? ` · Frist ${fmtDatum(f.frist)}` : ''}
           {f.angelegt
-            ? ` · angelegt von ${f.angelegt.von.replace(/^StB\s+/, '')}, ${fmtDatumZeit(f.angelegt.am)}`
+            ? ` · angelegt von ${ohneTitel(f.angelegt.von)}, ${fmtDatumZeit(f.angelegt.am)}`
             : ''}
         </div>
         <div className="row-wrap mt-1">
@@ -304,7 +305,7 @@ export function FolgeZeile({
         </div>
         {f.verwerfen ? (
           <div className="text-11 text-muted mt-1">
-            Verworfen · {f.verwerfen.von.replace(/^StB\s+/, '')} · {fmtDatumZeit(f.verwerfen.am)}:{' '}
+            Verworfen · {ohneTitel(f.verwerfen.von)} · {fmtDatumZeit(f.verwerfen.am)}:{' '}
             {f.verwerfen.begruendung}
           </div>
         ) : null}

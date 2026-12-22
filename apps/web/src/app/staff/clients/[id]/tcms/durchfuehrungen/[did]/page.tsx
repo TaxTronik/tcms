@@ -22,6 +22,7 @@ import {
   RisikenKarte,
   VerlaufKarte,
 } from '@/components/durchfuehrung/karten';
+import { type SuchParameter } from '@/components/url';
 import {
   beantrageEntfallen,
   beginneDurchfuehrung,
@@ -63,7 +64,7 @@ export default async function Kontrolldurchfuehrung({
   searchParams,
 }: {
   params: Promise<{ id: string; did: string }>;
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
+  searchParams: Promise<SuchParameter>;
 }) {
   const { id, did } = await params;
   const seite = await ladeStaffSeite(id, await searchParams);

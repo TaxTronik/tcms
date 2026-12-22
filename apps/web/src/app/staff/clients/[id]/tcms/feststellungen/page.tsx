@@ -17,14 +17,19 @@ import {
 import { Icon } from '@/components/icon';
 import { KlasseBadge } from '@/components/ui/badges';
 import { Leerzustand } from '@/components/ui/leer';
+import { Auswahlfeld } from '@/components/ui/auswahlfeld';
+import { Freitextfeld } from '@/components/ui/textfeld';
+import { KeinProgramm } from '@/components/tcms/kein-programm';
 import { TcmsKopf } from '@/components/tcms/kopf';
 import {
   FeststellungStatusBadge,
   P153Badge,
   VertraulichBadge,
+  VertraulichStand,
 } from '@/components/feststellungen/badges';
 import { FormDialog } from '@/components/feststellungen/dialog';
 import { FeststellungFilter } from '@/components/feststellungen/filter';
+import { param } from '@/components/url';
 import { erfasseFeststellung } from '@/server/actions/feststellungen';
 import {
   kontrollCode,
@@ -33,15 +38,12 @@ import {
   type MassnahmeZeile,
 } from '@/server/feststellungen-daten';
 import { personKurzname } from '@/server/kontext';
-import { ladeStaffSeite, NUR_AKTUELL } from '@/server/seite';
+import { ladeStaffSeite, NUR_AKTUELL, type MandantSeiteProps } from '@/server/seite';
 
 export const metadata = { title: 'Feststellungen und Maßnahmen' };
 
-type SP = Record<string, string | string[] | undefined>;
 /** Kompaktere Zellen, damit alle zehn Spalten bei 1440 px sichtbar bleiben. */
 const ZELLE = { paddingLeft: 9, paddingRight: 9 } as const;
-const eins = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? '';
-
 const STATUS_FILTER: [string, string][] = [
   ['offen', 'offen (nicht geschlossen)'],
   ...(
@@ -56,36 +58,23 @@ const STATUS_FILTER: [string, string][] = [
   ).map((s): [string, string] => [s, FESTSTELLUNG_STATUS_LABEL[s]]),
 ];
 
-export default async function FeststellungenSeite({
-  params,
-  searchParams,
-}: {
-  params: Promise<{ id: string }>;
-  searchParams: Promise<SP>;
-}) {
+export default async function FeststellungenSeite({ params, searchParams }: MandantSeiteProps) {
   const { id } = await params;
   const sp = await searchParams;
   const seite = await ladeStaffSeite(id, sp);
   const { ctx, basis, mitStand } = seite;
 
   if (!ctx.programm) {
-    return (
-      <div className="card">
-        <Leerzustand
-          icon="ShieldCheck"
-          text="Für diesen Mandanten ist noch kein Tax-CMS eingerichtet."
-        />
-      </div>
-    );
+    return <KeinProgramm />;
   }
 
   // Liste aus dem Service: vertrauliche Feststellungen sind für Nicht-Beteiligte maskiert.
   const liste: FeststellungListenZeile[] = await ladeFeststellungListe(id, seite.standIso);
 
-  const fStatus = eins(sp['status']);
-  const fKlasse = eins(sp['klasse']);
-  const fQuelle = eins(sp['quelle']);
-  const fP153 = eins(sp['p153']) === '1';
+  const fStatus = param(sp, 'status');
+  const fKlasse = param(sp, 'klasse');
+  const fQuelle = param(sp, 'quelle');
+  const fP153 = param(sp, 'p153') === '1';
   const gefiltert = liste.filter((f) => {
     if (fStatus === 'offen' && (f.status === 'GESCHLOSSEN' || f.status === 'VERWORFEN'))
       return false;
@@ -159,37 +148,24 @@ export default async function FeststellungenSeite({
           placeholder="z. B. Clearingkonto Klarna mit Restsaldo"
         />
       </div>
-      <div>
-        <label className="label-sm" htmlFor="f-sachverhalt">
-          Sachverhalt
-        </label>
-        <textarea
-          id="f-sachverhalt"
-          name="sachverhalt"
-          className="input"
-          required
-          minLength={20}
-          placeholder="Was wurde festgestellt? Wo, seit wann, in welchem Umfang?"
-        />
-      </div>
+      <Freitextfeld
+        id="f-sachverhalt"
+        name="sachverhalt"
+        label="Sachverhalt"
+        labelClass="label-sm"
+        min={20}
+        max={4000}
+        placeholder="Was wurde festgestellt? Wo, seit wann, in welchem Umfang?"
+      />
       <div className="g12" style={{ gap: 12 }}>
         <div className="gc-4">
-          <label className="label-sm" htmlFor="f-quelle">
-            Quelle
-          </label>
-          <select
+          <Auswahlfeld
             id="f-quelle"
             name="quelle"
-            className="input"
-            style={{ width: '100%' }}
-            defaultValue="HINWEIS"
-          >
-            {(Object.keys(QUELLE_LABEL) as FeststellungQuelle[]).map((q) => (
-              <option key={q} value={q}>
-                {QUELLE_LABEL[q]}
-              </option>
-            ))}
-          </select>
+            label="Quelle"
+            vorgabe="HINWEIS"
+            optionen={Object.entries(QUELLE_LABEL)}
+          />
         </div>
         <div className="gc-8">
           <label className="label-sm" htmlFor="f-quelletext">
@@ -201,6 +177,7 @@ export default async function FeststellungenSeite({
             className="input"
             required
             minLength={2}
+            maxLength={200}
             placeholder="z. B. Hinweis Buchhaltung, Außenprüfung USt 2024"
           />
         </div>
@@ -226,70 +203,31 @@ export default async function FeststellungenSeite({
       </div>
       <div className="g12" style={{ gap: 12 }}>
         <div className="gc-4">
-          <label className="label-sm" htmlFor="f-klasse">
-            Klasse
-          </label>
-          <select
+          <Auswahlfeld
             id="f-klasse"
             name="klasse"
-            className="input"
-            style={{ width: '100%' }}
-            defaultValue=""
-            required
-          >
-            <option value="" disabled>
-              bitte wählen
-            </option>
-            {(Object.keys(FESTSTELLUNG_KLASSE_LABEL) as FeststellungKlasse[]).map((k) => (
-              <option key={k} value={k}>
-                {FESTSTELLUNG_KLASSE_LABEL[k]}
-              </option>
-            ))}
-          </select>
+            label="Klasse"
+            optionen={Object.entries(FESTSTELLUNG_KLASSE_LABEL)}
+          />
         </div>
         <div className="gc-4">
-          <label className="label-sm" htmlFor="f-schwere">
-            Schwere
-          </label>
-          <select
+          <Auswahlfeld
             id="f-schwere"
             name="schwere"
-            className="input"
-            style={{ width: '100%' }}
-            defaultValue=""
-            required
-          >
-            <option value="" disabled>
-              bitte wählen
-            </option>
-            {(['GERING', 'MITTEL', 'HOCH', 'KRITISCH'] as const).map((k) => (
-              <option key={k} value={k}>
-                {KLASSE_LABEL[k]}
-              </option>
-            ))}
-          </select>
+            label="Schwere"
+            optionen={(['GERING', 'MITTEL', 'HOCH', 'KRITISCH'] as const).map((k) => [
+              k,
+              KLASSE_LABEL[k],
+            ])}
+          />
         </div>
         <div className="gc-4">
-          <label className="label-sm" htmlFor="f-auswirkung">
-            Steuerliche Auswirkung
-          </label>
-          <select
+          <Auswahlfeld
             id="f-auswirkung"
             name="auswirkung"
-            className="input"
-            style={{ width: '100%' }}
-            defaultValue=""
-            required
-          >
-            <option value="" disabled>
-              bitte wählen
-            </option>
-            {(['JA', 'NEIN', 'UNKLAR'] as const).map((k) => (
-              <option key={k} value={k}>
-                {AUSWIRKUNG_LABEL[k]}
-              </option>
-            ))}
-          </select>
+            label="Steuerliche Auswirkung"
+            optionen={(['JA', 'NEIN', 'UNKLAR'] as const).map((k) => [k, AUSWIRKUNG_LABEL[k]])}
+          />
         </div>
       </div>
       <div>
@@ -414,9 +352,12 @@ export default async function FeststellungenSeite({
                         >
                           {f.titel}
                         </Link>
-                        {f.vertraulich ? (
+                        {f.vertraulich || f.vertraulichAktuell ? (
                           <span style={{ marginLeft: 6 }}>
-                            <VertraulichBadge />
+                            <VertraulichStand
+                              vertraulich={f.vertraulich}
+                              aktuell={f.vertraulichAktuell}
+                            />
                           </span>
                         ) : null}
                         {f.verwerfenOffen ? (
@@ -480,7 +421,7 @@ export default async function FeststellungenSeite({
                       <td className="text-sm" style={{ ...ZELLE, whiteSpace: 'nowrap' }}>
                         {f.aeltesteFrist ? (
                           <span
-                            style={ueberfaellig ? { color: '#b42318' } : undefined}
+                            style={ueberfaellig ? { color: 'var(--ton-rot)' } : undefined}
                             title={ueberfaellig ? 'Frist überschritten' : undefined}
                           >
                             {fmtDatum(f.aeltesteFrist)}
