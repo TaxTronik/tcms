@@ -476,3 +476,8 @@ export async function legeAusserplanmaessigeDurchfuehrungAn(
   });
   return { id: d.id, code: k.code };
 }
+
+/** Verlaufstext zum Ende eines Antrags auf Verwerfen ohne Bestätigung (Feststellung, Ereignis). */
+export function verwerfenBeendetText(d: Record<string, unknown>): string {
+  return `Antrag auf Verwerfen ${d['zurueckgezogen'] === true ? 'zurückgezogen' : 'abgelehnt'}`;
+}

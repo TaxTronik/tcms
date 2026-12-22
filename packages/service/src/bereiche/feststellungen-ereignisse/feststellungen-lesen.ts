@@ -56,6 +56,7 @@ import {
   namenListe,
   pruefe,
   text,
+  verwerfenBeendetText,
   wuerdigungMerkmal,
 } from './gemeinsam';
 import { ladeNachkontrolleLage } from './nachkontrolle';
@@ -298,7 +299,7 @@ export function verlaufText(aktion: string, d: Record<string, unknown>): string 
     case 'tcms.feststellung.verwerfen_bestaetigt':
       return 'Verwerfen bestätigt (zweite Person)';
     case 'tcms.feststellung.verwerfen_abgelehnt':
-      return 'Antrag auf Verwerfen abgelehnt';
+      return verwerfenBeendetText(d);
     case 'tcms.feststellung.vertraulich':
       return d['vertraulich'] ? 'als vertraulich markiert' : 'Vertraulichkeit aufgehoben';
     case 'tcms.massnahme.angelegt':

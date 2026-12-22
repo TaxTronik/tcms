@@ -57,6 +57,7 @@ import {
   pruefeKanzleiZugriff,
   pruefeMandant,
   text,
+  verwerfenBeendetText,
 } from './gemeinsam';
 
 const AKTION_GEMELDET = 'tcms.ereignis.gemeldet';
@@ -220,7 +221,7 @@ export function verlaufText(aktion: string, d: Record<string, unknown>): string 
     case 'tcms.ereignis.verwerfen_bestaetigt':
       return 'Ereignis verworfen (zweite Person)';
     case 'tcms.ereignis.verwerfen_abgelehnt':
-      return 'Antrag auf Verwerfen abgelehnt';
+      return verwerfenBeendetText(d);
     case 'tcms.ereignis.abgeschlossen':
       return 'Ereignis abgeschlossen – alle Folgen erledigt oder verworfen';
     case 'tcms.ereignis.erledigt':

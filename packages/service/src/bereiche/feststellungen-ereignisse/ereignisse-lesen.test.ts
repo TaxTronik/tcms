@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { EREIGNIS_VERLAUF_AKTIONEN, verlaufText } from './ereignisse-lesen';
+import { verlaufText as feststellungVerlaufText } from './feststellungen-lesen';
 
 const SRC = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..');
 
@@ -57,5 +58,15 @@ describe('Verlauf eines Ereignisses', () => {
       /Geschäftsprofils/,
     );
     expect(verlaufText('tcms.ereignis.unbekannt', {})).toBeNull();
+  });
+
+  it.each([
+    ['Ereignis', 'tcms.ereignis.verwerfen_abgelehnt', verlaufText],
+    ['Feststellung', 'tcms.feststellung.verwerfen_abgelehnt', feststellungVerlaufText],
+  ])('Verwerfen (%s): zurückgezogen heißt nicht „abgelehnt“', (_n, aktion, text) => {
+    expect(text(aktion, { zurueckgezogen: true })).toBe('Antrag auf Verwerfen zurückgezogen');
+    // Abgelehnt von einer zweiten Person; Altbestand ohne Angabe bleibt „abgelehnt“.
+    for (const d of [{ zurueckgezogen: false }, {}])
+      expect(text(aktion, d)).toBe('Antrag auf Verwerfen abgelehnt');
   });
 });
