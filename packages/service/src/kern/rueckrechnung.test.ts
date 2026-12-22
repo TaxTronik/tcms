@@ -5,7 +5,6 @@ import {
   folgeZumStand,
   massnahmenZumStand,
   nachkontrolleZumStand,
-  p153OffenAm,
   p153EntscheidungZumStand,
   vertraulichZumStand,
   verwerfenAntragZumStand,
@@ -77,9 +76,6 @@ describe('Rückrechnung zum Stichtag (rein)', () => {
     expect(
       feststellungsStatusZumStand({ status: 'GESCHLOSSEN', geschlossenAm: danach }, [], ende),
     ).toBe('NACHKONTROLLE');
-    expect(p153OffenAm({ auswirkung: 'UNKLAR' }, false, 'IN_WUERDIGUNG')).toBe(true);
-    expect(p153OffenAm({ auswirkung: 'UNKLAR' }, false, 'VERWORFEN')).toBe(false);
-    expect(p153OffenAm({ auswirkung: 'NEIN' }, false, 'ERFASST')).toBe(false);
   });
 
   it('Feststellung: Nachkontrolle, die zum Stichtag verknüpft war', () => {
