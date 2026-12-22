@@ -2,12 +2,8 @@ import 'server-only';
 import { isoDatum } from '@tcms/domain';
 import { ladeRisiken, ladeRisiko } from '@tcms/service';
 import type { TcmsKontext } from './kontext';
-import {
-  alsAuditSpur,
-  datumOder,
-  liesImDienst,
-  type AuditZeile,
-} from './risiken-kontrollen-aufruf';
+import { datum, datumOder, liesImDienst } from './lesezugriff';
+import { alsAuditSpur, type AuditZeile } from './risiken-kontrollen-aufruf';
 
 // =============================================================================
 // Zusatzdaten für Risikoinventar (S4) und Risikodetail (S5) aus @tcms/service
@@ -56,8 +52,6 @@ export interface RisikoDetail {
   aktivAb: Date;
   herkunft: 'KATALOG' | 'BERATER';
 }
-
-const datum = (iso: string) => new Date(iso);
 
 /** Hinweise und Akzeptanzen je Risiko-ID zum Stichtag des Kontexts (ein Service-Aufruf). */
 export async function ladeRisikenZusatz(ctx: TcmsKontext): Promise<{

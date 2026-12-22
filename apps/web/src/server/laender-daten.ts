@@ -1,9 +1,8 @@
 import 'server-only';
-import { DienstFehler, type Laender } from '@tcms/contract';
-import { imDienst, ladeLaender } from '@tcms/service';
-import { DEMO_PORTS } from './demo';
+import type { Laender, LandStand } from '@tcms/contract';
+import { ladeLaender } from '@tcms/service';
 import type { EreignisView, KontrolleView, RisikoView, TcmsKontext } from './kontext';
-import { demoAkteur } from './sitzung';
+import { datum, datumOder, liesImDienst, type MitDatum } from './lesezugriff';
 
 // =============================================================================
 // Länder-Monitor (Fachkonzept S12, §4 P2/P3/P9/P10, §5 EC-UST-01…-06, EC-ERT):
@@ -13,35 +12,8 @@ import { demoAkteur } from './sitzung';
 // die Demo ordnet die Codes und IDs nur den Objekten des Tax-CMS-Kontexts zu.
 // =============================================================================
 
-export { registrierungVon } from '@tcms/service';
-
-export type Registrierung = 'VOLLSTAENDIG' | 'FEHLT' | 'PRUEFEN';
-
-export interface LandStandRoh {
-  id: string;
-  land: string;
-  fernverkaeufeLfdEur: number;
-  fernverkaeufeVorjahrEur: number;
-  lagerSeit: string | null;
-  oss: boolean;
-  lokaleUstNr: boolean;
-  zmRelevant: boolean;
-  steuersaetzeGeprueftAm: Date | null;
-  stand: Date;
-  quelle: 'MANUELL' | 'CSV';
-  erfasstVon: string | null;
-  createdAt: Date;
-  registrierung: Registrierung;
-}
-
-export interface LandFeststellung {
-  id: string;
-  nummer: string;
-  titel: string;
-  status: string;
-  p153Offen: boolean;
-}
-
+export type LandStandRoh = MitDatum<LandStand, 'steuersaetzeGeprueftAm' | 'stand' | 'createdAt'>;
+export type LandFeststellung = Laender['feststellungen'][number]['eintraege'][number];
 export type LandBezug = Laender['bezuege'][number];
 
 export interface LaenderDetail {
@@ -49,8 +21,6 @@ export interface LaenderDetail {
   feststellungen: Map<string, LandFeststellung[]>;
   bezuege: Map<string, LandBezug>;
 }
-
-const tag = (iso: string) => new Date(iso.length === 10 ? `${iso}T00:00:00Z` : iso);
 
 /**
  * Alle Länderstände bis zum Stichtag (neueste zuerst) und Feststellungen mit
@@ -61,36 +31,24 @@ export async function ladeLaenderDetail(
   mandantId: string,
   standIso: string,
 ): Promise<LaenderDetail> {
-  const leer: LaenderDetail = {
-    historie: new Map(),
-    feststellungen: new Map(),
-    bezuege: new Map(),
+  const l = await liesImDienst(mandantId, (ctx) =>
+    ladeLaender(ctx, { mandantId, stand: standIso }),
+  );
+  return {
+    historie: new Map(
+      l?.historie.map((h) => [
+        h.land,
+        h.staende.map((s) => ({
+          ...s,
+          steuersaetzeGeprueftAm: datumOder(s.steuersaetzeGeprueftAm),
+          stand: datum(s.stand),
+          createdAt: datum(s.createdAt),
+        })),
+      ]),
+    ),
+    feststellungen: new Map(l?.feststellungen.map((f) => [f.land, f.eintraege])),
+    bezuege: new Map(l?.bezuege.map((b) => [b.land, b])),
   };
-  const akteur = await demoAkteur(mandantId);
-  if (!akteur) return leer;
-  try {
-    const l = await imDienst(akteur, DEMO_PORTS, (ctx) =>
-      ladeLaender(ctx, { mandantId, stand: standIso }),
-    );
-    return {
-      historie: new Map(
-        l.historie.map((h) => [
-          h.land,
-          h.staende.map((s) => ({
-            ...s,
-            steuersaetzeGeprueftAm: s.steuersaetzeGeprueftAm ? tag(s.steuersaetzeGeprueftAm) : null,
-            stand: tag(s.stand),
-            createdAt: tag(s.createdAt),
-          })),
-        ]),
-      ),
-      feststellungen: new Map(l.feststellungen.map((f) => [f.land, f.eintraege])),
-      bezuege: new Map(l.bezuege.map((b) => [b.land, b])),
-    };
-  } catch (e) {
-    if (e instanceof DienstFehler && e.code === 'NICHT_GEFUNDEN') return leer;
-    throw e;
-  }
 }
 
 /** Ereignisse, die das Land nennen (IDs aus dem Service, Objekte aus dem Kontext). */

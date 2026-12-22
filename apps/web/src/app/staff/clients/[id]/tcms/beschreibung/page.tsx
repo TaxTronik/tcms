@@ -12,6 +12,7 @@ import { AbschnittAnsicht } from '@/components/beschreibung/abschnitt';
 import { AbschnittEditor } from '@/components/beschreibung/editor';
 import {
   BeschreibungStatusBadge,
+  type BeschreibungStatus,
   BESCHREIBUNG_STATUS_LABEL,
   fmtIso,
 } from '@/components/beschreibung/status';
@@ -35,7 +36,6 @@ import {
   ladeBeschreibungsDaten,
   normalisiereAbschnitte,
   type BeschreibungsDaten,
-  type BeschreibungStatus,
   type VersionRoh,
 } from '@/server/beschreibung-daten';
 import {

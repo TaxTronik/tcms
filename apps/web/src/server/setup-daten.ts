@@ -1,10 +1,10 @@
 import 'server-only';
-import { DienstFehler, type EinrichtungPersonen, type EinrichtungView } from '@tcms/contract';
-import { imDienst, ladeEinrichtung as ladeEinrichtungDienst } from '@tcms/service';
-import { db, DEMO_PORTS, demoPersonen, zustaendigkeit } from './demo';
+import type { EinrichtungPersonen, EinrichtungView } from '@tcms/contract';
+import { ladeEinrichtung as ladeEinrichtungDienst } from '@tcms/service';
+import { db, demoPersonen, zustaendigkeit } from './demo';
 import type { TcmsKontext } from './kontext';
 import type { Umfeld } from './programm-aufbau';
-import { demoAkteur } from './sitzung';
+import { liesImDienst } from './lesezugriff';
 
 // =============================================================================
 // Zusatzdaten für Einrichtungsassistent (S3) und Profil-Tab. Der Assistent
@@ -35,25 +35,19 @@ export function einrichtungsPersonen(mandantId: string): EinrichtungPersonen {
 
 /** Entwurf, Plan und Prüfpunkte des Assistenten über den Service (null: kein Zugriff). */
 export async function ladeEinrichtung(mandantId: string): Promise<EinrichtungView | null> {
-  const akteur = await demoAkteur(mandantId);
-  if (!akteur || !UUID.test(mandantId)) return null;
+  if (!UUID.test(mandantId)) return null;
   const p = einrichtungsPersonen(mandantId);
   const vertretung = kanzleiPersonen().find(
     (x) => x.id !== p.berufstraegerId && x.id !== p.bearbeitungId,
   );
-  try {
-    return await imDienst(akteur, DEMO_PORTS, (ctx) =>
-      ladeEinrichtungDienst(ctx, {
-        mandantId,
-        ...(p.berufstraegerId ? { berufstraegerId: p.berufstraegerId } : {}),
-        ...(p.bearbeitungId ? { bearbeitungId: p.bearbeitungId } : {}),
-        ...(vertretung ? { vertretungId: vertretung.id } : {}),
-      }),
-    );
-  } catch (e) {
-    if (e instanceof DienstFehler && e.code === 'NICHT_GEFUNDEN') return null;
-    throw e;
-  }
+  return liesImDienst(mandantId, (ctx) =>
+    ladeEinrichtungDienst(ctx, {
+      mandantId,
+      ...(p.berufstraegerId ? { berufstraegerId: p.berufstraegerId } : {}),
+      ...(p.bearbeitungId ? { bearbeitungId: p.bearbeitungId } : {}),
+      ...(vertretung ? { vertretungId: vertretung.id } : {}),
+    }),
+  );
 }
 
 export interface SetupProgramm {

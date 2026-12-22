@@ -28,6 +28,7 @@ import {
 import { MAX_DATEI_BYTES } from '@/components/durchfuehrung/werte';
 import { dateinameBereinigt, mimeBereinigt } from './dateien';
 import { DEMO_PORTS, demoAblage } from './demo';
+import { datum } from './lesezugriff';
 import { demoAkteur } from './sitzung';
 
 // =============================================================================
@@ -165,8 +166,6 @@ export interface EreignisDetail {
   verwerfen: { begruendung: string; von: string; am: Date } | null;
   verlauf: { id: number; at: Date; actorName: string; text: string }[];
 }
-
-const datum = (iso: string) => new Date(iso.length === 10 ? `${iso}T00:00:00Z` : iso);
 
 /**
  * Detail eines Ereignisses zum Stichtag über den Service-Lader. Ohne Sitzung,

@@ -3,12 +3,8 @@ import type { KontrollDurchfuehrung } from '@tcms/contract';
 import { isoDatum } from '@tcms/domain';
 import { ladeKontrolle, ladeKontrollen } from '@tcms/service';
 import type { TcmsKontext } from './kontext';
-import {
-  alsAuditSpur,
-  datumOder,
-  liesImDienst,
-  type AuditZeile,
-} from './risiken-kontrollen-aufruf';
+import { datumOder, liesImDienst } from './lesezugriff';
+import { alsAuditSpur, type AuditZeile } from './risiken-kontrollen-aufruf';
 
 // =============================================================================
 // Zusatzdaten für die Kontrollmatrix (S6) aus @tcms/service (Bereich

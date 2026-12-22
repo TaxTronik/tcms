@@ -167,7 +167,7 @@ export const DEMO_PORTS: DienstPorts = {
  * Die Transaktion ist READ ONLY: Die Datenbank weist jede Änderung ab.
  * Schreibzugriffe laufen nur über die Operationen aus @tcms/service im Tenant
  * des Akteurs (`imDienst`). Lesen im Dienstkontext einer Person:
- * `liesImDienst` (risiken-kontrollen-aufruf.ts).
+ * `liesImDienst` (lesezugriff.ts).
  */
 export function liesDemo<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
   return mitTenant(DEMO_TENANT_ID, async (tx) => {

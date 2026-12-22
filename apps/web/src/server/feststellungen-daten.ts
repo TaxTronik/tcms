@@ -16,6 +16,7 @@ import { aktualisiereMandant } from './aktion';
 import { DEMO_PORTS } from './demo';
 import type { Ergebnis } from './ergebnis';
 import { feld } from './formular';
+import { datum, datumOder, liesImDienst } from './lesezugriff';
 import { demoAkteur } from './sitzung';
 
 // =============================================================================
@@ -125,9 +126,6 @@ export function eingabe<T>(x: Record<string, unknown>): T {
 // Lader (Anzeigeform mit Date)
 // ----------------------------------------------------------------------------
 
-const datum = (iso: string) => new Date(iso.length === 10 ? `${iso}T00:00:00Z` : iso);
-const datumOderNull = (iso: string | null | undefined) => (iso ? datum(iso) : null);
-
 export interface MassnahmeZeile {
   id: string;
   feststellungId: string;
@@ -197,13 +195,13 @@ function massnahme(m: {
   return {
     ...m,
     frist: datum(m.frist),
-    erledigtAm: datumOderNull(m.erledigtAm),
+    erledigtAm: datumOder(m.erledigtAm),
     createdAt: datum(m.createdAt),
   };
 }
 
 function p153(p: NonNullable<Extract<DienstDetail, { maskiert: false }>['p153']>): P153Stand {
-  return { ...p, frist: datumOderNull(p.frist), am: datum(p.am) };
+  return { ...p, frist: datumOder(p.frist), am: datum(p.am) };
 }
 
 /**
@@ -215,48 +213,41 @@ export async function ladeFeststellungListe(
   mandantId: string,
   standIso: string,
 ): Promise<FeststellungListenZeile[]> {
-  const akteur = await demoAkteur(mandantId);
-  if (!akteur) return [];
-  try {
-    const l = await imDienst(akteur, DEMO_PORTS, (ctx) =>
-      ladeFeststellungen(ctx, { mandantId, stand: standIso }),
-    );
-    return l.feststellungen.map((f): FeststellungListenZeile => {
-      if (f.maskiert) {
-        return {
-          maskiert: true,
-          id: f.id,
-          nummer: f.nummer,
-          vertraulich: true,
-          status: f.status,
-          massnahmen: f.massnahmen.map((m) => ({ ...m, frist: datum(m.frist) })),
-        };
-      }
+  const l = await liesImDienst(mandantId, (ctx) =>
+    ladeFeststellungen(ctx, { mandantId, stand: standIso }),
+  );
+  return (l?.feststellungen ?? []).map((f): FeststellungListenZeile => {
+    if (f.maskiert) {
       return {
-        maskiert: false,
+        maskiert: true,
         id: f.id,
         nummer: f.nummer,
-        titel: f.titel,
-        quelle: f.quelle,
-        quelleText: f.quelleText,
-        klasse: f.klasse,
-        schwere: f.schwere,
-        auswirkung: f.auswirkung,
+        vertraulich: true,
         status: f.status,
-        vertraulich: f.vertraulich,
-        p153: f.p153 ? p153(f.p153) : null,
-        p153Offen: f.p153Offen,
-        verwerfenOffen: f.verwerfenOffen,
-        massnahmenOffen: f.massnahmenOffen,
-        massnahmenGesamt: f.massnahmenGesamt,
-        aeltesteFrist: datumOderNull(f.aeltesteFrist),
-        massnahmen: f.massnahmen.map(massnahme),
+        massnahmen: f.massnahmen.map((m) => ({ ...m, frist: datum(m.frist) })),
       };
-    });
-  } catch (e) {
-    if (e instanceof DienstFehler && e.code === 'NICHT_GEFUNDEN') return [];
-    throw e;
-  }
+    }
+    return {
+      maskiert: false,
+      id: f.id,
+      nummer: f.nummer,
+      titel: f.titel,
+      quelle: f.quelle,
+      quelleText: f.quelleText,
+      klasse: f.klasse,
+      schwere: f.schwere,
+      auswirkung: f.auswirkung,
+      status: f.status,
+      vertraulich: f.vertraulich,
+      p153: f.p153 ? p153(f.p153) : null,
+      p153Offen: f.p153Offen,
+      verwerfenOffen: f.verwerfenOffen,
+      massnahmenOffen: f.massnahmenOffen,
+      massnahmenGesamt: f.massnahmenGesamt,
+      aeltesteFrist: datumOder(f.aeltesteFrist),
+      massnahmen: f.massnahmen.map(massnahme),
+    };
+  });
 }
 
 export interface VerlaufEintrag {
@@ -334,7 +325,7 @@ export async function ladeFeststellungDetail(
   return {
     ...rest,
     erfasstAm: datum(erfasstAm),
-    geschlossenAm: datumOderNull(geschlossenAm),
+    geschlossenAm: datumOder(geschlossenAm),
     p153: p ? p153(p) : null,
     massnahmen: massnahmen.map((m) => ({ ...massnahme(m), nachweis: m.nachweis })),
     nachkontrolle: nachkontrolle

@@ -2,7 +2,8 @@ import 'server-only';
 import { DienstFehler, type RisikoDetail } from '@tcms/contract';
 import { imDienst, type DienstKontext } from '@tcms/service';
 import { DEMO_PORTS } from './demo';
-import { brauchtKanzleiFuer, demoAkteur } from './sitzung';
+import { datum } from './lesezugriff';
+import { brauchtKanzleiFuer } from './sitzung';
 
 // =============================================================================
 // Aufrufe des Bereichs „risiken-kontrollen" aus der Demo (Server Actions und
@@ -51,23 +52,6 @@ export async function fuehreAus<T>(
   }
 }
 
-/** Lesen im Dienstkontext der angemeldeten Person; ohne Sitzung oder Leserecht: null. */
-export async function liesImDienst<T>(
-  mandantId: string,
-  fn: (ctx: DienstKontext) => Promise<T>,
-): Promise<T | null> {
-  const akteur = await demoAkteur(mandantId);
-  if (!akteur) return null;
-  try {
-    return await imDienst(akteur, DEMO_PORTS, fn);
-  } catch (e) {
-    if (e instanceof DienstFehler && e.code === 'NICHT_GEFUNDEN') return null;
-    throw e;
-  }
-}
-
-export const datumOder = (iso: string | null) => (iso ? new Date(iso) : null);
-
 /** Eintrag der Audit-Spur eines Risikos oder einer Kontrolle in Anzeigeform. */
 export interface AuditZeile {
   pos: number;
@@ -81,7 +65,7 @@ export interface AuditZeile {
 export function alsAuditSpur(d: Pick<RisikoDetail, 'audit' | 'namen'>): AuditZeile[] {
   return d.audit.map((a) => ({
     pos: a.pos,
-    at: new Date(a.at),
+    at: datum(a.at),
     actorName: (a.actorId && d.namen[a.actorId]) || '—',
     aktion: a.aktion,
     detail: a.detail,

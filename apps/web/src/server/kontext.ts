@@ -1,15 +1,10 @@
 import 'server-only';
 import { cache } from 'react';
-import { DienstFehler } from '@tcms/contract';
 import { MANDANT_ROLLEN } from '@tcms/domain';
-import {
-  imDienst,
-  ladeKontext as ladeKernKontext,
-  type TcmsKontext as KernKontext,
-} from '@tcms/service';
+import { ladeKontext as ladeKernKontext, type TcmsKontext as KernKontext } from '@tcms/service';
 import { ohneTitel } from '@/components/namen';
-import { DEMO_PORTS, demoPersonen, zustaendigkeit, type DemoPerson } from './demo';
-import { demoAkteur } from './sitzung';
+import { demoPersonen, zustaendigkeit, type DemoPerson } from './demo';
+import { liesImDienst } from './lesezugriff';
 
 // =============================================================================
 // Dünne Hülle der Demo um den Tax-CMS-Kontext aus @tcms/service
@@ -129,17 +124,10 @@ export const ladeKontext = cache(
     _historisch: boolean,
   ): Promise<TcmsKontext | null> => {
     if (!UUID.test(mandantId)) return null;
-    const akteur = await demoAkteur(mandantId);
-    if (!akteur) return null;
-    try {
-      const kern = await imDienst(akteur, DEMO_PORTS, (ctx) =>
-        ladeKernKontext(ctx, { mandantId, stand: standIso }),
-      );
-      return mitVerzeichnis(kern);
-    } catch (e) {
-      if (e instanceof DienstFehler && e.code === 'NICHT_GEFUNDEN') return null;
-      throw e;
-    }
+    const kern = await liesImDienst(mandantId, (ctx) =>
+      ladeKernKontext(ctx, { mandantId, stand: standIso }),
+    );
+    return kern && mitVerzeichnis(kern);
   },
 );
 
