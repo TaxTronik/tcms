@@ -52,6 +52,12 @@ describe('plaetzeVon', () => {
     expect(plaetzeVon(kanzlei(null))).toEqual({});
     expect(plaetzeVon({ art: 'SYSTEM', tenantId, id: randomUUID(), name: 'Dienst' })).toEqual({});
   });
+
+  it('nennt die Nil-UUID nicht: vertragsgültig, aber für mitTenant kein Teil', () => {
+    const nil = '00000000-0000-0000-0000-000000000000';
+    expect(plaetzeVon(kanzlei(nil))).toEqual({});
+    expect(plaetzeVon(kontakt(nil))).toEqual({});
+  });
 });
 
 describe.skipIf(!AKTIV)('imDienst: Plätze je Mandant', () => {

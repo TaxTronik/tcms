@@ -666,7 +666,10 @@ describe('Schritt 7: Mandantenbindung (ADR §3.3)', () => {
     await als(ziel(MANDANT), claims());
     await als(ziel(MANDANT, 'portal'), mandantClaims(MANDANT));
     await als('/v1/ich', ohneCli);
-    expect(t.teile).toEqual([MANDANT, MANDANT, undefined]);
+    // Die Nil-UUID ist als `cli.id` vertragsgültig; `mitTenant` nähme sie nicht an (500).
+    const nil = '00000000-0000-0000-0000-000000000000';
+    await als('/v1/ich', claims({ cli: { id: nil, bt: false, hb: false } }));
+    expect(t.teile).toEqual([MANDANT, MANDANT, undefined, undefined]);
   });
 
   it('auch Admins brauchen cli für Mandantenpfade', async () => {

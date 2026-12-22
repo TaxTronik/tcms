@@ -232,10 +232,15 @@ export function alsZeitlimit(e: unknown): unknown {
 /** Datenbankfehler, die der Dienstkern selbst abbildet (Eingabe, Zeitlimit). */
 const alsDienstfehler = (e: unknown): unknown => alsZeitlimit(alsEingabefehler(e));
 
+const NIL_UUID = '00000000-0000-0000-0000-000000000000';
+
 /**
  * Optionen der Transaktion eines Akteurs: Mit Bezug auf einen Mandanten zählt sie zu dessen
  * Plätzen (`Poolgrenzen.jeTeil`), damit ein Mandant nicht alle Plätze der Kanzlei belegt.
  * Kein Zugriffsschutz; den Zugang prüfen `pruefeZugang` und die Rechtefunktionen.
+ *
+ * Die Nil-UUID ist als `cli.id` vertragsgültig, `mitTenant` nimmt sie als Teil aber nicht an
+ * (`500 INTERN`). Sie bezeichnet keinen Mandanten und bekommt keine eigenen Plätze.
  */
 export function plaetzeVon(akteur: Akteur): Pick<TenantOptionen, 'teilId'> {
   const teilId =
@@ -244,7 +249,7 @@ export function plaetzeVon(akteur: Akteur): Pick<TenantOptionen, 'teilId'> {
       : akteur.art === 'KANZLEI'
         ? akteur.mandant?.id
         : undefined;
-  return teilId === undefined ? {} : { teilId };
+  return teilId === undefined || teilId === NIL_UUID ? {} : { teilId };
 }
 
 /**
