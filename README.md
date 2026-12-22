@@ -174,7 +174,9 @@ auf ein Objekt eines anderen Tenants scheitert also schon in der Datenbank.
   `20261221050000_rls_tenant_je_abfrage` formuliert alle Policies als
   `tenant_id = (SELECT tcms_aktueller_tenant())`: gleiche Wirkung, aber PostgreSQL ermittelt den Tenant
   einmal je Abfrage statt je Zeile; neue Tabellen verwenden dieselbe Form (Prüfung und DB-Test
-  verlangen sie).
+  verlangen sie). `20261221070000_audit_mandantenbezug` ergänzt `AuditEvent` um die generierte Spalte
+  `detailMandantId` mit Teilindex: Die Audit-Liste eines Mandanten liest damit nicht mehr das Audit der
+  ganzen Kanzlei (schreibt die Tabelle einmal neu, wie `20261117070000_audit_durchfuehrungsbezug`).
 
 DB-Tests (RLS je Tabelle aus dem Katalog, Rechte, Tenantgrenzen, Audit-Kette bei parallelen
 Schreibern) laufen gegen eine migrierte Datenbank:
