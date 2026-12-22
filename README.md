@@ -577,7 +577,8 @@ Ereignisses beantragt ist, werden keine Folgen angelegt oder vorgeschlagen; Folg
 verlangt eine erledigte Folge mit Objekt, sobald eine Folge verworfen ist (Hinweis-Folgen allein ersetzen
 die zweite Person nicht). Eine Risikofolge zählt nur mit Neubewertung seit dem Anlegen (sie verweist dann
 auf den neuen Risikostand); ohne sie hebt „erledigt“ nur die Markierung auf
-(`tcms.risiko.markierung_aufgehoben`) und zählt wie eine verworfene. Eine Markierung aus einer
+(`tcms.risiko.markierung_aufgehoben`) und zählt wie eine verworfene. Das Detail nennt je erledigter
+Risikofolge `neubewertet` (sonst `null`). Eine Markierung aus einer
 Profiländerung ohne eigene Folge (`Risiko.neuBewertenProfilStandId`) hebt nur die Neubewertung auf. Eine Feststellung mit offenen Maßnahmen wird nicht verworfen, eine mit offenem
 Antrag nicht geschlossen. Der maßgebliche Stand der Nachkontrolle steht einmal in `nachkontrolleLage`
 (`@tcms/domain`) und gilt für Schließen, neue Nachkontrolle und Detail: Es zählt ihr jüngster Nachtrag, ein

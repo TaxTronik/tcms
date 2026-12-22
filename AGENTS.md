@@ -139,6 +139,9 @@ für KI-Werkzeuge.
     Mandanten des Objekts (wie `cli`); Regeln stehen nur in `packages/service`.
   - `src/components/ui/*` – gemeinsame Bausteine (Badges, Heatmap, Drawer,
     Begründungsdialog, Stichtag-Selektor, Visualisierungen).
+  - `src/components/audit/bezeichnungen.ts` – lesbare Bezeichnung jeder
+    Audit-Aktion des Dienstes; eine neue Aktion braucht dort einen Eintrag, eine
+    entfallene wandert zu `FRUEHERE_AKTIONEN` (`bezeichnungen.test.ts`).
 
 ## Fachliche Regeln (verbindlich)
 
