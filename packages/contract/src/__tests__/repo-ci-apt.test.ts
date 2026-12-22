@@ -194,6 +194,63 @@ describe('scripts/ci-apt.sh', () => {
     expect(befehl.aufrufe).toBe(0);
   });
 
+  // Jede Schreibweise, in der apt (2.6, 3.0) den fremden Server als Quelle liest,
+  // und Zeilen, die keine bekannte Form haben (FP-G1-N07).
+  describe('deb822: fremder Server neben dem Archiv', { timeout: 20_000 }, () => {
+    const ARCHIV = 'http://archive.ubuntu.com/ubuntu/';
+    const FREMD = 'https://fremd.example/ubuntu/';
+    const eigene = (name: string, inhalt: string) => {
+      const etc = join(tmp, `deb822-${name}`);
+      mkdirSync(join(etc, 'sources.list.d'), { recursive: true });
+      writeFileSync(join(etc, 'sources.list.d', 'eine.sources'), inhalt);
+      return etc;
+    };
+    const REST = 'Types: deb\nSuites: noble\nComponents: main\n';
+
+    it.each([
+      ['fortsetzung', `URIs: ${ARCHIV}\n ${FREMD}\n`],
+      ['fortsetzung-tab', `URIs: ${ARCHIV}\n\t${FREMD}\n`],
+      ['fortsetzung-ohne-zeilenende', `URIs: ${ARCHIV}\n ${FREMD}`],
+      ['fortsetzung-nach-kommentar', `URIs: ${ARCHIV}\n# Kommentar\n ${FREMD}\n`],
+      ['fortsetzung-nach-leerraumzeile', `URIs: ${ARCHIV}\n \n ${FREMD}\n`],
+      ['fortsetzung-cr', `URIs: ${ARCHIV}\r\n ${FREMD}\r\n`],
+      ['fortsetzung-vt', `URIs: ${ARCHIV}\n\v${FREMD}\n`],
+      ['trenner-vt', `URIs: ${ARCHIV}\v${FREMD}\n`],
+      ['trenner-cr', `URIs: ${ARCHIV}\r${FREMD}\n`],
+      ['klein', `URIs: ${ARCHIV}\n\n${REST}uris: ${FREMD}\n`],
+      ['gross', `URIs: ${ARCHIV}\n\n${REST}URIS: ${FREMD}\n`],
+      ['leerraum-vor-doppelpunkt', `URIs: ${ARCHIV}\n\n${REST}URIs : ${FREMD}\n`],
+      ['doppeltes-feld', `URIs: ${ARCHIV}\nURIs: ${FREMD}\n`],
+    ])('verwirft und meldet die Datei: %s', (name, felder) => {
+      const r = lauf(['update'], {}, eigene(name, REST + felder));
+      expect(r.ausgabe).toContain('Quelle uebergangen: fremd.example (eine.sources)');
+      expect(r.ausgabe).toContain('keine erlaubte Paketquelle');
+      expect(r.code).toBe(1);
+      expect(r.aufrufe).toBe(0);
+    });
+
+    it.each([
+      ['kein-feld', `URIs: ${ARCHIV}\nirgendetwas\n`],
+      ['fortsetzung-ohne-feld', `URIs: ${ARCHIV}\n\n ${ARCHIV}\n`],
+    ])('verwirft und meldet eine unbekannte Form: %s', (name, felder) => {
+      const r = lauf(['update'], {}, eigene(name, REST + felder));
+      expect(r.ausgabe).toContain('Quelle uebergangen: unbekannte Form (eine.sources)');
+      expect(r.code).toBe(1);
+      expect(r.aufrufe).toBe(0);
+    });
+
+    ruftAptAuf('übernimmt Fortsetzungen und Kleinschreibung mit erlaubten Servern', () => {
+      const inhalt =
+        `# https://fremd.example/ nur im Kommentar\n${REST}uris:\n ${ARCHIV}\n# Kommentar\n` +
+        ' http://security.ubuntu.com/ubuntu/\nSigned-By:\n -----BEGIN PGP PUBLIC KEY BLOCK-----\n' +
+        ' .\n https://fremd.example/ im Schluessel\n -----END PGP PUBLIC KEY BLOCK-----\n';
+      const r = lauf(['update'], {}, eigene('erlaubt', inhalt));
+      expect(r.code, r.ausgabe).toBe(0);
+      expect(r.protokoll).toContain(`TEIL eine.sources\n${inhalt}`);
+      expect(r.ausgabe).not.toContain('uebergangen');
+    });
+  });
+
   ruftAptAuf('entfernt die gefilterte Kopie der Quellen danach, auch nach einem Fehler', () => {
     const r = lauf(['update']);
     expect(r.protokoll).toContain(`Dir::Etc::sourceparts=${join(tmp, 'tmp')}/`);

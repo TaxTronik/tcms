@@ -23,6 +23,7 @@ import {
   VERBINDUNG_WARTEZEIT_MS,
   type Tx,
 } from '../tenant';
+import { zeitlimitFehlercode } from '../fehler';
 
 const AKTIV = process.env['DB_TESTS'] === '1';
 
@@ -99,6 +100,8 @@ describe.skipIf(!AKTIV)('Laufzeitpool', () => {
     expect(options.query_timeout).toBeGreaterThan(ANWEISUNG_MAX_MS);
     // Erst meldet Prisma `POOL_WARTEZEIT`, dann erst gibt `pg` das Verbinden auf.
     expect(options.connectionTimeoutMillis).toBeGreaterThan(VERBINDUNG_WARTEZEIT_MS);
+    // Ausdrücklich gesetzt: Daraus folgen die Plätze je Tenant (FP-A8-04).
+    expect(options.max).toBe(10);
   });
 
   it('eine Verbindung ohne Antwort blockiert ihren Poolplatz nicht', async () => {
@@ -141,6 +144,44 @@ describe.skipIf(!AKTIV)('Laufzeitpool', () => {
     expect(await mitTenant(tenant, (tx) => tx.mandant.count(), { client: c })).toBe(0);
     expect(await mitTenant(tenant, (tx) => tx.mandant.count())).toBe(0);
   });
+
+  // Prisma schickt sein ROLLBACK nach dem Limit aus einem Zeitgeber, dessen Fehler niemand
+  // behandelt: Scheiterte es, beendete Node den Prozess samt allen übrigen Anfragen.
+  it.each([
+    ['die Datenbank verstummt', () => undefined],
+    ['die Verbindung bricht danach ab', () => paare.forEach((p) => p.anClient.destroy())],
+  ])(
+    'Transaktionslimit läuft ab, %s: ein Zeitlimit für den Aufrufer, sonst folgenlos',
+    async (_fall, nachDemLimit) => {
+      const unbehandelt: unknown[] = [];
+      const merke = (grund: unknown) => unbehandelt.push(grund);
+      process.on('unhandledRejection', merke);
+      try {
+        // Reihenfolge wie im Betrieb: erst das Limit (30 s), dann der Client (35 s).
+        const c = client(proxyUrl, { max: 1, query_timeout: 400 });
+        const e = await fehlerVon(
+          mitTenant(
+            randomUUID(),
+            async (tx) => {
+              await pid(tx);
+              halteAn();
+              setTimeout(nachDemLimit, 300);
+              return pid(tx);
+            },
+            { client: c, timeoutMs: 200 },
+          ),
+        );
+        // Das ROLLBACK gibt der Client erst nach seinem eigenen Zeitlimit auf.
+        await new Promise((r) => setTimeout(r, 500));
+        expect(unbehandelt).toEqual([]);
+        expect(zeitlimitFehlercode(e)).toBe('TRANSAKTION_ABGELAUFEN');
+        // Poolplatz und Platz des Tenants sind frei, die Verbindung ist neu.
+        expect(await mitTenant(randomUUID(), pid, { client: c })).toBeGreaterThan(0);
+      } finally {
+        process.off('unhandledRejection', merke);
+      }
+    },
+  );
 
   it('im Normalbetrieb bleibt die Verbindung im Pool, auch nach einem Rollback', async () => {
     const c = client(process.env['DATABASE_URL']!, { max: 1 });

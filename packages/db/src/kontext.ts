@@ -29,7 +29,9 @@
 // Zurücksetzen innerhalb derselben Transaktion.
 // =============================================================================
 
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash } from 'node:crypto';
+import type { EventEmitter } from 'node:events';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { Prisma, PrismaClient } from '@prisma/client';
 
@@ -62,7 +64,13 @@ export function pruefeTenantId(tenantId: unknown): string {
   return kanonischeUuid(tenantId, 'Ungültige Tenant-ID.');
 }
 
-/** Zeitlimit von Prisma, von `mitTenant` aus P2028 abgeleitet (`transaktionsZeitlimit`). */
+/** Kanonische ID eines Teils des Tenants (fibu: Mandant) oder `TenantFehler`. */
+const pruefeTeilId = (teilId: unknown) => kanonischeUuid(teilId, 'Ungültige Mandanten-ID.');
+
+/**
+ * Vergebliches Warten auf Platz oder Verbindung, oder abgelaufenes
+ * Transaktionslimit (`Plaetze`, `versiegele`, `transaktionsZeitlimit`).
+ */
 export class ZeitlimitFehler extends Error {
   constructor(
     readonly code: 'POOL_WARTEZEIT' | 'TRANSAKTION_ABGELAUFEN',
@@ -82,6 +90,9 @@ export class ZeitlimitFehler extends Error {
  * `laeuftSeitMs`: Zeit seit dem Start des Callbacks, `null` = nie gestartet. Bei
  * Ablauf nennt Prisma Limit und Dauer in `meta`; kennt es die Transaktion nicht
  * mehr (es merkt sich nur die letzten 100), entscheidet die eigene Messung.
+ *
+ * Trifft der Ablauf eine Operation aus mehreren Abfragen, scheitert die nächste
+ * an `versiegele`. Von dessen Fehler behält Prisma nur den Code.
  */
 export function transaktionsZeitlimit(
   e: unknown,
@@ -89,6 +100,7 @@ export function transaktionsZeitlimit(
   limitMs: number,
 ): ZeitlimitFehler | null {
   const f = e as { code?: unknown; meta?: { timeout?: unknown } } | null | undefined;
+  if (f?.code === 'TRANSAKTION_ABGELAUFEN') return new ZeitlimitFehler(f.code, e);
   if (f?.code !== 'P2028') return null;
   if (laeuftSeitMs === null) return new ZeitlimitFehler('POOL_WARTEZEIT', e);
   if (typeof f.meta?.timeout === 'number' || laeuftSeitMs >= limitMs) {
@@ -99,7 +111,7 @@ export function transaktionsZeitlimit(
 
 /** Einstellungen des Pools, die vom Standard von `pg` abweichen (Namen wie dort). */
 export interface PoolOptionen {
-  /** Höchstzahl der Verbindungen (Standard 10). */
+  /** Höchstzahl der Verbindungen (Standard `Poolgrenzen.verbindungen`). */
   max?: number;
   /**
    * Zeitlimit des Clients je Anweisung in ms (Standard: keines). Nur für
@@ -125,27 +137,255 @@ const VERBINDUNG = {
 /** Zeitpunkt der letzten Antwort der Datenbank je Client (`performance.now()`). */
 const letzteAntwort = new WeakMap<PrismaClient, () => number>();
 
+/** Eine Transaktion des Treiberadapters: genau eine Verbindung von BEGIN bis `release`. */
+type AdapterTransaktion = Awaited<
+  ReturnType<Awaited<ReturnType<PrismaPg['connect']>>['startTransaction']>
+>;
+
 /**
- * Adapter, der eine Verbindung mit offener Anweisung nie in den Pool
- * zurückgibt. Nach `query_timeout` verwirft `pg` auch das eingereihte ROLLBACK,
- * Prisma gibt die Verbindung aber trotzdem frei: Meldete sich die Datenbank
- * danach wieder, liefe die nächste Anfrage in der noch offenen Transaktion und
- * bestätigte deren Änderungen mit.
+ * Lässt nach COMMIT oder ROLLBACK keine Abfrage dieser Transaktion mehr zur
+ * Datenbank (FP-A3-09). Prisma führt Teilabfragen gleichzeitig aus
+ * (`Promise.all` je Beziehung, ebenso im Callback); scheitert eine, wartet
+ * niemand auf die übrigen, und ihre Folgeabfragen kommen erst nach dem ROLLBACK.
+ * `pg` nähme sie an, solange es die Verbindung gibt: Vor der Rückgabe liefen sie
+ * einzeln bestätigt und ohne Tenant, danach in der nächsten Transaktion.
+ *
+ * Gesperrt wird schon beim Absenden, nicht erst bei der Antwort: `pg` arbeitet
+ * die Anweisungen einer Verbindung der Reihe nach ab. Was vor dem ROLLBACK
+ * ankommt, läuft noch in der Transaktion.
+ *
+ * `ablauf`: ab wann (`performance.now()`) ein ROLLBACK vom Transaktionslimit
+ * kommt. Dann ist das Limit die Ursache jedes weiteren Fehlers, auch einer
+ * Abfrage, die noch auf ihre Antwort wartet (verstummte Datenbank).
+ *
+ * `zurueck` läuft, sobald die Verbindung wieder im Pool ist.
+ */
+function versiegele(
+  tx: AdapterTransaktion,
+  ablauf: number,
+  zurueck: () => void,
+): AdapterTransaktion {
+  /** Ab dem Absenden von COMMIT oder ROLLBACK: der Fehler jeder weiteren Abfrage. */
+  let ende: Error | null = null;
+  const beende = (abgelaufen: boolean) => {
+    ende ??= abgelaufen
+      ? new ZeitlimitFehler('TRANSAKTION_ABGELAUFEN', undefined)
+      : new TenantFehler('Abfrage nach dem Ende der Transaktion.');
+  };
+  const pruefeOffen = () => {
+    if (ende) throw ende;
+  };
+  const fuehreAus = async <T>(abfrage: () => Promise<T>): Promise<T> => {
+    pruefeOffen();
+    try {
+      return await abfrage();
+    } catch (e) {
+      throw ende instanceof ZeitlimitFehler ? ende : e;
+    }
+  };
+  const queryRaw = tx.queryRaw.bind(tx);
+  const executeRaw = tx.executeRaw.bind(tx);
+  tx.queryRaw = (abfrage) => fuehreAus(() => queryRaw(abfrage));
+  tx.executeRaw = (abfrage) =>
+    fuehreAus(() => {
+      if (abfrage.sql === 'COMMIT') beende(false);
+      if (abfrage.sql !== 'ROLLBACK') return executeRaw(abfrage);
+      beende(performance.now() >= ablauf);
+      // Scheitert das ROLLBACK (Verbindung tot, ohne Antwort oder Anweisung abgebrochen),
+      // schließt die Rückgabe die Verbindung (`PoolAdapter`), und die Datenbank rollt
+      // selbst zurück. Den Fehler behandelte niemand, denn nach dem Limit schickt Prisma
+      // das ROLLBACK aus einem Zeitgeber: Node beendete den ganzen Prozess.
+      return executeRaw(abfrage).catch(() => 0);
+    });
+  for (const abschluss of ['commit', 'rollback'] as const) {
+    const gibZurueck = tx[abschluss].bind(tx);
+    tx[abschluss] = async () => {
+      beende(false);
+      await gibZurueck();
+      zurueck();
+    };
+  }
+  return tx;
+}
+
+/**
+ * Plätze gleichzeitiger Transaktionen je Schlüssel. Ist keiner frei, wartet der
+ * Aufruf der Reihe nach, ohne eine Verbindung zu belegen.
+ */
+class Plaetze {
+  private readonly staende = new Map<string, { belegt: number; wartende: Set<() => void> }>();
+
+  constructor(private readonly jeSchluessel: number) {}
+
+  /**
+   * Nimmt einen Platz und liefert dessen Rückgabe (genau einmal aufzurufen).
+   * `sofort` wartet nie, zählt aber mit; sonst endet das Warten bei `frist`
+   * (`performance.now()`) mit `POOL_WARTEZEIT`.
+   */
+  async nimm(schluessel: string, frist: number, sofort: boolean): Promise<() => void> {
+    const stand = this.staende.get(schluessel) ?? { belegt: 0, wartende: new Set() };
+    this.staende.set(schluessel, stand);
+    if (sofort || stand.belegt < this.jeSchluessel) {
+      stand.belegt += 1;
+    } else {
+      await new Promise<void>((los, scheitere) => {
+        const dran = () => {
+          clearTimeout(timer);
+          los();
+        };
+        const gibAuf = () => {
+          stand.wartende.delete(dran);
+          scheitere(new ZeitlimitFehler('POOL_WARTEZEIT', undefined));
+        };
+        const timer = setTimeout(gibAuf, Math.max(0, frist - performance.now()));
+        stand.wartende.add(dran);
+      });
+    }
+    return () => {
+      // Der Platz geht direkt an den nächsten Wartenden: Niemand überholt ihn.
+      const [dran] = stand.belegt > this.jeSchluessel ? [] : stand.wartende;
+      if (dran) {
+        stand.wartende.delete(dran);
+        dran();
+        return;
+      }
+      stand.belegt -= 1;
+      if (stand.belegt === 0) this.staende.delete(schluessel);
+    };
+  }
+}
+
+/** Gleichzeitige Transaktionen je Prozess (`Plaetze`, FP-A8-04). */
+export interface Poolgrenzen {
+  /** Verbindungen des Laufzeitpools (Standard 10). */
+  verbindungen: number;
+  /** Transaktionen je Tenant (Standard: die Hälfte der Verbindungen, aufgerundet). */
+  jeTenant: number;
+  /** Transaktionen je `teilId` eines Tenants (Standard: die Hälfte von `jeTenant`, aufgerundet). */
+  jeTeil: number;
+}
+
+/** Vollständige Grenzen eines Pools aus den Angaben des Dienstes oder `TenantFehler`. */
+function vollstaendigePoolgrenzen(angaben: Partial<Poolgrenzen>): Poolgrenzen {
+  const verbindungen = angaben.verbindungen ?? 10;
+  const jeTenant = angaben.jeTenant ?? Math.ceil(verbindungen / 2);
+  const jeTeil = angaben.jeTeil ?? Math.ceil(jeTenant / 2);
+  for (const zahl of [verbindungen, jeTenant, jeTeil]) {
+    if (!Number.isSafeInteger(zahl) || zahl < 1) {
+      throw new TenantFehler('Ungültige Grenze gleichzeitiger Transaktionen.');
+    }
+  }
+  return { verbindungen, jeTenant, jeTeil };
+}
+
+/** Ein Aufruf von `mitTenant`, wie ihn der Adapter bei der Vergabe der Plätze sieht. */
+interface Anmeldung {
+  tenant: string;
+  teil: string | null;
+  /** Ende der Wartezeit (`performance.now()`). */
+  frist: number;
+  /** Höchstdauer der Transaktion in ms. */
+  limit: number;
+  /** Offen, solange die Transaktion ihre Plätze hält. */
+  stand: { offen: boolean };
+  /**
+   * Stände der Transaktionen, aus deren Callback der Aufruf kommt. Ist eine davon noch
+   * offen, wartet er nie auf einen Platz.
+   */
+  aeussere: { offen: boolean }[];
+  /** Beginn des Callbacks (`performance.now()`), vorher `null`. */
+  begonnen: number | null;
+}
+
+/**
+ * Adapter, der eine Verbindung mit offener Anweisung oder Transaktion nie in den
+ * Pool zurückgibt. Nach `query_timeout` verwirft `pg` auch das eingereihte
+ * ROLLBACK, Prisma gibt die Verbindung aber trotzdem frei: Meldete sich die
+ * Datenbank danach wieder, liefe die nächste Anfrage in der noch offenen
+ * Transaktion und bestätigte deren Änderungen mit. Bricht die Datenbank COMMIT
+ * oder ROLLBACK selbst ab (`pg_cancel_backend`), scheiterte die nächste Anfrage an
+ * der abgebrochenen Transaktion (25P02). Transaktionen gibt er nur versiegelt heraus.
+ *
+ * Vor der Verbindung nimmt eine Transaktion von `mitTenant` ihre Plätze (erst je
+ * Teil, dann je Tenant) und gibt sie mit der Verbindung zurück, wie auch immer
+ * sie endet. Sonst belegt ein Tenant, dessen Anfragen aufeinander warten, den
+ * ganzen Pool (FP-A8-04). In dieser Reihenfolge stehen von jedem Teil höchstens
+ * `jeTeil` Aufrufe um einen Platz des Tenants an, von jedem Tenant höchstens
+ * `jeTenant` um eine Verbindung: Ein langer Rückstau hält nur sich selbst auf.
  */
 class PoolAdapter extends PrismaPg {
   /** Letzte vollständige Antwort: Eine Verbindung kam arbeitsfähig zurück. */
   letzteAntwort = -Infinity;
+  private readonly jeTenant: Plaetze;
+  private readonly jeTeil: Plaetze;
+
+  constructor(
+    pool: ConstructorParameters<typeof PrismaPg>[0],
+    grenzen: Poolgrenzen,
+    private readonly anmeldungen: AsyncLocalStorage<Anmeldung>,
+  ) {
+    super(pool);
+    this.jeTenant = new Plaetze(grenzen.jeTenant);
+    this.jeTeil = new Plaetze(grenzen.jeTeil);
+  }
+
+  /** Plätze eines Aufrufs von `mitTenant` und ihre Rückgabe. */
+  private async nimmPlaetze(a: Anmeldung): Promise<() => void> {
+    const verschachtelt = a.aeussere.some((s) => s.offen);
+    const nimm = (plaetze: Plaetze, schluessel: string) =>
+      plaetze.nimm(schluessel, a.frist, verschachtelt);
+    const gibTeil = a.teil === null ? null : await nimm(this.jeTeil, a.teil);
+    const gibTenant = await nimm(this.jeTenant, a.tenant).catch((e: unknown) => {
+      gibTeil?.();
+      throw e;
+    });
+    a.stand.offen = true;
+    return () => {
+      a.stand.offen = false;
+      gibTenant();
+      gibTeil?.();
+    };
+  }
 
   override async connect() {
     const adapter = await super.connect();
-    adapter.underlyingDriver().on('release', (_fehler, verbindung) => {
+    const pool = adapter.underlyingDriver();
+    /** Verbindungen, die laut letzter Antwort der Datenbank in einer Transaktion sind. */
+    const inTransaktion = new WeakSet<object>();
+    pool.on('connect', (verbindung) => {
+      // Vor `pg` selbst, das beim Ende einer Abfrage die Verbindung schon zurückgeben kann.
+      const { connection } = verbindung as unknown as { connection: EventEmitter };
+      connection.prependListener('readyForQuery', ({ status }: { status: string }) => {
+        if (status === 'I') inTransaktion.delete(verbindung);
+        else inTransaktion.add(verbindung);
+      });
+    });
+    pool.on('release', (_fehler, verbindung) => {
       // `readyForQuery` (pg) ist erst nach der letzten Antwort der Datenbank wahr.
-      if ((verbindung as { readyForQuery?: boolean }).readyForQuery === true) {
-        this.letzteAntwort = performance.now();
-      } else {
+      const beantwortet = (verbindung as { readyForQuery?: boolean }).readyForQuery === true;
+      if (beantwortet) this.letzteAntwort = performance.now();
+      if (!beantwortet || inTransaktion.has(verbindung)) {
         void verbindung.end(); // schließt den Socket; der Pool entfernt sie danach
       }
     });
+    const beginne = adapter.startTransaction.bind(adapter);
+    adapter.startTransaction = async (isolation) => {
+      const a = this.anmeldungen.getStore();
+      // Eine Transaktion ohne `mitTenant` (Seed) ist unbegrenzt, auch in dessen Callback:
+      // Seine eigene beginnt vor ihm.
+      const eigene = a?.begonnen === null ? a : undefined;
+      const gibPlaetze = eigene ? await this.nimmPlaetze(eigene) : () => undefined;
+      try {
+        const tx = await beginne(isolation);
+        // Wie Prisma erst nach dem BEGIN: Das Warten auf die Verbindung zählt nicht zum Limit.
+        // Der Zeitgeber von Prisma rundet auf ganze ms.
+        const ablauf = performance.now() + (eigene?.limit ?? Infinity) - 1;
+        return versiegele(tx, ablauf, gibPlaetze);
+      } catch (e) {
+        gibPlaetze();
+        throw e;
+      }
+    };
     return adapter;
   }
 }
@@ -190,14 +430,21 @@ export interface KontextKonfiguration {
   liesTenant: (tx: Tx) => Promise<string | null | undefined>;
   /** Akteur für Datenbankregeln; ohne Angabe nimmt `mitTenant` keinen an. */
   akteur?: AkteurKonfiguration;
+  /** Abweichende Grenzen gleichzeitiger Transaktionen. */
+  poolgrenzen?: Partial<Poolgrenzen>;
 }
 
 export interface TenantOptionen {
   /** Handelnde Person (nur bei konfiguriertem Akteur). */
   akteur?: Akteur;
+  /**
+   * Teil des Tenants (UUID, fibu: Mandant), dessen gleichzeitige Transaktionen
+   * zusätzlich begrenzt sind (`Poolgrenzen.jeTeil`). Kein Zugriffsschutz.
+   */
+  teilId?: string;
   /** Höchstdauer der Transaktion in ms (Standard 30 000). */
   timeoutMs?: number;
-  /** Höchste Wartezeit auf eine Verbindung in ms (Standard 10 000). */
+  /** Höchste Wartezeit auf Platz (`Poolgrenzen`) und Verbindung zusammen in ms (Standard 10 000). */
   maxWaitMs?: number;
   /**
    * Höchste Wartezeit einer Anweisung auf eine Sperre in ms (`lock_timeout`,
@@ -310,16 +557,30 @@ const leer = (w: string | null | undefined) => w === null || w === undefined || 
  */
 export function erzeugeKontext(k: KontextKonfiguration) {
   const akteurK = k.akteur;
+  vollstaendigePoolgrenzen(k.poolgrenzen ?? {}); // ungültige Angaben sofort abweisen
   const singleton = `__${k.praefix}Laufzeit`;
   const ablage = globalThis as unknown as Record<string, PrismaClient | undefined>;
   const geprueft = new WeakSet<PrismaClient>();
+  // Global wie der Laufzeitclient: Beide Seiten müssen denselben Speicher sehen,
+  // auch wenn ein Bundler dieses Modul mehrfach lädt.
+  const anmeldungen = ((globalThis as unknown as Record<string, unknown>)[
+    `__${k.praefix}Anmeldungen`
+  ] ??= new AsyncLocalStorage<Anmeldung>()) as AsyncLocalStorage<Anmeldung>;
 
   /** Prisma-Client für eine Verbindungs-URL (Laufzeit, Werkzeuge, Tests). */
   function erzeugeClient(url: string | undefined, pool: PoolOptionen = {}): PrismaClient {
     if (!url) {
       throw new TenantFehler(`Verbindungs-URL fehlt.${k.hinweisUrl ? ` ${k.hinweisUrl}` : ''}`);
     }
-    const adapter = new PoolAdapter({ ...VERBINDUNG, ...pool, connectionString: url });
+    const grenzen = vollstaendigePoolgrenzen({
+      ...k.poolgrenzen,
+      ...(pool.max === undefined ? {} : { verbindungen: pool.max }),
+    });
+    const adapter = new PoolAdapter(
+      { ...VERBINDUNG, ...pool, max: grenzen.verbindungen, connectionString: url },
+      grenzen,
+      anmeldungen,
+    );
     const client = new PrismaClient({ adapter });
     letzteAntwort.set(client, () => adapter.letzteAntwort);
     return client;
@@ -487,8 +748,11 @@ export function erzeugeKontext(k: KontextKonfiguration) {
    * Transaktion (ADR 0001 §4). `fn` darf `tx` nicht über das Ende hinaus halten.
    * Hat `fn` den Kontext umgesetzt, wird zurückgerollt (`TenantFehler`). Wartet
    * eine Anweisung zu lange auf eine Sperre oder dauert zu lange, bricht die
-   * Datenbank sie ab (`zeitlimits`); wird keine Verbindung frei oder läuft das
-   * Transaktionslimit ab, wirft `mitTenant` `ZeitlimitFehler`.
+   * Datenbank sie ab (`zeitlimits`); wird kein Platz (`Poolgrenzen`) oder keine
+   * Verbindung frei oder läuft das Transaktionslimit ab, wirft `mitTenant`
+   * `ZeitlimitFehler`. Ein Aufruf aus einer offenen Transaktion heraus wartet
+   * nicht auf einen Platz: Der könnte an ihr selbst hängen. Sind sie und
+   * jede äußere beendet, wartet er wie jeder andere.
    */
   async function mitTenant<T>(
     tenantId: string,
@@ -497,14 +761,25 @@ export function erzeugeKontext(k: KontextKonfiguration) {
   ): Promise<T> {
     const tenant = pruefeTenantId(tenantId);
     const akteur = opts.akteur === undefined ? null : pruefeAkteur(opts.akteur);
+    const teilId = opts.teilId === undefined ? null : pruefeTeilId(opts.teilId);
     const grenzen = zeitlimits(opts);
     const client = opts.client ?? laufzeitClient();
     await stelleLaufzeitRolleSicher(client);
-    let begonnen: number | null = null;
-    try {
-      return await client.$transaction(
+    const aussen = anmeldungen.getStore();
+    const anmeldung: Anmeldung = {
+      tenant,
+      teil: teilId && `${tenant}|${teilId}`,
+      frist: performance.now() + grenzen.verbindung,
+      limit: grenzen.transaktion,
+      stand: { offen: false },
+      // Nur die Stände, nicht die Aufrufe selbst: So bleibt kein beendeter Aufruf erreichbar.
+      aeussere: aussen ? [aussen.stand, ...aussen.aeussere].filter((s) => s.offen) : [],
+      begonnen: null,
+    };
+    const transaktion = () =>
+      client.$transaction(
         async (tx) => {
-          begonnen = performance.now();
+          anmeldung.begonnen = performance.now();
           // is_local = true: gilt nur bis zum Ende dieser Transaktion, nie für die
           // Poolverbindung danach.
           if (akteurK) {
@@ -533,7 +808,10 @@ export function erzeugeKontext(k: KontextKonfiguration) {
           ...(opts.isolationLevel ? { isolationLevel: opts.isolationLevel } : {}),
         },
       );
+    try {
+      return await anmeldungen.run(anmeldung, transaktion);
     } catch (e) {
+      const { begonnen } = anmeldung;
       const laeuftSeitMs = begonnen === null ? null : performance.now() - begonnen;
       throw transaktionsZeitlimit(e, laeuftSeitMs, grenzen.transaktion) ?? e;
     }
@@ -563,8 +841,7 @@ export function erzeugeKontext(k: KontextKonfiguration) {
    * verschiedene Tenants und Teile sperren sich nicht gegenseitig.
    */
   function sperrSchluessel(bereich: string, tenantId: string, teilId?: string): bigint {
-    const teil =
-      teilId === undefined ? '' : `|${kanonischeUuid(teilId, 'Ungültige Mandanten-ID.')}`;
+    const teil = teilId === undefined ? '' : `|${pruefeTeilId(teilId)}`;
     const digest = createHash('sha256')
       .update(`${k.praefix}|${bereich}|${pruefeTenantId(tenantId)}${teil}`)
       .digest();

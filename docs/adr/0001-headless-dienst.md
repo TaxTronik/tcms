@@ -171,12 +171,23 @@ nummer)`). Ereignisnummern laufen je Programm, nicht je Kanzlei:
   einzelne Anweisung endet in der Datenbank, die Verbindung wird frei). Beide sind je Aufruf
   einstellbar (`sperrWartezeitMs`, `anweisungsdauerMs`). Die Abbrüche (55P03, 57014) beantworten Dienst und Dienstkern mit `503 ZEITLIMIT` und fester
   Meldung, ins Log nur der Code. Ebenso die beiden Zeitlimits von Prisma, die `mitTenant`
-  aus dessen Sammelcode P2028 ableitet (`ZeitlimitFehler`): keine Verbindung frei, bevor
+  aus dessen Sammelcode P2028 ableitet (`ZeitlimitFehler`): kein Platz oder keine Verbindung frei, bevor
   die Transaktion begann (`POOL_WARTEZEIT`, Überlast), und abgelaufenes
-  Transaktionslimit (`TRANSAKTION_ABGELAUFEN`, zurückgerollt). Jedes andere P2028 ist ein
+  Transaktionslimit (`TRANSAKTION_ABGELAUFEN`, zurückgerollt; auch mitten in einer Operation aus
+  mehreren Abfragen wie `include` oder `upsert`). Jedes andere P2028 ist ein
   Programmierfehler (etwa `tx` nach dem Ende der Transaktion) und bleibt `500`. Nicht gesetzt: `idle_in_transaction_session_timeout`
   (zwischen zwei Anweisungen begrenzt das Prisma-Limit, dessen ROLLBACK dann
-  sofort läuft); Poolgröße bleibt der Standard von `pg` (10 je Prozess).
+  sofort läuft).
+- Grenze gleichzeitiger Transaktionen (FP-A8-04): Der Laufzeitpool hat 10 Verbindungen je Prozess.
+  Je Tenant laufen höchstens 5 Transaktionen gleichzeitig, je Teil des Tenants, den der Aufrufer
+  nennt (`teilId`, in fibu der Mandant), höchstens 3 (`poolgrenzen` in `tenant.ts`; ohne Angabe
+  jeweils die Hälfte, aufgerundet). Sonst belegen Anfragen eines Tenants, die aufeinander warten,
+  den ganzen Pool, und andere Kanzleien warten mit. Weitere Aufrufe warten der Reihe nach, bevor
+  sie eine Verbindung nehmen; Platz und Verbindung zusammen müssen in den 10 s frei werden, sonst
+  `POOL_WARTEZEIT`. Der Platz wird mit der Verbindung frei, wie auch immer die Transaktion endet.
+  Ein Aufruf aus einer offenen Transaktion heraus zählt mit, wartet aber nicht auf einen Platz.
+  Sind sie und jede äußere beendet, wartet er wie jeder andere, auch wenn eine innere noch läuft.
+  Eine Transaktion ohne `mitTenant` (Seed) zählt nie mit, auch nicht in dessen Callback.
 - Stiller Ausfall der Datenbank (Host, Failover, Netz): Die Zeitlimits oben wirken
   nur, wenn die Datenbank noch antwortet. Die Verbindungen nutzen deshalb TCP-Keepalive
   (nach 10 s Stille; das Image bricht eine tote Verbindung nach rund 20 s ab) und 15 s
@@ -184,10 +195,23 @@ nummer)`). Ereignisnummern laufen je Programm, nicht je Kanzlei:
   nach 35 s auf (`query_timeout`, über dem höchsten `statement_timeout`). Eine
   Verbindung, auf der danach noch eine Anweisung offen ist, kommt nie in den Pool
   zurück: Ihre Transaktion könnte noch offen sein, und die nächste Anfrage bestätigte
-  deren Änderungen mit. `GET /v1/health` prüft neben dem Pool für `akteur_jti` auch den
+  deren Änderungen mit. Ebenso eine, auf der die Datenbank COMMIT oder ROLLBACK abgebrochen hat:
+  Die nächste Anfrage scheiterte an der abgebrochenen Transaktion (25P02). Läuft das
+  Transaktionslimit ab (30 s), schickt Prisma ein ROLLBACK und wartet auch darauf. Bleibt die
+  Datenbank stumm, ohne dass Keepalive die Verbindung abbricht, gibt der Pool es erst nach
+  weiteren 35 s auf: Die Anfrage endet dann rund 65 s nach Beginn der Transaktion mit
+  `503 ZEITLIMIT`, und so lange sind Verbindung und Platz des Tenants belegt. Den Fehler des
+  ROLLBACK verwirft der Adapter: Er entsteht in einem Zeitgeber, niemand behandelt ihn, und
+  Node beendete den Prozess samt allen übrigen Anfragen. Die Datenbank rollt zurück, sobald
+  die Verbindung schließt. `GET /v1/health` prüft neben dem Pool für `akteur_jti` auch den
   Laufzeitpool (`pruefeLaufzeitpool`): Wird dort keine Verbindung frei, meldet es erst
   dann `fehler`, wenn seit 60 s (Transaktionslimit plus längste Anweisung) keine Antwort
   der Datenbank mehr kam – unter bloßer Überlast bleibt es `ok`.
+- Ende der Transaktion (FP-A3-09): Prisma führt Teilabfragen einer Abfrage gleichzeitig aus und
+  wartet nicht auf die übrigen, wenn eine scheitert. Der Adapter weist deshalb ab dem Absenden von
+  COMMIT oder ROLLBACK jede weitere Abfrage dieser Transaktion ab, bevor sie die Datenbank
+  erreicht. Sonst liefe sie vor der Rückgabe der Verbindung einzeln bestätigt und ohne Tenant,
+  danach in der nächsten Transaktion, womöglich eines anderen Tenants.
 - Tabelle `akteur_jti (jti PK, exp)`: nicht mandantengebunden, nur INSERT und
   Löschen abgelaufener Einträge.
 - Audit: Kette **je Tenant**; Advisory-Lock je Tenant (nicht global); der Hash
