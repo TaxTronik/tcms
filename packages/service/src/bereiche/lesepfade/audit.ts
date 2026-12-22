@@ -174,7 +174,9 @@ function detailMandant(detail: unknown): string | null {
  * `detail.mandantId` (z. B. Kontaktrollen, auch vor dem Einrichten eines
  * Programms) und zu Nachrichten an den Mandanten (Postausgang des
  * Systemakteurs, ohne Programm). Dieselbe Zuordnung wie `mandantId` der
- * Antwort (`mandantDesEintrags`).
+ * Antwort (`mandantDesEintrags`). Jeder Zweig braucht einen Index: Fehlt er
+ * einem, liest die Abfrage das Audit des ganzen Tenants – deshalb die
+ * generierte Spalte statt des JSON-Pfads (Migration 20261221070000).
  */
 async function mandantFilter(
   ctx: DienstKontext,
@@ -193,7 +195,7 @@ async function mandantFilter(
   return [
     { programmId: { in: programme.map((p) => p.id) } },
     { objektTyp: 'Mandant', objektId: mandantId },
-    { detail: { path: ['mandantId'], equals: mandantId } },
+    { detailMandantId: mandantId },
     {
       objektTyp: 'Nachricht',
       objektId: { in: nachrichten.map((n) => n.id) },

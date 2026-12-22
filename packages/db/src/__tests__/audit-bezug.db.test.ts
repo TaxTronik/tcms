@@ -1,11 +1,13 @@
 // =============================================================================
-// Durchführungsbezug der Audit-Einträge (DB_TESTS=1, Befunde 98, 110): Verlauf
-// und Beteiligte einer Durchführung finden Einträge, die sie im Detail nennen,
-// über einen Index je Tenant – nicht über einen Scan des ganzen Tenant-Audits.
+// Durchführungs- und Mandantenbezug der Audit-Einträge (DB_TESTS=1, Befunde 98,
+// 110): Verlauf und Beteiligte einer Durchführung und die Audit-Liste eines
+// Mandanten finden Einträge, die sie im Detail nennen, über einen Index je
+// Tenant – nicht über einen Scan des ganzen Tenant-Audits.
 //
 // Unter RLS nutzt PostgreSQL eine Bedingung nur dann als Indexbedingung, wenn
 // sie LEAKPROOF ist. `detail->>'…'` ist es nicht; deshalb vergleichen die
-// Abfragen die generierten Spalten (Migration 20261117070000). Geprüft wird der
+// Abfragen die generierten Spalten (Migrationen 20261117070000 und
+// 20261221070000). Geprüft wird der
 // Plan als Laufzeitrolle mit abgeschaltetem Seq Scan: Ist ein Index nutzbar,
 // wählt der Planer ihn; sonst bleibt der (abgestrafte) Seq Scan.
 // =============================================================================
@@ -24,7 +26,7 @@ function knoten(p: Plan): Plan[] {
   return [p, ...(p.Plans ?? []).flatMap(knoten)];
 }
 
-async function plan(tx: Tx, abfrage: 'spalte' | 'ausdruck' | 'nachtrag', id: string) {
+async function plan(tx: Tx, abfrage: 'spalte' | 'ausdruck' | 'nachtrag' | 'mandant', id: string) {
   await tx.$executeRaw`SET LOCAL enable_seqscan = off`;
   const zeilen =
     abfrage === 'spalte'
@@ -35,7 +37,11 @@ async function plan(tx: Tx, abfrage: 'spalte' | 'ausdruck' | 'nachtrag', id: str
         ? await tx.$queryRaw<{ 'QUERY PLAN': [{ Plan: Plan }] }[]>`
           EXPLAIN (FORMAT JSON) SELECT pos FROM "AuditEvent"
            WHERE "detailNachtragZuId" = ${id}::text`
-        : await tx.$queryRaw<{ 'QUERY PLAN': [{ Plan: Plan }] }[]>`
+        : abfrage === 'mandant'
+          ? await tx.$queryRaw<{ 'QUERY PLAN': [{ Plan: Plan }] }[]>`
+          EXPLAIN (FORMAT JSON) SELECT pos FROM "AuditEvent"
+           WHERE "detailMandantId" = ${id}::text`
+          : await tx.$queryRaw<{ 'QUERY PLAN': [{ Plan: Plan }] }[]>`
           EXPLAIN (FORMAT JSON) SELECT pos FROM "AuditEvent"
            WHERE detail->>'durchfuehrungId' = ${id}::text`;
   return knoten(zeilen[0]!['QUERY PLAN'][0].Plan);
@@ -70,27 +76,43 @@ describe.skipIf(!AKTIV)('Audit: Durchführungsbezug mit Index (generierte Spalte
         objektId: 'r1',
         detail: { anderes: did },
       });
-      return tx.$queryRaw<{ objektId: string; d: string | null; n: string | null }[]>`
-        SELECT "objektId", "detailDurchfuehrungId" AS d, "detailNachtragZuId" AS n
+      await schreibeAudit(tx, {
+        actorId: null,
+        actorName: 'Test',
+        aktion: 'tcms.test.bezug',
+        objektTyp: 'MandantKontaktRolle',
+        objektId: 'k1',
+        detail: { mandantId: did },
+      });
+      return tx.$queryRaw<
+        { objektId: string; d: string | null; n: string | null; m: string | null }[]
+      >`
+        SELECT "objektId", "detailDurchfuehrungId" AS d, "detailNachtragZuId" AS n,
+               "detailMandantId" AS m
           FROM "AuditEvent" ORDER BY pos`;
     });
     expect(zeilen).toEqual([
-      { objektId: 'n1', d: did, n: null },
-      { objektId: 'n2', d: null, n: did },
-      { objektId: 'r1', d: null, n: null },
+      { objektId: 'n1', d: did, n: null, m: null },
+      { objektId: 'n2', d: null, n: did, m: null },
+      { objektId: 'r1', d: null, n: null, m: null },
+      { objektId: 'k1', d: null, n: null, m: did },
     ]);
   });
 
   it('Vergleich über die generierten Spalten nutzt den Teilindex je Tenant (unter RLS)', async () => {
-    const [spalte, nachtrag] = await mitTenant(randomUUID(), async (tx) => [
+    const [spalte, nachtrag, mandant] = await mitTenant(randomUUID(), async (tx) => [
       await plan(tx, 'spalte', 'd1'),
       await plan(tx, 'nachtrag', 'd1'),
+      await plan(tx, 'mandant', 'd1'),
     ]);
     expect(spalte.map((k) => k['Index Name'])).toContain(
       'AuditEvent_tenant_id_detailDurchfuehrungId_idx',
     );
     expect(nachtrag.map((k) => k['Index Name'])).toContain(
       'AuditEvent_tenant_id_detailNachtragZuId_idx',
+    );
+    expect(mandant.map((k) => k['Index Name'])).toContain(
+      'AuditEvent_tenant_id_detailMandantId_idx',
     );
   });
 
