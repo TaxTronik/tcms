@@ -4,9 +4,9 @@
 
 import { spawn } from 'node:child_process';
 import { generateKeyPairSync, randomBytes } from 'node:crypto';
-import { createServer, type AddressInfo } from 'node:net';
+import { connect, createServer, type AddressInfo } from 'node:net';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 const TSX = fileURLToPath(new URL('../../../../node_modules/tsx/dist/cli.mjs', import.meta.url));
 const API = fileURLToPath(new URL('../..', import.meta.url));
@@ -32,7 +32,7 @@ function freierPort(): Promise<number> {
 interface Lauf {
   code: Promise<number | null>;
   ausgabe: () => string;
-  beenden: () => void;
+  beenden: (signal?: NodeJS.Signals) => void;
 }
 
 function starte(env: Record<string, string>): Lauf {
@@ -46,7 +46,7 @@ function starte(env: Record<string, string>): Lauf {
   kind.stdout.on('data', (d: Buffer) => (ausgabe += d.toString()));
   kind.stderr.on('data', (d: Buffer) => (ausgabe += d.toString()));
   const code = new Promise<number | null>((resolve) => kind.on('exit', (c) => resolve(c)));
-  return { code, ausgabe: () => ausgabe, beenden: () => kind.kill('SIGTERM') };
+  return { code, ausgabe: () => ausgabe, beenden: (signal = 'SIGTERM') => kind.kill(signal) };
 }
 
 const zeilen = (text: string) =>
@@ -191,6 +191,51 @@ describe('server.ts', () => {
         );
         expect(lauf.ausgabe()).not.toContain(TOKEN);
         expect(lauf.ausgabe()).not.toContain(CODE_SCHLUESSEL);
+      },
+      30_000,
+    );
+
+    // Betriebe senden SIGTERM auch mehrfach (Orchestrierung, Strg+C im Terminal). Eine
+    // laufende Anfrage bekommt trotzdem ihre Antwort; nur die Frist beendet sie vorzeitig.
+    it.skipIf(process.platform === 'win32')(
+      'weitere Signale während des Beendens brechen eine laufende Anfrage nicht ab',
+      async () => {
+        const port = await freierPort();
+        const lauf = starte({
+          ...basis(),
+          DATABASE_URL: APP_URL!,
+          HOST: '127.0.0.1',
+          PORT: String(port),
+        });
+        const ereignis = (name: string) =>
+          zeilen(lauf.ausgabe()).filter((z) => z.ereignis === name);
+        try {
+          await vi.waitFor(() => expect(ereignis('gestartet')).toHaveLength(1), 15_000);
+          const verbindung = connect(port, '127.0.0.1');
+          let antwort = '';
+          verbindung.on('data', (d: Buffer) => (antwort += d.toString()));
+          const zu = new Promise((r) => verbindung.on('close', r));
+          verbindung.on('error', () => undefined); // ein Abbruch zeigt sich an der Antwort
+          // Die letzte Kopfzeile fehlt noch: Für den Server läuft die Anfrage schon.
+          verbindung.write(
+            `GET /v1/health HTTP/1.1\r\nHost: dienst\r\nConnection: close\r\nAuthorization: Bearer ${TOKEN}\r\n`,
+          );
+          await new Promise((r) => setTimeout(r, 200));
+          lauf.beenden();
+          await vi.waitFor(() => expect(ereignis('beende')).toHaveLength(1), 5_000);
+          for (const signal of ['SIGTERM', 'SIGINT', 'SIGINT'] as const) {
+            lauf.beenden(signal);
+            await new Promise((r) => setTimeout(r, 200));
+          }
+          verbindung.write('\r\n');
+          await zu;
+          expect(antwort).toMatch(/^HTTP\/1\.1 200 /);
+        } finally {
+          lauf.beenden();
+        }
+        expect(await lauf.code).toBe(0);
+        expect(ereignis('beende')).toHaveLength(1);
+        expect(ereignis('beende_erzwungen')).toEqual([]);
       },
       30_000,
     );

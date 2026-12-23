@@ -104,8 +104,10 @@ async function starte() {
     },
     ende: (code) => process.exit(code),
   });
-  process.once('SIGTERM', () => beende('SIGTERM'));
-  process.once('SIGINT', () => beende('SIGINT'));
+  // `on`, nicht `once`: Ohne Behandlung beendete ein weiteres Signal den Prozess sofort,
+  // und die laufende Anfrage verlöre ihre Antwort.
+  process.on('SIGTERM', () => beende('SIGTERM'));
+  process.on('SIGINT', () => beende('SIGINT'));
 
   // Fehler beim Binden (Port belegt, Adresse nicht vorhanden) meldet der Server
   // als Ereignis: hier abwarten, damit sie wie jeder Startfehler enden.
