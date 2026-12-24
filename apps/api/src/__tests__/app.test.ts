@@ -766,6 +766,49 @@ describe('Schritt 7: Mandantenbindung (ADR §3.3)', () => {
     expect(def('/v1/c', ['SYSTEM'])).not.toThrow();
   });
 
+  it('FP-A8-04: jede Anfrage zählt für ihren Mandanten, übergreifende für keinen', async () => {
+    const gesehen: (string | undefined)[] = [];
+    const t = aufbau({
+      routen: (r) => {
+        testRouten(r);
+        r.route({
+          methode: 'GET',
+          pfad: '/v1/system',
+          akteure: ['SYSTEM'],
+          handler: async () => ({}),
+        });
+      },
+      daten: {
+        mitTenant: async (_tenantId, fn, opts) => {
+          gesehen.push(opts.teilId);
+          return fn({});
+        },
+        ping: async () => undefined,
+      },
+    });
+    const NIL = '00000000-0000-0000-0000-000000000000';
+    const leer = bodySha256(new Uint8Array());
+    const ohne = claims({ req: { m: 'GET', p: '/v1/kanzlei', b: leer } });
+    delete ohne.cli;
+    const stati: number[] = [];
+    for (const [z, roheClaims] of [
+      [ziel(MANDANT, 'portal'), undefined],
+      [ziel(MANDANT, 'portal'), mandantClaims(MANDANT)],
+      ['/v1/kanzlei', ohne],
+      ['/v1/system', systemClaims()],
+      // Gäbe es sonst erst in mitTenant als 500.
+      [ziel(NIL, 'portal'), mandantClaims(NIL)],
+    ] as const) {
+      const r = await bestaetigtSenden(t.app, {
+        ziel: z,
+        ...(roheClaims && { roheClaims: { ...roheClaims, req: { m: 'GET', p: z, b: leer } } }),
+      });
+      stati.push(r.status);
+    }
+    expect(stati).toEqual([200, 200, 200, 200, 404]);
+    expect(gesehen).toEqual([MANDANT, MANDANT, undefined, undefined]);
+  });
+
   it('prüft die Bindung vor dem Body (404 statt 400 für fremde Mandanten)', async () => {
     const t = routenAufbau();
     const r = await bestaetigtSenden(t.app, {

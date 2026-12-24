@@ -31,6 +31,7 @@ import {
   bodySha256,
   parseJsonStrikt,
   pruefeAkteur,
+  type Akteur,
   type Endpunkt,
   type Fehler,
   type PruefGrund,
@@ -57,11 +58,12 @@ import { pruefeZiel, roheAnfrage } from './ziel';
 /**
  * Datenzugriff (ADR §4). `mitTenant` ist die einzige Implementierung des
  * Mandantenkontexts aus `@tcms/db`; der Dienst setzt nie selbst
- * `tcms.tenant_id`. `ping` prüft nur, ob die Datenbank antwortet (Health), und
- * braucht keinen Tenant.
+ * `tcms.tenant_id`. `opts.teilId` ist der Mandant der Anfrage (`teilDerAnfrage`):
+ * Seine gleichzeitigen Transaktionen sind zusätzlich begrenzt. `ping` prüft nur,
+ * ob die Datenbank antwortet (Health), und braucht keinen Tenant.
  */
 export interface Datenzugriff<Tx = unknown> {
-  mitTenant<T>(tenantId: string, fn: (tx: Tx) => Promise<T>): Promise<T>;
+  mitTenant<T>(tenantId: string, fn: (tx: Tx) => Promise<T>, opts: { teilId?: string }): Promise<T>;
   ping(): Promise<void>;
 }
 
@@ -118,6 +120,8 @@ const MAX_FELDER = 50;
 const MAX_MELDUNGEN_JE_FELD = 20;
 const MAX_MELDUNG_FELD = 300;
 const MAX_MELDUNG = 500;
+/** Diese Mandanten-ID gibt es nie, `mitTenant` lehnt sie ab. */
+const NIL_UUID = '00000000-0000-0000-0000-000000000000';
 
 type Bindings = { incoming?: unknown };
 
@@ -218,20 +222,24 @@ export function erzeugeApp<Tx = unknown>(deps: AppDeps<Tx>): Hono<{ Bindings: Bi
     const query = leseQuery(route, ziel.query);
     const eingabe = leseJson(route, body, c.req.raw.headers.get('content-type'));
 
-    // 10. Route in genau einer Tenant-Transaktion.
+    // 10. Route in genau einer Tenant-Transaktion, gezählt für den Mandanten der Anfrage.
+    const teilId = teilDerAnfrage(akteur);
     const jetzt = deps.uhr.jetzt();
     //     Ein 409 trägt genau die Konfliktgründe des Registereintrags (sonst 500).
     const daten = await deps.daten
-      .mitTenant(akteur.tenantId, (tx) =>
-        route.handler({
-          tx,
-          akteur,
-          params: treffer.params,
-          body: eingabe,
-          query,
-          requestId,
-          jetzt,
-        }),
+      .mitTenant(
+        akteur.tenantId,
+        (tx) =>
+          route.handler({
+            tx,
+            akteur,
+            params: treffer.params,
+            body: eingabe,
+            query,
+            requestId,
+            jetzt,
+          }),
+        teilId === undefined ? {} : { teilId },
       )
       .catch((e: unknown) => {
         throw pruefeKonfliktGrund(route.konflikte, e);
@@ -437,6 +445,22 @@ function begrenzeFelder(eintraege: [string, string[]][]): Record<string, string[
         meldungen.slice(0, MAX_MELDUNGEN_JE_FELD).map((m) => m.slice(0, MAX_MELDUNG_FELD)),
       ]),
   );
+}
+
+/**
+ * Mandant, für den die Anfrage zählt (`teilId`): der der Akteursbestätigung (`cli`),
+ * auf Mandantenpfaden derselbe wie im Pfad (`pruefeZugang`). Übergreifende Anfragen
+ * nennen keinen.
+ */
+function teilDerAnfrage(akteur: Akteur): string | undefined {
+  const teilId =
+    akteur.art === 'KANZLEI'
+      ? akteur.mandant?.id
+      : akteur.art === 'MANDANT'
+        ? akteur.mandantId
+        : undefined;
+  if (teilId === NIL_UUID) throw new DienstFehler('NICHT_GEFUNDEN');
+  return teilId;
 }
 
 function leseQuery<Tx>(route: RoutenEintrag<Tx>, query: string | null): unknown {
