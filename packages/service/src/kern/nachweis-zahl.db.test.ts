@@ -6,6 +6,8 @@
 // damit nicht die Größe der Testtabelle den Plan bestimmt, und mit Statistik:
 // Direkt nach dem Seed kennt der Planer keine, schätzt den Bestand der Kanzlei
 // auf wenige Zeilen und läse ihn ganz (im Betrieb hält Autovacuum sie aktuell).
+// Dasselbe geschähe, wenn andere Testdateien vorher viele kleine Kanzleien
+// anlegten; die Statistik nimmt deshalb fest nur eine an.
 // =============================================================================
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -35,6 +37,10 @@ async function erneuereStatistik(): Promise<void> {
   const eigentuemer = erzeugeClient(process.env['DATABASE_OWNER_URL']);
   try {
     await eigentuemer.$executeRaw`ANALYZE "Nachweis"`;
+    await eigentuemer.$queryRaw`
+      SELECT pg_restore_attribute_stats(
+        'schemaname', 'public', 'relname', 'Nachweis', 'attname', 'tenant_id',
+        'inherited', false, 'null_frac', 0::real, 'avg_width', 16, 'n_distinct', 1::real)`;
   } finally {
     await eigentuemer.$disconnect();
   }
