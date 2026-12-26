@@ -118,7 +118,9 @@ entstehen von Hand: Ausgabe in `packages/db/prisma/migrations/<Zeitstempel>_<nam
 übernehmen, für neue Tabellen Eigentümer, RLS, Policy und Rechte ergänzen, dann `pnpm db:deploy`.
 Der bisherige Dienst läuft beim Einspielen weiter: Eine Migration, die mehrere Tabellen sperrt, sperrt
 sie zuerst gemeinsam mit kurzer Wartezeit und neuem Versuch (Muster `20261221050000_rls_tenant_je_abfrage`),
-sonst verklemmt sie sich mit laufenden Anfragen und bricht ab.
+sonst verklemmt sie sich mit laufenden Anfragen und bricht ab. Die Wartezeit liegt unter
+`deadlock_timeout` (Vorgabe 1 s), sonst bricht PostgreSQL laufende Anfragen ab; nur jeder fünfte Versuch
+wartet länger, weil PostgreSQL einen Autovacuum, der die Sperre hält, erst danach beendet.
 `prisma migrate dev` ist hier nicht vorgesehen: Es braucht eine Schattendatenbank, die `tcms_owner`
 nicht anlegen darf (P3014), und spielt den Entwurf ohne diese Ergänzungen sofort ein.
 
@@ -379,9 +381,11 @@ und Zuständigkeit ergänzt die kanzleikonsole):
 | POST    | `/v1/audit/pruefen`                                          | Admin/Partner; Kette seitenweise, Zeitbudget 20 s, Fortsetzung `ab`                                  |
 
 Im Arbeitskorb nennt `vierAugen` das Verwerfen eines Ereignisses (`EREIGNIS_VERWERFEN`) nur, wenn die
-Person es jetzt bestätigen kann. Das Verwerfen einer Feststellung (`VERWERFEN`) steht dort für jede zweite
-zuständige Person mit Bearbeitungsrecht, auch wenn die Bestätigung zusätzlich `kannWuerdigen` verlangt
-(Auswirkung nicht „NEIN“) und der Dienst sie dann mit `403 WUERDIGEN` ablehnt.
+Person es jetzt bestätigen kann, und das Verwerfen einer Feststellung (`VERWERFEN`) nur, wenn sie es
+bestätigen darf: zuständige zweite Person, bei Auswirkung nicht „NEIN“ zusätzlich mit `kannWuerdigen`.
+Offene Maßnahmen verhindern das Bestätigen, nicht das Ablehnen; der Antrag bleibt dann im Arbeitskorb.
+Beantragt die zuständige Berufsträgerin selbst, bestätigt bei Auswirkung nicht „NEIN“ nur die
+Kanzleileitung mit Berufsträgerschaft; ohne eigene Zuständigkeit sieht sie den Antrag nur an der Feststellung.
 
 Der Filter `mandantId` des Audits nimmt alle Einträge des Mandanten auf, auch solche ohne Programm: zum
 Mandantenanker, mit `detail.mandantId` (z. B. Kontaktrollen vor dem Einrichten) und zu Nachrichten an den
@@ -452,6 +456,9 @@ Zuständigkeit offener Durchführungen (Partei, durchführende Person, Vertretun
 kommt aus dem aktuell gültigen Kontrollstand – ein Zuständigkeitswechsel wirkt sofort, auch auf
 begonnene und eingereichte Durchführungen; Schritte, Kennzahlen und Mindestnachweise bleiben am
 geplanten Stand, abgeschlossene Durchführungen behalten den Stand ihrer Durchführung.
+Die Designbeurteilung im Detail (`kontrolle.design`, `designVon`, `designAm`) gehört der Kontrolle, nicht
+dem geplanten Stand (`version`): offene Durchführungen nennen die gültige, abgeschlossene und entfallene
+die bei ihrem Abschluss gültige.
 Speichern und Einreichen nehmen den gesehenen Stand `bisher` (Merkmal `inhalt` aus Detail,
 Kontrollaufgabe oder Speichern), Gegenzeichnen und Bestätigen beim Mandanten die geprüfte Fassung
 `bisher` (Merkmal `fassung`: Inhalt und aktive Nachweise), Entfallen freigeben den gesehenen Antrag

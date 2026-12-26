@@ -32,6 +32,7 @@ import {
 } from '@tcms/contract';
 import type { Prisma } from '@tcms/db';
 import { addTage, fmtDatum, isoDatum, statusAm, type AnzeigeStatus } from '@tcms/domain';
+import { gueltigerStand } from '../../kern/kontroll-vorlage';
 import { periodeFuerKanzlei, periodeFuerPortal } from '../../kern/nachkontrolle-label';
 import { zaehleNachweise } from '../../kern/nachweis-zahl';
 import { auditGrenze, heuteDatum, leseStand, tagesende } from '../../kern/zeit';
@@ -51,7 +52,11 @@ import {
 import { entscheidungZumStand } from '../../kern/vorschlaege';
 import type { DienstKontext } from '../../kontext';
 import { beteiligteVon, gleicheId, kannVertraulichLesen } from '../../rechte';
-import { gueltigerKontrollStand, zustaendigkeitsStand } from '../../kern/zustaendigkeit';
+import {
+  endgueltigZum,
+  gueltigerKontrollStand,
+  zustaendigkeitsStand,
+} from '../../kern/zustaendigkeit';
 import {
   antragMerkmal,
   ladeLage,
@@ -173,6 +178,50 @@ interface Gemeinsam {
   entfallenVon: string | null;
   /** Kontrollstand der Zuständigkeit zum Stichtag. */
   zustaendig: Lage['zustaendigkeitsStand'];
+}
+
+const ABSCHLUSS_AKTIONEN = new Set([
+  'tcms.durchfuehrung.gegengezeichnet',
+  'tcms.durchfuehrung.entfallen',
+]);
+
+/**
+ * Kontrollstand mit der Designbeurteilung zu dieser Durchführung. Sie gehört der
+ * Kontrolle, nicht dem Plan (jede Beurteilung legt einen neuen Stand mit gleichem Inhalt
+ * an): Eine offene Durchführung nennt die zum Stichtag gültige, eine abgeschlossene oder
+ * entfallene die bei ihrem Abschluss gültige – den Stand vor der ersten Beurteilung, die
+ * im Audit nach dem Abschluss steht. Nur ohne Eintrag zum Abschluss (Altbestand)
+ * entscheidet dessen Zeitpunkt: Am festen Tag der Demo läuft die Uhrzeit zurück.
+ */
+async function beurteilungsStand(
+  ctx: DienstKontext,
+  d: Lage['d'],
+  audit: Gemeinsam['audit'],
+  stand: Date,
+  heute: Date,
+): Promise<Lage['zustaendigkeitsStand']> {
+  const staende = d.kontrolle.staende;
+  const eigener = d.kontrolleStand;
+  if (!endgueltigZum(d, stand, heute)) {
+    return gueltigerKontrollStand(staende, stand, heute) ?? eigener;
+  }
+  const abschluss = audit.find((e) => ABSCHLUSS_AKTIONEN.has(e.aktion));
+  if (!abschluss) {
+    const am = d.status === 'ENTFALLEN' ? d.entfallenAm : d.abgeschlossenAm;
+    return (am && gueltigerStand(staende, am)) || eigener;
+  }
+  const naechste = await ctx.tx.auditEvent.findFirst({
+    where: {
+      objektTyp: 'Kontrolle',
+      objektId: d.kontrolleId,
+      aktion: 'tcms.kontrolle.design',
+      pos: { gt: abschluss.pos },
+    },
+    orderBy: { pos: 'asc' },
+    select: { detail: true },
+  });
+  const version = (naechste?.detail as { version?: number } | null | undefined)?.version;
+  return staende.filter((s) => version === undefined || s.version < version).at(-1) ?? eigener;
 }
 
 const ENTFALLEN_AKTIONEN = new Set([
@@ -459,7 +508,7 @@ export async function ladeDurchfuehrung(
   const { d, heute } = lage;
   const { stand, historisch } = leseStand(e.stand, heute);
   const g = await gemeinsam(ctx, lage, stand, historisch);
-  const ks = d.kontrolleStand;
+  const beurteilung = await beurteilungsStand(ctx, d, g.audit, stand, heute);
   const partei = g.zustaendig.partei;
 
   const verlauf: DurchfuehrungDetail['verlauf'] = g.audit.map((x) => ({
@@ -600,7 +649,7 @@ export async function ladeDurchfuehrung(
 
   const personen = g.personen;
   for (const id of [
-    ks.designVon,
+    beurteilung.designVon,
     g.entfallenVon,
     entfallenFrei?.actorId,
     ...lage.beteiligte,
@@ -623,9 +672,9 @@ export async function ladeDurchfuehrung(
     programmId: lage.programmId,
     kontrolle: {
       ...g.kontrolle,
-      design: ks.design,
-      designVon: ks.designVon,
-      designAm: isoN(ks.designAm),
+      design: beurteilung.design,
+      designVon: beurteilung.designVon,
+      designAm: isoN(beurteilung.designAm),
     },
     anlass: d.anlass,
     entfallenVon: g.entfallenVon,

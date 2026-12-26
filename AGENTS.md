@@ -73,7 +73,9 @@ für KI-Werkzeuge.
   die Zuständigkeit einer Durchführung
   (`kern/zustaendigkeit.ts`: offene aus dem aktuell gültigen Kontrollstand,
   abgeschlossene aus ihrem eigenen; Inhalt immer aus dem geplanten Stand –
-  Operationen, Kennzeichen, Portal, Kontext und Arbeitskorb rechnen gleich).
+  Operationen, Kennzeichen, Portal, Kontext und Arbeitskorb rechnen gleich;
+  nur die Designbeurteilung im Detail nennt bei offenen die gültige, bei
+  abgeschlossenen und entfallenen die beim Abschluss gültige).
   Regeln, die mehrere Bereiche brauchen, gibt es nur einmal. Änderungen hier brauchen Tests (`pnpm --filter @tcms/service test`).
   Bereiche unter `src/bereiche/<bereich>` (z. B. `risiken-kontrollen`: Risiken,
   Kontrollen, Geschäftsprofil, Fortsetzung des Wirksamkeitszeitraums). TS-05 dort: Zeile in der Transaktion sperren,

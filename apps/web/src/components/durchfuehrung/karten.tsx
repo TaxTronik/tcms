@@ -196,11 +196,13 @@ export function KontrollbeschreibungKarte({
           Periodenende
         </span>
         <span className="text-xs text-muted">
-          Version v{k.version} · gültig ab {fmtDatum(k.gueltigAb)} ·{' '}
+          Version v{k.version} · gültig ab {fmtDatum(k.gueltigAb)}
+        </span>
+        <span className="text-xs text-muted">
           {k.design === 'ANGEMESSEN'
             ? `Designbeurteilung: angemessen · ${name(d, k.designVon)} · ${fmtDatum(k.designAm)}`
             : k.design === 'MANGEL'
-              ? `Designbeurteilung: Mangel · ${name(d, k.designVon)}`
+              ? `Designbeurteilung: Mangel · ${name(d, k.designVon)} · ${fmtDatum(k.designAm)}`
               : `Designbeurteilung: ${DESIGN_LABEL[k.design]}`}
         </span>
       </div>

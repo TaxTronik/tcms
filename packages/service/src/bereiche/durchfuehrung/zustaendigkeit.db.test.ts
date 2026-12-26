@@ -4,8 +4,8 @@
 // Zuständigkeitswechsel darf die abgelöste Person nicht mehr, die neue schon –
 // Kennzeichen (Detail, Portal-Aufgabe, Kontext) und Operation rechnen mit
 // demselben Stand; abgeschlossene Durchführungen behalten den Stand ihrer
-// Durchführung. Dazu: Gegenzeichnung beim Mandanten folgt der Vertretung,
-// Rollen erst unter `halteRollenFest` nach der Zeilensperre
+// Durchführung. Die Designbeurteilung folgt der Kontrolle bis zum Abschluss.
+// Dazu: Gegenzeichnung beim Mandanten folgt der Vertretung, Rollen erst unter `halteRollenFest` nach der Zeilensperre
 // und die Sperrreihenfolge Programm → Risiko → Kontrolle →
 // Durchführung beim Gegenzeichnen mit Befund und beim Nachtrag.
 // =============================================================================
@@ -14,15 +14,22 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { Akteur } from '@tcms/contract';
 import { mitTenant } from '@tcms/db';
 import { ladeKontext } from '../../kern/tcms-kontext';
-import type { DienstKontext } from '../../kontext';
+import { imDienst, type DienstKontext } from '../../kontext';
 import { zweiteVerbindung } from '../programm-beschreibung/testwelt';
-import { verantwortlicheAendern } from '../risiken-kontrollen/kontrollen';
+import { designBeurteilen, verantwortlicheAendern } from '../risiken-kontrollen/kontrollen';
 import { ladeDurchfuehrung, ladeKontrollaufgabe, listeKontrollaufgaben } from './lesen';
-import { beginneDurchfuehrung, haengeNachweisAn, legeNachtragAn } from './operationen';
+import {
+  beantrageEntfallen,
+  beginneDurchfuehrung,
+  gibEntfallenFrei,
+  haengeNachweisAn,
+  legeNachtragAn,
+} from './operationen';
 import {
   akteure,
   baueFall,
   fehlerVon,
+  PORTS,
   reicheEin,
   speichere,
   verweis,
@@ -406,5 +413,65 @@ describe.skipIf(!AKTIV)('Durchführung: Zuständigkeit aus dem aktuellen Kontrol
         ),
     );
     expect(r).toMatchObject({ nachtragZuId: did });
+  });
+
+  it('Designbeurteilung: offene Durchführungen nennen die gültige, abgeschlossene und entfallene die beim Abschluss gültige', async () => {
+    // Am festen Tag der Demo läuft die Uhrzeit zurück: Es zählt die Reihenfolge im Audit.
+    let minute = 0;
+    const uhr = {
+      ...PORTS.uhr,
+      jetzt: () => new Date(PORTS.uhr.jetzt().getTime() - ++minute * 60_000),
+    };
+    const dienst = <T>(wer: Akteur, fn: (ctx: DienstKontext) => Promise<T>) =>
+      imDienst(wer, { ...PORTS, uhr }, fn);
+    const lies = (did: string, tag?: string) =>
+      dienst(a.bt, (ctx) => ladeDurchfuehrung(ctx, { ...ziel(did), ...(tag && { stand: tag }) }));
+    const design = async (did: string, tag?: string) => {
+      const { kontrolle: k } = await lies(did, tag);
+      return [k.design, k.designVon, k.version];
+    };
+    const beurteile = async (ergebnis: 'ANGEMESSEN' | 'MANGEL', wer: Akteur) =>
+      dienst(wer, async (ctx) =>
+        designBeurteilen(ctx, {
+          mandantId: f.mandant,
+          kontrolleId: f.k1.id,
+          standId: (await stand(f.k1.id)).id,
+          design: ergebnis,
+          begruendung: BEGRUENDUNG,
+        }),
+      );
+    const offen = await f.durchfuehrung('k1');
+    const vorher = await eingereicht('k1', a.bearbeiter);
+    await dienst(a.pruefer, (ctx) => zeichneGegen(ctx, ziel(vorher)));
+    const nachher = await eingereicht('k1', a.bearbeiter);
+    const entfaellt = await f.durchfuehrung('k1');
+    await dienst(a.bearbeiter, (ctx) =>
+      beantrageEntfallen(ctx, { ...ziel(entfaellt), begruendung: BEGRUENDUNG }),
+    );
+    const geplant = (await lies(offen)).kontrolle.version;
+    expect(await design(offen)).toEqual(['NICHT_BEURTEILT', null, geplant]);
+
+    // Beurteilt: gilt für alle offenen Durchführungen; ihr geplanter Stand bleibt.
+    await beurteile('ANGEMESSEN', a.bt);
+    for (const did of [offen, nachher, entfaellt]) {
+      expect(await design(did), did).toEqual(['ANGEMESSEN', f.p.bt, geplant]);
+    }
+    expect(await design(vorher)).toEqual(['NICHT_BEURTEILT', null, geplant]);
+
+    // Abschluss und Entfallen halten die Beurteilung fest, spätere ändern nur offene.
+    await dienst(a.pruefer, (ctx) => zeichneGegen(ctx, ziel(nachher)));
+    const { entfallenAntrag } = await lies(entfaellt);
+    await dienst(a.bt2, (ctx) =>
+      gibEntfallenFrei(ctx, { ...ziel(entfaellt), antrag: entfallenAntrag! }),
+    );
+    await beurteile('MANGEL', a.bt2);
+    expect(await design(offen)).toEqual(['MANGEL', f.p.bt2, geplant]);
+    expect(await design(nachher)).toEqual(['ANGEMESSEN', f.p.bt, geplant]);
+    expect(await design(entfaellt)).toEqual(['ANGEMESSEN', f.p.bt, geplant]);
+    expect(await design(vorher)).toEqual(['NICHT_BEURTEILT', null, geplant]);
+
+    // Stichtag vor den Beurteilungen: noch keine.
+    expect(await design(offen, '2026-10-01')).toEqual(['NICHT_BEURTEILT', null, geplant]);
+    expect(await design(nachher, '2026-10-01')).toEqual(['NICHT_BEURTEILT', null, geplant]);
   });
 });

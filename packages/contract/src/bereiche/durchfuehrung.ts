@@ -597,6 +597,11 @@ export const DurchfuehrungDetailSchema = z
     kontrolle: z
       .object({
         ...kontrolleFelder,
+        /**
+         * Designbeurteilung der Kontrolle, nicht des geplanten Stands (`version`): bei
+         * offenen Durchführungen die zum Stichtag gültige, bei abgeschlossenen und
+         * entfallenen die beim Abschluss gültige.
+         */
         design: z.enum(['ANGEMESSEN', 'NICHT_BEURTEILT', 'MANGEL']),
         designVon: PersonId.nullable(),
         designAm: Zeitpunkt.nullable(),
