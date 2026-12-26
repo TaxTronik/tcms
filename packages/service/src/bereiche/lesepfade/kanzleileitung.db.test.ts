@@ -414,7 +414,7 @@ describe.skipIf(!AKTIV)(
       }
     });
 
-    it('Arbeitskorb ohne cli: Verwerfen-Antrag mit Titel und Begründung nur für die Leitung; Zuständige wie bisher ohne', async () => {
+    it('Arbeitskorb ohne cli: Verwerfen-Antrag mit Titel und Begründung nur für die Leitung; Zuständige ohne', async () => {
       const verwerfen = async (
         a: Akteur,
         liste: { bt?: readonly string[]; hb?: readonly string[] },
@@ -429,7 +429,7 @@ describe.skipIf(!AKTIV)(
         return korb.vierAugen.find((x) => x.art === 'VERWERFEN' && x.objektId === f1.id);
       };
       expect(
-        await verwerfen(kanzlei(w.tenant, randomUUID(), null, { admin: true }), {
+        await verwerfen(kanzlei(w.tenant, randomUUID(), null, { admin: true, bt: true }), {
           hb: [w.mandant],
         }),
       ).toMatchObject({
@@ -437,15 +437,17 @@ describe.skipIf(!AKTIV)(
         begruendung: VERWERFEN_BEGRUENDUNG,
         beantragtVon: [w.p.hb],
       });
-      // Zuständige Nicht-Admins (Hauptbearbeitung bzw. zuständige BT über die Liste): unverändert ohne Inhalt.
-      for (const [a, liste] of [
-        [kanzlei(w.tenant, randomUUID(), null), { hb: [w.mandant] }],
-        [kanzlei(w.tenant, w.p.zbt, null, { bt: true }), { bt: [w.mandant] }],
-      ] as const) {
-        expect(await verwerfen(a, liste), a.id).toMatchObject({
-          titel: `${f1.nummer} · vertrauliche Feststellung`,
-          begruendung: null,
-        });
+      // Zuständige Berufsträgerin über die Liste, nicht Kanzleileitung: ohne Inhalt.
+      expect(
+        await verwerfen(kanzlei(w.tenant, w.p.zbt, null, { bt: true }), { bt: [w.mandant] }),
+      ).toMatchObject({
+        titel: `${f1.nummer} · vertrauliche Feststellung`,
+        begruendung: null,
+      });
+      // Ohne Würdigungsrecht kein Eintrag (Auswirkung „JA“), auch nicht für die Kanzleileitung.
+      for (const admin of [false, true]) {
+        const a = kanzlei(w.tenant, randomUUID(), null, { admin });
+        expect(await verwerfen(a, { hb: [w.mandant] }), String(admin)).toBeUndefined();
       }
       // §-153-Aufgaben: die zuständige Leitung (BT) erhält auch vertrauliche, mit Titel.
       const korb = await im(leitungOhneCli, (ctx) =>

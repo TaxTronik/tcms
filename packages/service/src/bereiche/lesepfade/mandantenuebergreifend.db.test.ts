@@ -266,6 +266,8 @@ describe.skipIf(!AKTIV)('Portfolio und Arbeitskorb gegen PostgreSQL', () => {
           where: { id: x.id },
           data: {
             vertraulich: true,
+            // Die Hauptbearbeitung darf nur ohne steuerliche Auswirkung bestätigen.
+            auswirkung: 'NEIN',
             verwerfenBeantragtVon: DEMO_IDS.anna,
             verwerfenBegruendung: 'Geheime Begründung mit genügend Länge für den Antrag',
           },
@@ -284,6 +286,7 @@ describe.skipIf(!AKTIV)('Portfolio und Arbeitskorb gegen PostgreSQL', () => {
             where: { id: f.id },
             data: {
               vertraulich: f.vertraulich,
+              auswirkung: f.auswirkung,
               verwerfenBeantragtVon: f.verwerfenBeantragtVon,
               verwerfenBegruendung: f.verwerfenBegruendung,
             },

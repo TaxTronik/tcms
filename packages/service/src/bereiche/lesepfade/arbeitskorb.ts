@@ -7,8 +7,8 @@
 // vorgemerkt und danach in je einer Abfrage ergänzt, nur für Programme der
 // geladenen Mandanten. Kein Kontext bleibt im Speicher. Rechte wie die
 // Operationen: Gegenzeichnung über `durchfuehrungsRechte`, Frequenzabweichung
-// über `antragDerAbweichung`, Verwerfen eines Ereignisses über
-// `hindernisEreignis`. Zuständigkeit: eigene Zuweisung an Objekten oder
+// über `antragDerAbweichung`, Verwerfen einer Feststellung über
+// `kannVerwerfenBestaetigen` und eines Ereignisses über `hindernisEreignis`. Zuständigkeit: eigene Zuweisung an Objekten oder
 // `bt`/`hb` aus der Liste. Keine Leistungsvergleiche – nur die eigenen
 // Aufgaben; Personen nur als IDs.
 // =============================================================================
@@ -39,6 +39,7 @@ import {
   gleicheId,
   istBerufstraeger,
   kannBearbeiten,
+  kannVerwerfenBestaetigen,
   kannWuerdigen,
   liestAlleVertraulichen,
   zweitePerson,
@@ -416,6 +417,7 @@ async function ergaenzeVierAugen(
           verwerfenBegruendung: true,
           verwerfenBeantragtVon: true,
           vertraulich: true,
+          auswirkung: true,
         },
         orderBy: [{ nummer: 'asc' }, { id: 'asc' }],
       })
@@ -486,7 +488,15 @@ async function ergaenzeVierAugen(
       });
     }
     for (const f of verwerfenJe.get(programmId) ?? []) {
-      if (!zweitePerson(nutzer, f.verwerfenBeantragtVon)) continue;
+      // Nur für Personen, die bestätigen dürfen (dieselbe Regel wie die Operation).
+      // Offene Maßnahmen verhindern das Bestätigen, nicht das Ablehnen: Der Antrag bleibt stehen.
+      const recht = kannVerwerfenBestaetigen(
+        nutzer,
+        mandant.id,
+        f.verwerfenBeantragtVon,
+        f.auswirkung,
+      );
+      if (!recht.erlaubt) continue;
       const ohneInhalt = f.vertraulich && !vertraulichLesbar;
       korb.vierAugen.push({
         mandant,
