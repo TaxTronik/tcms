@@ -9,6 +9,10 @@
 
 export const NACHKONTROLLE_LABEL = 'außerplanmäßig (Nachkontrolle)';
 
+/** Anlass der Nachkontrolle zu einer Feststellung (Nummer je Programm eindeutig). */
+export const nachkontrolleAnlass = (feststellungNummer: string): string =>
+  `Nachkontrolle ${feststellungNummer}`;
+
 /** Bezeichnung für das Portal; auch für Nachträge zu älteren Nachkontrollen. */
 export function periodeFuerPortal(label: string): string {
   return label.replace(/\(Nachkontrolle [^)]*\)/g, '(Nachkontrolle)');

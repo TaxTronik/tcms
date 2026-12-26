@@ -237,7 +237,7 @@ export async function reicheEin(w: Ablauf, id: string, ergebnis: 'OHNE_BEFUND' |
         ? btVon(w)
         : hbVon(w);
   const ziel = { mandantId: w.mandant, durchfuehrungId: id };
-  await im(w, a, (ctx) => D.beginneDurchfuehrung(ctx, ziel));
+  if (d.status === 'GEPLANT') await im(w, a, (ctx) => D.beginneDurchfuehrung(ctx, ziel));
   for (let i = 0; i < d.kontrolleStand.mindestNachweise; i++) {
     const verweis = {
       dokumentId: randomUUID(),

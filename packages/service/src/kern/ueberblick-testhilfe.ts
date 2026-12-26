@@ -13,6 +13,7 @@ import {
   perioden,
   tagesende,
 } from '@tcms/domain';
+import { nachkontrolleAnlass } from './nachkontrolle-label';
 
 export const HEUTE = new Date('2026-10-16T00:00:00Z');
 const TAG_MS = 86_400_000;
@@ -228,7 +229,7 @@ async function mandant(
         ausfuehrung: 'M' as const,
         vorlageTurnus: aus(['MONATLICH', 'QUARTALSWEISE', 'JAEHRLICH', 'KEIN'] as const),
         vorlageAnlass: p(0.3),
-        abweichungTurnus: abweichung ? aus(['MONATLICH', 'JAEHRLICH'] as const) : null,
+        abweichungTurnus: abweichung ? aus(['MONATLICH', 'KEIN'] as const) : null,
         abweichungAnlass: abweichung ? p(0.5) : null,
         abweichungBegruendung: abweichung ? 'Abweichung im Einzelfall begründet' : null,
         abweichungFreigegebenVon: abweichung && p(0.5) ? person() : null,
@@ -329,7 +330,7 @@ async function mandant(
           periodeBis: am,
           faelligAm: tag(-100, 30),
           ausserplanmaessig: true,
-          anlass: aus(['Zusatzkontrolle', 'Nachkontrolle zu 2026-F-0001']),
+          anlass: aus(['Zusatzkontrolle', nachkontrolleAnlass('2026-F-0001')]),
         }),
       );
     }
@@ -608,7 +609,7 @@ async function mandantMitNachkontrolle(
     periodeVon: tag('2026-10-08'),
     periodeBis: tag('2026-10-08'),
     ausserplanmaessig: true,
-    anlass: 'Nachkontrolle zu 2026-F-0001',
+    anlass: nachkontrolleAnlass('2026-F-0001'),
   };
   const nachkontrolleId =
     lage === 'ohne Nachkontrolle'

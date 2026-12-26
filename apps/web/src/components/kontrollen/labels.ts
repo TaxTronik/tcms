@@ -3,10 +3,10 @@
 import type { BetriebsStand } from '@tcms/domain';
 
 export const BETRIEB_LABEL: Record<BetriebsStand, string> = {
-  OK: 'letzte fällige Durchführung ohne Befund, gegengezeichnet',
-  MIT_BEFUND: 'letzte fällige Durchführung mit Befund',
+  OK: 'maßgebliche Durchführung ohne Befund, gegengezeichnet',
+  MIT_BEFUND: 'maßgebliche Durchführung mit Befund',
   UEBERFAELLIG: 'Durchführung überfällig',
-  KEINE: 'keine aktuelle fällige Durchführung',
+  KEINE: 'keine maßgebliche Durchführung',
 };
 
 export const BETRIEB_KURZ: Record<BetriebsStand, string> = {

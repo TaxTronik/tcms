@@ -18,7 +18,12 @@ const basis = {
   zurueckgewiesenAm: null,
 };
 
-const planmaessig = { ausserplanmaessig: false, nachkontrollen: [], gegengezeichnetVon: 'pruefer' };
+const planmaessig = {
+  ausserplanmaessig: false,
+  nachkontrollen: [],
+  eigeneNachkontrollen: [],
+  gegengezeichnetVon: 'pruefer',
+};
 /** Plan einer monatlichen Kontrolle, deren Turnus nicht verstrichen ist. */
 const MONATLICH = { turnus: 'MONATLICH', verstrichen: false } as const;
 
@@ -245,6 +250,7 @@ describe('Betriebsstand einer Kontrolle', () => {
     nachtragZuId: 'z-original',
     ausserplanmaessig: true,
     nachkontrollen: [],
+    eigeneNachkontrollen: [],
     gegengezeichnetVon: 'pruefer',
     angelegtAm: new Date('2026-10-20T08:00:00Z'),
     faelligAm: utc(2026, 11, 3),
@@ -325,6 +331,7 @@ describe('Betriebsstand einer Kontrolle', () => {
       nachtragZuId: null as string | null,
       ausserplanmaessig: false,
       nachkontrollen: [] as Nachkontrolle[],
+      eigeneNachkontrollen: [] as string[],
       gegengezeichnetVon: ergebnis ? 'pruefer' : null,
       angelegtAm: utc(2026, 1, 1),
       periodeVon: utc(2026, m, 1),
@@ -482,6 +489,253 @@ describe('Betriebsstand einer Kontrolle', () => {
         'UEBERFAELLIG',
       );
       expect(nurEreignis([], utc(2026, 11, 20))).toBe('KEINE');
+    });
+
+    it('nach dem Wechsel vom Turnus zur Prüfung bei Anlass zählt die jüngste Durchführung', () => {
+      const ohneTurnus = (xs: Parameters<typeof betriebsStand>[0], am = utc(2026, 12, 26)) =>
+        betrieb(xs, am, undefined, 'KEIN');
+      const sep = monat(9, 'OHNE_BEFUND');
+      const nov = zusatz('nov', utc(2026, 11, 3), 'MIT_BEFUND');
+      const dez = zusatz('dez', utc(2026, 12, 1), 'OHNE_BEFUND');
+      expect(ohneTurnus([sep])).toBe('OK');
+      expect(ohneTurnus([sep, nov])).toBe('MIT_BEFUND');
+      expect(ohneTurnus([sep, nov, dez])).toBe('OK');
+      // Am Stichtag dazwischen und mit Turnus bleibt der Befund.
+      expect(ohneTurnus([sep, nov, dez], utc(2026, 11, 20))).toBe('MIT_BEFUND');
+      expect(betrieb([sep, nov, dez], utc(2026, 10, 20))).toBe('OK');
+      expect(betrieb([monat(11, 'MIT_BEFUND'), dez], utc(2026, 12, 26))).toBe('MIT_BEFUND');
+
+      // Ebenso der Befund der letzten planmäßigen; entfallene zählen nicht.
+      const befund = monat(9, 'MIT_BEFUND');
+      expect(ohneTurnus([befund])).toBe('MIT_BEFUND');
+      expect(ohneTurnus([befund, dez])).toBe('OK');
+      const entfallen = {
+        ...monat(9),
+        status: 'ENTFALLEN' as const,
+        entfallenAm: utc(2026, 10, 5),
+      };
+      expect(ohneTurnus([entfallen, dez])).toBe('OK');
+      expect(ohneTurnus([entfallen])).toBe('KEINE');
+
+      // Verzug bleibt auf beiden Seiten sichtbar.
+      expect(ohneTurnus([monat(9), dez])).toBe('UEBERFAELLIG');
+      expect(ohneTurnus([sep, zusatz('offen', utc(2026, 12, 1))])).toBe('UEBERFAELLIG');
+    });
+
+    /** Ohne Turnus; geltende Nachkontrollen gehören wie im Dienst immer zu den eigenen. */
+    const ohneTurnusAm = (am: Date, ...xs: Parameters<typeof betriebsStand>[0]) =>
+      betrieb(
+        xs.map((x) => ({
+          ...x,
+          eigeneNachkontrollen: [
+            ...x.eigeneNachkontrollen,
+            ...x.nachkontrollen.flatMap((n) => n.id ?? []),
+          ],
+        })),
+        am,
+        undefined,
+        'KEIN',
+      );
+
+    it('… ohne einen Befund zu verdecken, der danach festgestellt wurde', () => {
+      const am = utc(2027, 2, 28);
+      const okt = zusatz('okt', utc(2026, 10, 2), 'OHNE_BEFUND'); // abgeschlossen am 04.10.
+      expect(ohneTurnusAm(am, monat(9, 'MIT_BEFUND', utc(2026, 10, 5)), okt)).toBe('MIT_BEFUND');
+      expect(ohneTurnusAm(am, monat(9, 'MIT_BEFUND', utc(2026, 10, 3)), okt)).toBe('OK');
+      // Eine ältere Periode, spät ohne Befund abgeschlossen, löst keinen jüngeren Befund ab …
+      const nov = zusatz('nov', utc(2026, 11, 3), 'MIT_BEFUND');
+      expect(ohneTurnusAm(am, monat(9, 'OHNE_BEFUND', utc(2026, 11, 25)), nov)).toBe('MIT_BEFUND');
+      // … eine planmäßige über seinen Tag schon, auch wenn sie nicht die jüngste ist.
+      const mitNov = monat(11, 'OHNE_BEFUND', utc(2026, 12, 5));
+      expect(ohneTurnusAm(am, mitNov, nov)).toBe('OK');
+      const dez = monat(12, 'OHNE_BEFUND', utc(2026, 11, 4));
+      expect(ohneTurnusAm(am, mitNov, dez, nov)).toBe('OK');
+      // Mehrere Anlässe: Eine früher abgeschlossene verdeckt weder den späteren Befund noch
+      // einen Verzug, der erst danach eintritt.
+      const spaet = { ...nov, abgeschlossenAm: utc(2026, 12, 10) };
+      const spaeter = zusatz('dez', utc(2026, 12, 1), 'OHNE_BEFUND'); // abgeschlossen am 03.12.
+      expect(ohneTurnusAm(utc(2026, 12, 9), spaet, spaeter)).toBe('OK');
+      const offen = { ...zusatz('offen', utc(2026, 11, 3)), faelligAm: utc(2026, 12, 5) };
+      expect(ohneTurnusAm(utc(2026, 12, 5), offen, spaeter)).toBe('OK');
+      expect(ohneTurnusAm(utc(2026, 12, 6), offen, spaeter)).toBe('UEBERFAELLIG');
+      expect(ohneTurnusAm(utc(2026, 12, 10), spaet, spaeter)).toBe('MIT_BEFUND');
+      const naechste = zusatz('jan', utc(2027, 1, 7), 'OHNE_BEFUND');
+      expect(ohneTurnusAm(am, spaet, spaeter, naechste)).toBe('OK');
+    });
+
+    it('… auch keinen neben einer nachkontrollierten planmäßigen', () => {
+      const y = zusatz('y', utc(2026, 9, 15), 'MIT_BEFUND');
+      const sep = { ...monat(9, 'MIT_BEFUND'), nachkontrollen: [nach('nk')] };
+      const fremd = zusatz('nk', utc(2026, 10, 10), 'OHNE_BEFUND');
+      expect(betrieb([sep], utc(2026, 10, 15), [sep, fremd], 'KEIN')).toBe('OK');
+      expect(betrieb([sep, y], utc(2026, 10, 15), [sep, y, fremd], 'KEIN')).toBe('MIT_BEFUND');
+    });
+
+    it('… und die Nachkontrolle löst ihren eigenen Befund nur ab, solange sie gilt', () => {
+      const am = utc(2026, 11, 30);
+      const nk = zusatz('nk', utc(2026, 10, 18), 'OHNE_BEFUND');
+      const mit = (n: Nachkontrolle, basis = monat(9, 'MIT_BEFUND')) => ({
+        ...basis,
+        nachkontrollen: [n],
+      });
+      const anlass = zusatz('anlass', utc(2026, 10, 1), 'MIT_BEFUND');
+      const spaetere: [Date, Date | null] = [utc(2026, 10, 25), null];
+      for (const basis of [monat(9, 'MIT_BEFUND'), anlass]) {
+        expect(ohneTurnusAm(am, mit(nach('nk'), basis), nk)).toBe('OK');
+        // Durch eine spätere Maßnahme überholt, dann durch eine neue ersetzt.
+        expect(ohneTurnusAm(am, mit(nach('nk', spaetere), basis), nk)).toBe('MIT_BEFUND');
+        const ersetzt = { ...mit(nach('nk2', spaetere), basis), eigeneNachkontrollen: ['nk'] };
+        const nk2 = { ...zusatz('nk2', utc(2026, 11, 25)), faelligAm: utc(2026, 12, 31) };
+        expect(ohneTurnusAm(am, ersetzt, nk, nk2)).toBe('MIT_BEFUND');
+        // Ebenso die Nachkontrolle einer weiteren, verworfenen Feststellung.
+        const verworfen = { ...mit(nach(null), basis), eigeneNachkontrollen: ['nk'] };
+        expect(ohneTurnusAm(am, verworfen, nk)).toBe('MIT_BEFUND');
+        // Eine andere Prüfung ohne Befund zählt.
+        const andere = zusatz('andere', utc(2026, 11, 3), 'OHNE_BEFUND');
+        expect(ohneTurnusAm(am, ersetzt, nk, nk2, andere)).toBe('OK');
+      }
+      // Für einen früheren Befund ist sie eine Prüfung wie jede andere.
+      const aug = zusatz('aug', utc(2026, 8, 5), 'MIT_BEFUND');
+      expect(ohneTurnusAm(am, aug, mit(nach('nk')), nk)).toBe('OK');
+    });
+
+    it('… und ein Nachtrag mit Befund zählt ab seinem Abschluss', () => {
+      const sep = monat(9, 'MIT_BEFUND');
+      const nachtrag = {
+        ...sep,
+        id: 'nt',
+        nachtragZuId: sep.id,
+        angelegtAm: utc(2026, 11, 10),
+        faelligAm: utc(2026, 11, 20),
+        abgeschlossenAm: utc(2026, 11, 25),
+      };
+      const nov = zusatz('nov', utc(2026, 11, 3), 'OHNE_BEFUND');
+      expect(ohneTurnusAm(utc(2026, 11, 9), sep, nachtrag, nov)).toBe('OK');
+      expect(ohneTurnusAm(utc(2026, 11, 25), sep, nachtrag, nov)).toBe('MIT_BEFUND');
+      const danach = zusatz('dez', utc(2026, 12, 1), 'OHNE_BEFUND');
+      expect(ohneTurnusAm(utc(2026, 12, 5), sep, nachtrag, nov, danach)).toBe('OK');
+    });
+
+    /** Prüfung mit eigenem Abschluss bzw. Nachtrag dazu. */
+    const am = (d: ReturnType<typeof monat>, abgeschlossenAm: Date) => ({ ...d, abgeschlossenAm });
+    const nachtragZu = (
+      d: ReturnType<typeof monat>,
+      ergebnis: 'OHNE_BEFUND' | 'MIT_BEFUND',
+      abgeschlossenAm: Date,
+    ) => ({
+      ...d,
+      id: `${d.id}-nt`,
+      nachtragZuId: d.id,
+      nachkontrollen: [] as Nachkontrolle[],
+      eigeneNachkontrollen: [] as string[],
+      angelegtAm: tage(abgeschlossenAm, -1),
+      faelligAm: tage(abgeschlossenAm, 10),
+      status: ergebnis,
+      abgeschlossenAm,
+    });
+    const spaeter = utc(2026, 11, 30);
+
+    it('… ein Nachtrag ohne Befund prüft nicht neu, die Nachkontrolle gilt auch über Nachträge', () => {
+      // Befund am 10.10. festgestellt, nachdem die spätere Prüfung (04.10.) abgeschlossen war.
+      const a = am(zusatz('a', utc(2026, 9, 28), 'MIT_BEFUND'), utc(2026, 10, 10));
+      const b = zusatz('b', utc(2026, 10, 2), 'OHNE_BEFUND');
+      const okt12 = utc(2026, 10, 12);
+      expect(ohneTurnusAm(spaeter, a, b)).toBe('MIT_BEFUND');
+      expect(ohneTurnusAm(spaeter, a, b, nachtragZu(b, 'OHNE_BEFUND', okt12))).toBe('MIT_BEFUND');
+      // Berichtigt ein Nachtrag den Befund selbst, ist er weg.
+      expect(ohneTurnusAm(spaeter, a, b, nachtragZu(a, 'OHNE_BEFUND', okt12))).toBe('OK');
+
+      // Überholte Nachkontrolle zum Original: Ein Nachtrag mit Befund oder in Verzug macht sie
+      // nicht zu einer fremden Prüfung, ihr eigener Nachtrag nicht gültig.
+      const nk = zusatz('nk', utc(2026, 10, 18), 'OHNE_BEFUND');
+      for (const basis of [monat(9, 'MIT_BEFUND'), zusatz('x', utc(2026, 10, 1), 'MIT_BEFUND')]) {
+        const x = { ...basis, nachkontrollen: [nach('nk', [utc(2026, 10, 25), null])] };
+        const nt = nachtragZu(x, 'MIT_BEFUND', okt12);
+        const nt2 = nachtragZu(nt, 'MIT_BEFUND', utc(2026, 10, 14));
+        expect(ohneTurnusAm(spaeter, x, nk)).toBe('MIT_BEFUND');
+        expect(ohneTurnusAm(spaeter, x, nk, nt)).toBe('MIT_BEFUND');
+        expect(ohneTurnusAm(spaeter, x, nk, nt, nt2)).toBe('MIT_BEFUND');
+        const verzug = { ...nt, status: 'GEPLANT' as const, abgeschlossenAm: null };
+        expect(ohneTurnusAm(spaeter, x, nk, { ...verzug, faelligAm: utc(2026, 10, 15) })).toBe(
+          'UEBERFAELLIG',
+        );
+        // Verzug des Nachtrags zählt ab seiner eigenen Fälligkeit.
+        const ohneNk = { ...verzug, nachtragZuId: basis.id, faelligAm: utc(2026, 10, 26) };
+        expect(ohneTurnusAm(spaeter, basis, nk, ohneNk)).toBe('UEBERFAELLIG');
+        const berichtigt = nachtragZu(nk, 'OHNE_BEFUND', utc(2026, 10, 27));
+        expect(ohneTurnusAm(spaeter, x, nk, berichtigt)).toBe('MIT_BEFUND');
+
+        // Nachkontrolle zur Feststellung des Nachtrags, auch solange dieser noch offen ist.
+        const eigene = { ...nt, nachkontrollen: [nach('nk', [utc(2026, 10, 25), null])] };
+        expect(ohneTurnusAm(spaeter, basis, nk, eigene)).toBe('MIT_BEFUND');
+        expect(ohneTurnusAm(spaeter, basis, nk, { ...nt, nachkontrollen: [nach('nk')] })).toBe(
+          'OK',
+        );
+        const offen = { ...eigene, ...verzug, nachkontrollen: [nach('nk')] };
+        expect(ohneTurnusAm(spaeter, basis, nk, { ...offen, faelligAm: utc(2026, 12, 9) })).toBe(
+          'MIT_BEFUND',
+        );
+      }
+    });
+
+    it('… Grenzen: Tag der Fälligkeit, gleicher Prüftag, Anlass in der beanstandeten Periode', () => {
+      const offen = zusatz('offen', utc(2026, 10, 1)); // fällig am 11.10., in Verzug ab dem 12.10.
+      const b = zusatz('b', utc(2026, 10, 2), 'OHNE_BEFUND');
+      for (const [abschluss, erwartet] of [
+        ['2026-10-11T09:00:00Z', 'UEBERFAELLIG'],
+        ['2026-10-12T09:00:00Z', 'OK'],
+        ['2026-10-11T22:30:00Z', 'OK'], // Berliner Kalendertag: 12.10., 00:30 Uhr
+      ] as const)
+        expect(ohneTurnusAm(spaeter, offen, am(b, new Date(abschluss)))).toBe(erwartet);
+
+      // Zwei Prüfungen über denselben Tag: Die zuletzt abgeschlossene zählt.
+      const y = zusatz('y', utc(2026, 10, 2), 'MIT_BEFUND');
+      expect(ohneTurnusAm(spaeter, am(b, utc(2026, 10, 5)), y)).toBe('OK');
+      expect(ohneTurnusAm(spaeter, b, am(y, utc(2026, 10, 6)))).toBe('MIT_BEFUND');
+      expect(ohneTurnusAm(spaeter, b, y)).toBe('OK');
+      expect(ohneTurnusAm(spaeter, b, am(y, new Date('2026-10-04T13:00:00Z')))).toBe('MIT_BEFUND');
+
+      // Die Monatsprüfung reicht weiter als ein Anlass mitten in ihrer Periode.
+      const okt = monat(10, 'MIT_BEFUND', utc(2026, 11, 5));
+      const mitten = am(zusatz('m', utc(2026, 10, 14), 'OHNE_BEFUND'), utc(2026, 11, 9));
+      expect(ohneTurnusAm(spaeter, okt, mitten)).toBe('MIT_BEFUND');
+
+      // Zwei Feststellungen, nur eine nachkontrolliert: Der Befund bleibt.
+      const nk = zusatz('nk', utc(2026, 11, 10), 'OHNE_BEFUND');
+      for (const nachkontrollen of [
+        [nach(null), nach('nk')],
+        [nach('nk'), nach(null)],
+      ])
+        expect(ohneTurnusAm(spaeter, { ...okt, nachkontrollen }, nk)).toBe('MIT_BEFUND');
+    });
+
+    it('… auch ältere planmäßige: Ein später festgestellter Befund bleibt sichtbar', () => {
+      const aug = (ergebnis?: 'MIT_BEFUND', abschluss?: Date) => monat(8, ergebnis, abschluss);
+      const anlass = zusatz('anlass', utc(2026, 10, 14), 'OHNE_BEFUND'); // abgeschlossen am 16.10.
+      for (const sep of [monat(9, 'OHNE_BEFUND'), monat(9, 'MIT_BEFUND')]) {
+        // Der Verzug des August (seit dem 11.09.) ist durch die spätere Prüfung abgelöst …
+        expect(ohneTurnusAm(spaeter, aug(), sep, anlass)).toBe('OK');
+        // … ein danach festgestellter Befund nicht, erst wieder durch die nächste Prüfung.
+        const befund = aug('MIT_BEFUND', utc(2026, 10, 20));
+        expect(ohneTurnusAm(spaeter, befund, sep, anlass)).toBe('MIT_BEFUND');
+        const nov = zusatz('nov', utc(2026, 11, 3), 'OHNE_BEFUND');
+        expect(ohneTurnusAm(spaeter, befund, sep, anlass, nov)).toBe('OK');
+        expect(ohneTurnusAm(spaeter, aug('MIT_BEFUND'), sep, anlass)).toBe('OK');
+      }
+      // Ein weiterer Befund bessert den Stand nie; mit Turnus zählt nur die letzte planmäßige.
+      const nov = zusatz('nov', utc(2026, 11, 3), 'MIT_BEFUND');
+      expect(ohneTurnusAm(spaeter, monat(9, 'MIT_BEFUND'), anlass, nov)).toBe('MIT_BEFUND');
+      const spaet = aug('MIT_BEFUND', utc(2026, 10, 20));
+      expect(betrieb([spaet, monat(9, 'OHNE_BEFUND')], utc(2026, 10, 25))).toBe('OK');
+    });
+
+    it('mit Turnus zählt für einen Zusatzbefund auch der Nachtrag der planmäßigen', () => {
+      const okt = monat(10, 'OHNE_BEFUND', utc(2026, 11, 5));
+      const y = am(zusatz('y', utc(2026, 10, 12), 'MIT_BEFUND'), utc(2026, 11, 8));
+      const nt = nachtragZu(okt, 'OHNE_BEFUND', utc(2026, 11, 12));
+      expect(betrieb([okt, y], utc(2026, 11, 20))).toBe('MIT_BEFUND');
+      expect(betrieb([okt, y, nt], utc(2026, 11, 20))).toBe('OK');
+      expect(ohneTurnusAm(utc(2026, 11, 20), okt, y, nt)).toBe('MIT_BEFUND');
     });
 
     it('mit Turnus, aber ohne Plan ersetzt eine Zusatzkontrolle die planmäßige nicht', () => {

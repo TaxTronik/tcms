@@ -104,6 +104,7 @@ import {
 } from './rueckrechnung-risiken';
 import { pruefeEingabe as pruefeVertrag } from './eingabe';
 import { gruppiere } from './gruppen';
+import { nachkontrolleAnlass } from './nachkontrolle-label';
 import { zaehleNachweise } from './nachweis-zahl';
 import { offeneUndAbgelehnte, type KontextVorschlag } from './vorschlaege';
 import { auditGrenze, heuteDatum, leseStand, tagesende } from './zeit';
@@ -797,7 +798,10 @@ export function berechne(
   }
 
   // Nachkontrollen der Feststellungen je Durchführung zum Stichtag (gefüllt, sobald alle bekannt sind).
-  const nachkontrollenJe = new Map<string, DurchfuehrungImBetrieb['nachkontrollen'][number][]>();
+  const nachkontrollenJe = new Map<
+    string,
+    { geltende: DurchfuehrungImBetrieb['nachkontrollen'][number][]; eigene: string[] }
+  >();
   const planUnvollstaendig = new Set<string>();
   const alleDurchf: (DurchfuehrungView & {
     periodeVonRaw: Date;
@@ -827,15 +831,16 @@ export function berechne(
         ausgeblendet++;
         continue;
       }
-      const nachkontrollen: DurchfuehrungImBetrieb['nachkontrollen'][number][] = [];
-      nachkontrollenJe.set(d.id, nachkontrollen);
+      const zu = { geltende: [], eigene: [] };
+      nachkontrollenJe.set(d.id, zu);
       const zeit: DurchfuehrungImBetrieb = {
         id: d.id,
         nachtragZuId: d.nachtragZuId,
         angelegtAm: d.createdAt,
         ausserplanmaessig: d.ausserplanmaessig,
         gegengezeichnetVon: d.gegengezeichnetVon,
-        nachkontrollen,
+        nachkontrollen: zu.geltende,
+        eigeneNachkontrollen: zu.eigene,
         periodeVon: d.periodeVon,
         status: d.status,
         periodeBis: d.periodeBis,
@@ -888,17 +893,18 @@ export function berechne(
     }
   }
 
+  const jeAnlass = gruppiere(alleDurchf, (d) => d.anlass ?? '');
   for (const f of programm.feststellungen) {
-    const liste = f.durchfuehrungId && nachkontrollenJe.get(f.durchfuehrungId);
-    if (!liste || f.erfasstAm.getTime() > ende.getTime()) continue;
+    const zu = f.durchfuehrungId && nachkontrollenJe.get(f.durchfuehrungId);
+    if (!zu || f.erfasstAm.getTime() > ende.getTime()) continue;
     const spaetere = nachStand(f.id);
+    const id = nachkontrolleZumStand(f, [...bisStand(f.id), ...spaetere], (x) =>
+      nachkontrollenJe.has(x),
+    );
+    if (id) zu.eigene.push(id);
+    for (const d of jeAnlass.get(nachkontrolleAnlass(f.nummer)) ?? []) zu.eigene.push(d.id);
     if (feststellungsStatusZumStand(f, spaetere, ende) === 'VERWORFEN') continue;
-    liste.push({
-      id: nachkontrolleZumStand(f, [...bisStand(f.id), ...spaetere], (id) =>
-        nachkontrollenJe.has(id),
-      ),
-      massnahmen: massnahmenZurNachkontrolle(f.massnahmen, ende),
-    });
+    zu.geltende.push({ id, massnahmen: massnahmenZurNachkontrolle(f.massnahmen, ende) });
   }
 
   // ---- Risiken (Stand) ----
@@ -1325,8 +1331,8 @@ export function berechne(
   // Zusatz- und Nachkontrollen und für Nachträge gilt das nicht – ein später
   // Nachtrag änderte sonst die Zahlen eines beendeten Zeitraums. Nur planmäßige
   // schließen die Lücke „ohne Durchführung" einer wiederkehrenden Kontrolle
-  // (außerplanmäßige verbessern den Stand nie, `betriebsStand`). Feststellungen
-  // gehen nicht ein; die Zahlen verraten daher nichts Vertrauliches (RT-01).
+  // (mit Turnus verbessern außerplanmäßige den Stand nie, `betriebsStand`).
+  // Feststellungen gehen nicht ein; die Zahlen verraten daher nichts Vertrauliches (RT-01).
   const durchfuehrungen = alleDurchf.map(stripD);
   const ueberfaellig = durchfuehrungen.filter((d) => d.anzeige === 'UEBERFAELLIG').length;
   let zeitraum: TcmsKontext['zeitraum'] = null;

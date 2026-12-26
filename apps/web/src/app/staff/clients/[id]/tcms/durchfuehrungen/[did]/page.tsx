@@ -454,8 +454,8 @@ export default async function Kontrolldurchfuehrung({
             <Icon name="TriangleAlert" />
             <span>
               <strong>Überfällig.</strong> Fälligkeit {fmtDatum(d.faelligAm)} überschritten —
-              Eskalation an {personName(d, d.mandant.berufstraegerId)}. Netto (Betrieb) der
-              verknüpften Risiken steigt, bis die Durchführung nachgeholt ist.
+              Eskalation an {personName(d, d.mandant.berufstraegerId)}. Steht die Kontrolle dadurch
+              auf „überfällig“, entfällt ihr Abschlag im Netto (Betrieb).
             </span>
           </div>
         ) : null}

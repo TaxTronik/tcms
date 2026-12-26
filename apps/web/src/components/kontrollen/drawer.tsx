@@ -180,8 +180,10 @@ export function KontrolleDrawer({
         {k.naechste?.anzeige === 'UEBERFAELLIG' ? (
           <div className="alert-error text-sm" role="alert">
             <strong>Überfällig:</strong> {k.naechste.periodeLabel}, fällig{' '}
-            {fmtDatum(k.naechste.faelligAm)}. Netto (Betrieb) der verknüpften Risiken ohne Abschlag
-            dieser Kontrolle.
+            {fmtDatum(k.naechste.faelligAm)}.
+            {k.betrieb === 'OK'
+              ? null
+              : ' Netto (Betrieb) der verknüpften Risiken ohne Abschlag dieser Kontrolle.'}
           </div>
         ) : null}
         {k.turnusVerstrichenSeit ? (

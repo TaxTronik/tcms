@@ -541,7 +541,7 @@ export function RisikoDrawer({
           <p className="text-11 text-muted">
             Netto (Design): −1 bei mindestens einer Kontrolle mit Designbeurteilung „angemessen“, −2
             bei präventiver und detektiver oder präventiver Schlüsselkontrolle. Netto (Betrieb):
-            Abschlag zählt nur bei letzter fälliger Durchführung ohne Befund und gegengezeichnet.{' '}
+            Abschlag zählt nur bei maßgeblicher Durchführung ohne Befund und gegengezeichnet.{' '}
             {betriebAktiv
               ? 'Für den Risikoappetit gilt Netto (Betrieb).'
               : 'Vor Beginn des Wirksamkeitszeitraums gilt für den Risikoappetit Netto (Design).'}

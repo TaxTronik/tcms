@@ -545,8 +545,14 @@ früheres „ohne Befund“ nur, bis die nächste Durchführung des Turnus über
 Kontrolle auf `betrieb: KEINE` (kein Abschlag im Netto) und nennt `turnusVerstrichenSeit`; das
 Grundelement Programm führt die Zahl als Lücke. Eine Kontrolle mit Turnus, für die nie eine
 planmäßige Durchführung geplant war (etwa nach dem Ende aufgenommen), bleibt ebenso auf `KEINE`, auch
-nach einer Zusatzkontrolle ohne Befund; deren Befund oder Verzug zählt. Nur Kontrollen ohne Turnus und
-ohne frühere planmäßige Durchführung bewertet ihre jüngste ereignisbezogene.
+nach einer Zusatzkontrolle ohne Befund; deren Befund oder Verzug zählt. Ohne Turnus zählt die jüngste
+Prüfung, auch nach einem Wechsel vom Turnus zur Prüfung bei Anlass: Eine spätere ohne Befund löst einen
+Befund (die Feststellung bleibt offen) oder Verzug ab, die Nachkontrolle zu einem Befund diesen aber nur,
+solange sie das Schließen erlaubt. Eine überfällige letzte planmäßige bleibt überfällig, bis sie erledigt
+ist, und ein danach festgestellter Befund bleibt sichtbar, auch der einer älteren Durchführung. Nach der
+Rückkehr zum Turnus zählt wieder die letzte planmäßige: Ihr Befund und ein Befund oder Verzug bei Anlass,
+den nur eine weitere Prüfung bei Anlass abgelöst hatte, gelten dann bis zur nächsten planmäßigen ohne
+Befund. Historische Stichtage rechnen mit dem damaligen Turnus.
 
 **Feststellungen, Ereignisse, Portal-Meldung, Länder-Monitor** (Pfade unter
 `/v1/mandanten/{mandantId}`; Vertrag in `packages/contract/src/bereiche/feststellungen-ereignisse.ts`).

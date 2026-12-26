@@ -50,7 +50,7 @@ import {
 } from '@tcms/contract';
 import { naechsterFeststellungsschritt, p153Abschliessend, p153Erforderlich } from '@tcms/domain';
 import type { Protokoll } from '../../audit';
-import { NACHKONTROLLE_LABEL } from '../../kern/nachkontrolle-label';
+import { nachkontrolleAnlass, NACHKONTROLLE_LABEL } from '../../kern/nachkontrolle-label';
 import { naechsteWiedervorlageNr } from '../../kern/nummern';
 import { heuteDatum } from '../../kern/zeit';
 import {
@@ -616,7 +616,7 @@ export async function legeNachkontrolleAn(
       programmId: f.programmId,
       kontrolleId: e.kontrolleId,
       faelligAm,
-      anlass: `Nachkontrolle ${f.nummer}`,
+      anlass: nachkontrolleAnlass(f.nummer),
       label: NACHKONTROLLE_LABEL,
       zeitpunkt,
     });
@@ -645,7 +645,7 @@ export async function legeNachkontrolleAn(
           programmId: f.programmId,
           detail: {
             kontrolle: d.code,
-            anlass: `Nachkontrolle ${f.nummer}`,
+            anlass: nachkontrolleAnlass(f.nummer),
             faelligAm: e.faelligAm,
           },
         },
