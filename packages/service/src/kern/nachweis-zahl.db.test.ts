@@ -3,11 +3,13 @@
 // Demo-Seed): Lesepfade eines Mandanten und die Neuplanung lesen nur dessen
 // Nachweise, nicht den Bestand der Kanzlei. Gemessen wird ohne Zeit an den
 // Zeilenzugriffen der Transaktion (`pg_stat_xact_user_tables`); ohne Seq Scan,
-// damit nicht die Größe der Testtabelle den Plan bestimmt.
+// damit nicht die Größe der Testtabelle den Plan bestimmt, und mit Statistik:
+// Direkt nach dem Seed kennt der Planer keine, schätzt den Bestand der Kanzlei
+// auf wenige Zeilen und läse ihn ganz (im Betrieb hält Autovacuum sie aktuell).
 // =============================================================================
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { Tx } from '@tcms/db';
+import { erzeugeClient, type Tx } from '@tcms/db';
 import { DEMO_IDS } from '@tcms/db/demo';
 import { DEMODATEN_FRIST_MS, sperreDemodaten } from '../__tests__/demodaten-sperre';
 import { listeKontrollaufgaben } from '../bereiche/durchfuehrung/lesen';
@@ -26,6 +28,16 @@ async function gelesen(tx: Tx): Promise<number> {
     SELECT (seq_tup_read + coalesce(idx_tup_fetch, 0))::int AS n
       FROM pg_stat_xact_user_tables WHERE relname = 'Nachweis'`;
   return z!.n;
+}
+
+/** Statistik der Tabelle erneuern; das darf nur ihr Eigentümer (`DATABASE_OWNER_URL`). */
+async function erneuereStatistik(): Promise<void> {
+  const eigentuemer = erzeugeClient(process.env['DATABASE_OWNER_URL']);
+  try {
+    await eigentuemer.$executeRaw`ANALYZE "Nachweis"`;
+  } finally {
+    await eigentuemer.$disconnect();
+  }
 }
 
 /** Legt `FREMDE` Nachweise beim Mandanten „Beispiel Elektronik“ an, misst `fn` und verwirft alles. */
@@ -70,6 +82,7 @@ describe.skipIf(!AKTIV)('Nachweis-Zählung nur für die geladenen Durchführunge
   let entsperren: (() => Promise<void>) | undefined;
   beforeAll(async () => {
     entsperren = await sperreDemodaten();
+    await erneuereStatistik();
   }, DEMODATEN_FRIST_MS);
   afterAll(async () => {
     await entsperren?.();
