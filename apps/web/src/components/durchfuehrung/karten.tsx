@@ -14,6 +14,7 @@ import type { DurchfuehrungDetail, NachweisZeile, Recht } from '@/server/durchfu
 import type { Ergebnis } from '@/server/ergebnis';
 import { Icon } from '../icon';
 import { Hash, StatusBadge } from '../ui/badges';
+import { DurchfuehrungLink } from './durchfuehrung-link';
 import { EntfernenKnopf, UploadFormular } from './formulare';
 import { fmtGroesse } from './werte';
 import { ohneTitel } from '../namen';
@@ -256,8 +257,9 @@ export function LetzteKarte({ d, href }: { d: DurchfuehrungDetail; href: (id: st
           <div className="p-3 text-sm text-muted">keine früheren Perioden</div>
         ) : null}
         {d.letzte.map((x, i) => (
-          <Link
+          <DurchfuehrungLink
             key={x.id}
+            entfernt={x.entfernt}
             href={href(x.id)}
             className="row-between p-3"
             style={{
@@ -267,7 +269,7 @@ export function LetzteKarte({ d, href }: { d: DurchfuehrungDetail; href: (id: st
           >
             <span className="text-sm">{x.periodeLabel}</span>
             <StatusBadge status={x.anzeige} />
-          </Link>
+          </DurchfuehrungLink>
         ))}
       </div>
     </div>

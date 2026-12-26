@@ -637,7 +637,16 @@ export const DurchfuehrungDetailSchema = z
       ]),
     ),
     risiken: z.array(z.object({ id: z.string(), code: z.string(), titel: z.string() }).strict()),
-    letzte: z.array(DurchfuehrungKurzSchema),
+    /** Bis zu drei frühere Perioden derselben Kontrolle, jüngste zuerst. */
+    letzte: z.array(
+      DurchfuehrungKurzSchema.extend({
+        /**
+         * Nur im historischen Stand `true`: am Stichtag geplant, später durch eine Neuplanung
+         * entfernt (wie im Kontext). `id` ist dann keine Durchführungs-ID.
+         */
+        entfernt: z.boolean(),
+      }),
+    ),
     nachtraege: z.array(DurchfuehrungKurzSchema),
     verlauf: z.array(DurchfuehrungVerlaufSchema),
     /** Personen, die an der Durchführung mitgewirkt haben (dürfen nicht gegenzeichnen). */

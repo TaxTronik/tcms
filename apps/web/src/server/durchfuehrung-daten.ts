@@ -216,7 +216,8 @@ export interface DurchfuehrungDetail {
     | { maskiert: true; id: string; nummer: string; status: string }
   )[];
   risiken: { id: string; code: string; titel: string }[];
-  letzte: DurchfuehrungKurz[];
+  /** `entfernt`: am Stichtag geplant, später durch eine Neuplanung entfernt (keine Detailseite). */
+  letzte: (DurchfuehrungKurz & { entfernt: boolean })[];
   nachtraege: DurchfuehrungKurz[];
   original: { id: string; periodeLabel: string } | null;
   verlauf: VerlaufEintrag[];
@@ -324,7 +325,7 @@ function alsDetail(d: DienstDetail | DienstAufgabe): DurchfuehrungDetail {
           },
     ),
     risiken: kanzlei?.risiken ?? [],
-    letzte: (kanzlei?.letzte ?? []).map(kurz),
+    letzte: kanzlei?.letzte ?? [],
     nachtraege: (kanzlei?.nachtraege ?? []).map(kurz),
     original: d.original,
     verlauf: (kanzlei?.verlauf ?? []).map((v) => ({
