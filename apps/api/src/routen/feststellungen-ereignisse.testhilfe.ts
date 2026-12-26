@@ -27,7 +27,8 @@ export const P = {
   gv: randomUUID(),
   ma: randomUUID(),
 };
-export const FRIST = '2027-06-30';
+/** Künftige Frist: ein halbes Jahr ab heute (der Dienst rechnet mit der echten Uhr). */
+export const FRIST = new Date(Date.now() + 180 * 86_400_000).toISOString().slice(0, 10);
 export const BEGRUENDUNG =
   'Doppelt erfasst, der Sachverhalt ist bereits unter einer anderen Nummer.';
 
