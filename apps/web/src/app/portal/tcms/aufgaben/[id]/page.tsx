@@ -119,7 +119,7 @@ export default async function Kontrollaufgabe({
   const zugewiesen =
     nutzer.id === d.kontrolle.durchfuehrendId || nutzer.id === d.kontrolle.vertretungId;
   const kanzlei = personName(d, d.mandant.berufstraegerId);
-  const editorKey = JSON.stringify([
+  const editorStand = JSON.stringify([
     historisch ? stand.toISOString() : '',
     r.bearbeiten.erlaubt,
     d.schritte,
@@ -343,7 +343,7 @@ export default async function Kontrollaufgabe({
         {/* Hauptspalte */}
         <div className="gc-8 col" style={{ gap: 16 }}>
           <DurchfuehrungEditor
-            key={editorKey}
+            stand={editorStand}
             variante="portal"
             formId={FORM_ID}
             bearbeitbar={bearbeitbar}

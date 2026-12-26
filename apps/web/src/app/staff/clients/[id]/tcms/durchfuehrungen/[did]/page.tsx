@@ -112,7 +112,7 @@ export default async function Kontrolldurchfuehrung({
     ['GEPLANT', 'IN_DURCHFUEHRUNG', 'ZURUECKGEWIESEN'].includes(d.status) &&
     !offenerAntrag;
 
-  const editorKey = JSON.stringify([
+  const editorStand = JSON.stringify([
     seite.standIso,
     ctx.historisch,
     r.bearbeiten.erlaubt && d.status !== 'GEPLANT',
@@ -621,7 +621,7 @@ export default async function Kontrolldurchfuehrung({
         {/* Hauptspalte */}
         <div className="gc-8 col" style={{ gap: 16 }}>
           <DurchfuehrungEditor
-            key={editorKey}
+            stand={editorStand}
             variante="staff"
             formId={FORM_ID}
             bearbeitbar={bearbeitbar}

@@ -20,6 +20,9 @@ import {
 // Bearbeitbar für die durchführende Person, sonst schreibgeschützt. Die
 // Eingaben gehören über das form-Attribut zum EntwurfFormular in der Fußleiste;
 // die Nachweis-Karte (eigenes Upload-Formular) wird als Slot eingesetzt.
+// Ein nachgeladener Stand (`stand`) setzt die Eingaben zurück, ohne den Editor
+// neu zu erzeugen: Sonst ginge eine im Upload-Formular gewählte, noch nicht
+// hochgeladene Datei beim Speichern des Entwurfs verloren.
 // =============================================================================
 
 export interface EditorSchritt {
@@ -34,7 +37,35 @@ const MAX_KOMMENTAR = 4000;
 
 const RAND = '1px solid rgb(var(--border-subtle))';
 
+interface Eingabestand {
+  schritte: EditorSchritt[];
+  kennzahlen: Kennzahl[];
+  werte: Werte;
+  ergebnis: 'OHNE_BEFUND' | 'MIT_BEFUND' | null;
+  ergebnisKommentar: string | null;
+}
+
+/** Eingaben des Editors aus dem geladenen Stand. */
+function anfang({ schritte, kennzahlen, werte, ergebnis, ergebnisKommentar }: Eingabestand) {
+  return {
+    erledigt: schritte.map((s) => s.erledigt),
+    anmerkungen: schritte.map((s) => s.kommentar),
+    eingaben: Object.fromEntries(
+      kennzahlen.filter((k) => !k.differenzAus).map((k) => [k.key, alsEingabe(werte[k.key]?.wert)]),
+    ) as Record<string, string>,
+    bemerkungen: Object.fromEntries(
+      kennzahlen.map((k) => [k.key, werte[k.key]?.bemerkung ?? '']),
+    ) as Record<string, string>,
+    erklaert: Object.fromEntries(
+      kennzahlen.map((k) => [k.key, werte[k.key]?.erklaert ?? false]),
+    ) as Record<string, boolean>,
+    wahl: ergebnis,
+    kommentar: ergebnisKommentar ?? '',
+  };
+}
+
 export function DurchfuehrungEditor({
+  stand,
   variante,
   formId,
   bearbeitbar,
@@ -50,6 +81,8 @@ export function DurchfuehrungEditor({
   ergebnisZusatz,
   minBefund,
 }: {
+  /** Kennung des geladenen Stands; ändert sie sich, gelten wieder die geladenen Angaben. */
+  stand: string;
   variante: 'staff' | 'portal';
   formId: string;
   bearbeitbar: boolean;
@@ -68,20 +101,27 @@ export function DurchfuehrungEditor({
   const sie = variante === 'portal';
   const f = bearbeitbar ? formId : undefined;
   const titel = bearbeitbar ? undefined : (sperrGrund ?? undefined);
-  const [erledigt, setErledigt] = useState(() => schritte.map((s) => s.erledigt));
-  const [eingaben, setEingaben] = useState<Record<string, string>>(() =>
-    Object.fromEntries(
-      kennzahlen.filter((k) => !k.differenzAus).map((k) => [k.key, alsEingabe(werte[k.key]?.wert)]),
-    ),
-  );
-  const [bemerkungen, setBemerkungen] = useState<Record<string, string>>(() =>
-    Object.fromEntries(kennzahlen.map((k) => [k.key, werte[k.key]?.bemerkung ?? ''])),
-  );
-  const [erklaert, setErklaert] = useState<Record<string, boolean>>(() =>
-    Object.fromEntries(kennzahlen.map((k) => [k.key, werte[k.key]?.erklaert ?? false])),
-  );
-  const [wahl, setWahl] = useState(ergebnis);
-  const [kommentar, setKommentar] = useState(ergebnisKommentar ?? '');
+  const geladen = () => anfang({ schritte, kennzahlen, werte, ergebnis, ergebnisKommentar });
+  const [start] = useState(geladen);
+  const [erledigt, setErledigt] = useState(start.erledigt);
+  const [anmerkungen, setAnmerkungen] = useState(start.anmerkungen);
+  const [eingaben, setEingaben] = useState(start.eingaben);
+  const [bemerkungen, setBemerkungen] = useState(start.bemerkungen);
+  const [erklaert, setErklaert] = useState(start.erklaert);
+  const [wahl, setWahl] = useState(start.wahl);
+  const [kommentar, setKommentar] = useState(start.kommentar);
+  const [gezeigt, setGezeigt] = useState(stand);
+  if (gezeigt !== stand) {
+    const neu = geladen();
+    setGezeigt(stand);
+    setErledigt(neu.erledigt);
+    setAnmerkungen(neu.anmerkungen);
+    setEingaben(neu.eingaben);
+    setBemerkungen(neu.bemerkungen);
+    setErklaert(neu.erklaert);
+    setWahl(neu.wahl);
+    setKommentar(neu.kommentar);
+  }
 
   const live: Werte = useMemo(() => {
     const out: Record<string, WertEintrag> = {};
@@ -146,7 +186,10 @@ export function DurchfuehrungEditor({
                 style={{ fontSize: 13, padding: '6px 10px' }}
                 name={`schritt_${i}_kommentar`}
                 form={f}
-                defaultValue={s.kommentar}
+                value={anmerkungen[i] ?? ''}
+                onChange={(e) =>
+                  setAnmerkungen((a) => a.map((x, j) => (j === i ? e.target.value : x)))
+                }
                 placeholder="Anmerkung (optional)"
                 aria-label={`Anmerkung zu Schritt ${i + 1}`}
               />
@@ -204,7 +247,10 @@ export function DurchfuehrungEditor({
                   style={{ fontSize: 12.5, padding: '5px 10px' }}
                   name={`schritt_${i}_kommentar`}
                   form={f}
-                  defaultValue={s.kommentar}
+                  value={anmerkungen[i] ?? ''}
+                  onChange={(e) =>
+                    setAnmerkungen((a) => a.map((x, j) => (j === i ? e.target.value : x)))
+                  }
                   placeholder="Kommentar (optional)"
                   aria-label={`Kommentar zu Schritt ${i + 1}`}
                 />
