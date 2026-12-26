@@ -840,11 +840,19 @@ export const ArbeitskorbAntwortSchema = z
       z
         .object({
           mandant: mandantKurz,
-          art: z.enum(['UEBERSTEUERUNG', 'FREQUENZ', 'VERWERFEN', 'RISIKOFREIGABE', 'ENTFALLEN']),
+          /** VERWERFEN: Feststellung; EREIGNIS_VERWERFEN: Ereignis. */
+          art: z.enum([
+            'UEBERSTEUERUNG',
+            'FREQUENZ',
+            'VERWERFEN',
+            'EREIGNIS_VERWERFEN',
+            'RISIKOFREIGABE',
+            'ENTFALLEN',
+          ]),
           key: text(200),
           /**
            * Objekt, auf das sich die Bestätigung bezieht (Risiko, Kontrolle,
-           * Feststellung; bei ENTFALLEN die Durchführung).
+           * Feststellung, Ereignis; bei ENTFALLEN die Durchführung).
            */
           objektId: objektId.nullable(),
           titel: text(1000),
