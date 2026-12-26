@@ -661,9 +661,10 @@ export const KontextAntwortSchema = z
         fehlendeNachweise: z.number().int(),
         /**
          * Codes wiederkehrender Kontrollen (Turnus ≠ KEIN) ohne jede – auch
-         * geplante – nicht entfallene Durchführung mit Fälligkeit im
-         * Wirksamkeitszeitraum (+ 60 Tage Nachlauf) oder darin endender
-         * Periode; leer, solange der Zeitraum zum Stand nicht begonnen hat
+         * geplante – nicht entfallene planmäßige Durchführung mit Fälligkeit
+         * im Wirksamkeitszeitraum (+ 60 Tage Nachlauf) oder darin endender
+         * Periode; Zusatz- und Nachkontrollen und Nachträge schließen die
+         * Lücke nicht. Leer, solange der Zeitraum zum Stand nicht begonnen hat
          * (Oberfläche: „n. a.").
          */
         ohneDurchfuehrung: z.array(text(50)),

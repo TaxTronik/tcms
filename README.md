@@ -396,11 +396,13 @@ maskierten Inhalt abhängt und geratene Inhalte bestätigen ließe. Die Hashkett
 `POST /v1/audit/pruefen` rechnen über die vollständigen Einträge; die Prüfung gibt keine Inhalte aus.
 
 Der Kontext rechnet die Zahlen der Prüfungsvorbereitung (`zeitraum`, nur mit Wirksamkeitszeitraum):
-Durchführungen zählen, wenn ihre Fälligkeit im Zeitraum liegt (mit 60 Tagen Nachlauf) oder ihre
-Periode darin endet (nachgeplante Perioden werden erst ab dem Tag der Planung fällig); dazu
+Durchführungen zählen, wenn ihre Fälligkeit im Zeitraum liegt (mit 60 Tagen Nachlauf), planmäßige
+auch, wenn ihre Periode darin endet (nachgeplante Perioden werden erst ab dem Tag der Planung fällig);
+für Zusatz- und Nachkontrollen und für Nachträge zählt allein die Fälligkeit. Dazu
 `ohneDurchfuehrung` (Codes wiederkehrender Kontrollen ohne jede – auch geplante – nicht entfallene
-Durchführung; leer, solange der Zeitraum zum Stand nicht begonnen hat), `nachweise` (Nachweise
-abgeschlossener Durchführungen) und `entfallen`. Feststellungen gehen nicht ein.
+planmäßige Durchführung; Zusatzkontrollen und Nachträge schließen die Lücke nicht; leer, solange der
+Zeitraum zum Stand nicht begonnen hat), `nachweise` (Nachweise abgeschlossener Durchführungen) und
+`entfallen`. Feststellungen gehen nicht ein.
 
 Rechte-Kennzeichen für die Oberfläche berechnet der Dienst mit denselben Rechtefunktionen wie die
 Schreiboperationen: Kontext `rechte` (`bearbeiten`, `wuerdigen`) und `mandant.rechte.bearbeiten` (Anker
