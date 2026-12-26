@@ -63,6 +63,16 @@ function sichtbarGenug(t: string, min: number): boolean {
   return sichtbareLaenge(t) >= min;
 }
 
+const ZAHL = new Intl.NumberFormat('de-DE');
+/** Zahl einer Meldung in deutscher Schreibweise („4.000“). */
+export const zahl = (n: number | bigint): string => ZAHL.format(n);
+
+/** Meldungen der Längengrenzen; dieselben Texte nutzt `eingabeMeldung` (`meldung.ts`). */
+export const mindestensZeichen = (min: number | bigint): string =>
+  Number(min) <= 1 ? 'Pflichtfeld.' : `Mindestens ${zahl(min)} Zeichen.`;
+export const hoechstensZeichen = (max: number | bigint): string =>
+  `Höchstens ${zahl(max)} Zeichen.`;
+
 const meldungSichtbar = (min: number) =>
   min > 1 ? `Mindestens ${min} sichtbare Zeichen` : 'Mindestens ein sichtbares Zeichen';
 
@@ -151,7 +161,9 @@ export function mitTextBasis(s: z.ZodString): z.ZodString {
 
 /** Freitext (mehrzeilig): getrimmt, Längengrenzen, mit Basisregel (ohne Steuerzeichen). */
 export function freitext(min: number, max: number) {
-  return mitTextBasis(z.string().trim().min(min).max(max));
+  return mitTextBasis(
+    z.string().trim().min(min, mindestensZeichen(min)).max(max, hoechstensZeichen(max)),
+  );
 }
 
 /** Dateiname: dieselben Zeichen und zusätzlich keine Pfadtrenner (`/`, Backslash). */
@@ -220,8 +232,8 @@ export function einzeilig(min: number, max: number, meldungMin?: string) {
   return z
     .string()
     .trim()
-    .min(min, meldungMin)
-    .max(max)
+    .min(min, meldungMin ?? mindestensZeichen(min))
+    .max(max, hoechstensZeichen(max))
     .refine((s) => !UNZULAESSIGE_ZEICHEN.test(s) && !ZEICHENSTAPEL.test(s), 'Unzulässige Zeichen')
     .refine((s) => sichtbarGenug(s, min), meldungMin ?? meldungSichtbar(min));
 }

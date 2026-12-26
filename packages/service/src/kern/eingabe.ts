@@ -1,4 +1,4 @@
-import { DienstFehler } from '@tcms/contract';
+import { DienstFehler, eingabeMeldung } from '@tcms/contract';
 
 export const EINGABE_UNGUELTIG = 'Eingabe ungültig.';
 
@@ -7,7 +7,10 @@ export const EINGABE_UNGUELTIG = 'Eingabe ungültig.';
  * hängt nicht selbst von zod ab).
  */
 export interface Schema<T> {
-  safeParse(wert: unknown):
+  safeParse(
+    wert: unknown,
+    kontext?: { error: typeof eingabeMeldung },
+  ):
     | { success: true; data: T }
     | {
         success: false;
@@ -15,9 +18,9 @@ export interface Schema<T> {
       };
 }
 
-/** Gruppiert die Feldfehler des Vertragsschemas in ihrer ursprünglichen Reihenfolge. */
+/** Gruppiert die (deutschen) Feldfehler des Vertragsschemas in ihrer ursprünglichen Reihenfolge. */
 export function pruefeEingabe<T>(schema: Schema<T>, eingabe: unknown, fehlergrenze = 50): T {
-  const p = schema.safeParse(eingabe);
+  const p = schema.safeParse(eingabe, { error: eingabeMeldung });
   if (p.success) return p.data;
   const felder: Record<string, string[]> = Object.create(null);
   for (const i of p.error.issues.slice(0, fehlergrenze)) {

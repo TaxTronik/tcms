@@ -125,6 +125,9 @@ für KI-Werkzeuge.
   übernimmt sie als vendorte Kopie; sie importieren deshalb aus diesem Paket nur
   `./json` (`akteur-jws.ts`) und `./basis` (`zeichen.ts`);
   `__tests__/akteur-jws.test.ts` prüft das.
+  Dienst und Dienstkern prüfen Eingaben mit der Fehlerkarte `eingabeMeldung` (`meldung.ts`, je Prüfung
+  mitgegeben, nie als globale Sprache von zod): `felder` einer Antwort sind deutsch, eigene
+  Meldungen am Schema haben Vorrang; `eingabemeldungen.test.ts` prüft jedes Feld des Registers.
   `src/basis.ts` (Subpfad `@tcms/contract/basis`) enthält Regeln ohne jeden Import
   (`sichtbareLaenge`, `FRUEHESTER_TAG`, `FRUEHESTER_MONAT`) und ist das Einzige,
   was Client-Komponenten aus dem Vertrag laden.

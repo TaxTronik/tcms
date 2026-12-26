@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DienstFehler } from '@tcms/contract';
+import { DienstFehler, GegenzeichnungFeststellungSchema } from '@tcms/contract';
 import { pruefeEingabe as durchfuehrung } from '../bereiche/durchfuehrung/lage';
 import { pruefe as feststellungen } from '../bereiche/feststellungen-ereignisse/gemeinsam';
 import { pruefeEingabe as lesepfade } from '../bereiche/lesepfade/hilfen';
@@ -12,6 +12,31 @@ describe('Eingaben an den Servicegrenzen', () => {
     expect(pruefeEingabe({ safeParse: () => ({ success: true, data: 'geprüft' }) }, 'roh')).toBe(
       'geprüft',
     );
+  });
+
+  it('meldet Grenzen und fehlende Felder auf Deutsch', () => {
+    const gueltig = {
+      titel: 'Restsaldo Klarna',
+      sachverhalt: 'Das Clearingkonto weist einen Restsaldo aus.',
+      klasse: 'HINWEIS',
+      schwere: 'GERING',
+      auswirkung: 'UNKLAR',
+      risikoIds: [],
+    };
+    const felder = (aenderung: object) => {
+      try {
+        pruefeEingabe(GegenzeichnungFeststellungSchema, { ...gueltig, ...aenderung });
+        return null;
+      } catch (e) {
+        return (e as DienstFehler).felder;
+      }
+    };
+    expect(felder({})).toBeNull();
+    expect(felder({ sachverhalt: 'a'.repeat(4001), titel: undefined, klasse: 'X' })).toEqual({
+      sachverhalt: ['Höchstens 4.000 Zeichen.'],
+      titel: ['Pflichtfeld.'],
+      klasse: ['Klasse wählen'],
+    });
   });
 
   it.each([

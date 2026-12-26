@@ -401,7 +401,8 @@ Routentabelle weisen mehrdeutige Muster ab).
 
 - Basis `/v1`. JSON, UTF-8. Body höchstens 256 KiB (`413`). Antworten
   `{ ok: true, daten }` bzw. `{ ok: false, fehler: { code, meldung?, felder?, grund?, konflikt? } }`.
-- Codes: `400 UNGUELTIG` (zod, mit `felder`; ebenso Eingaben, die die Datenbank
+- Codes: `400 UNGUELTIG` (zod, mit `felder`: je Pfad deutsche Meldungen,
+  `eingabeMeldung`; ebenso Eingaben, die die Datenbank
   nicht speichern kann – 22021, 22P05, 22P02, 22007, 22008 –, dann ohne `felder`, RT4-T-08),
   `401 NICHT_AUTHENTIFIZIERT`,
   `403 NICHT_BERECHTIGT` (mit fachlichem Grund, z. B. Vier-Augen),

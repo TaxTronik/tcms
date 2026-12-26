@@ -30,6 +30,7 @@ import {
   MAX_BODY_BYTES,
   akteurAusClaims,
   bodySha256,
+  eingabeMeldung,
   parseJsonStrikt,
   pruefeAkteur,
   type Akteur,
@@ -126,6 +127,8 @@ const GRUND_HEADER: Readonly<Record<string, string>> = {
   'cache-control': 'no-store',
   'x-content-type-options': 'nosniff',
 };
+/** Prüfung einer Eingabe: `felder` der Antwort auf Deutsch, eigene Meldungen des Schemas zuerst. */
+const DEUTSCH = { error: eingabeMeldung };
 const JSON_TYP = /^application\/json(?:\s*;\s*charset=utf-8)?$/i;
 const MAX_FELDER = 50;
 const MAX_MELDUNGEN_JE_FELD = 20;
@@ -228,7 +231,7 @@ export function erzeugeApp<Tx = unknown>(deps: AppDeps<Tx>): Hono<{ Bindings: Bi
     if (mandantId !== null) felder.mandantId = mandantId;
 
     // 9. Erst jetzt Pfadparameter (Schema aus dem Register), Query und JSON.
-    route.params?.parse(treffer.params);
+    route.params?.parse(treffer.params, DEUTSCH);
     const query = leseQuery(route, ziel.query);
     const eingabe = leseJson(route, body, c.req.raw.headers.get('content-type'));
 
@@ -483,7 +486,7 @@ function leseQuery<Tx>(route: RoutenEintrag<Tx>, query: string | null): unknown 
     }
     werte.set(name, wert);
   }
-  return route.query.parse(Object.fromEntries(werte));
+  return route.query.parse(Object.fromEntries(werte), DEUTSCH);
 }
 
 function leseJson<Tx>(route: RoutenEintrag<Tx>, body: Uint8Array, typ: string | null): unknown {
@@ -497,7 +500,7 @@ function leseJson<Tx>(route: RoutenEintrag<Tx>, body: Uint8Array, typ: string | 
   }
   const json = parseJsonStrikt(body);
   if (!json.ok) throw new DienstFehler('UNGUELTIG', 'Body ist kein gültiges JSON.');
-  return route.body.parse(json.wert);
+  return route.body.parse(json.wert, DEUTSCH);
 }
 
 async function pingeDatenbank<Tx>(
