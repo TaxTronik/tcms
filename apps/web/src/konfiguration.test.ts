@@ -32,7 +32,9 @@ describe('Sicherheitskopfzeilen', () => {
     expect(kopf).toMatchObject({
       'x-content-type-options': 'nosniff',
       'x-frame-options': 'DENY',
-      'referrer-policy': 'no-referrer',
+      // Nicht `no-referrer`: Der Browser sendete dann `Origin: null`, und Next wiese jedes
+      // Formular mit 500 ab, das vor dem Laden der Skripte abgeschickt wird.
+      'referrer-policy': 'same-origin',
       'cross-origin-opener-policy': 'same-origin',
     });
     expect(kopf['content-security-policy']).toBe(csp(true));

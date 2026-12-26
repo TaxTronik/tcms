@@ -37,13 +37,16 @@ export function csp(entwicklung) {
 
 /**
  * Sicherheitskopfzeilen jeder Antwort. HSTS gehört an den TLS-terminierenden
- * Proxy; die Demo selbst läuft nur über http://127.0.0.1.
+ * Proxy; die Demo selbst läuft nur über http://127.0.0.1. `same-origin` gibt
+ * keine Adresse nach außen; bei `no-referrer` sendete der Browser für ein vor
+ * dem Laden der Skripte abgeschicktes Formular `Origin: null`, und Next wiese
+ * die Action ab.
  */
 export const SICHERHEITS_KOPFZEILEN = [
   { key: 'Content-Security-Policy', value: csp(process.env.NODE_ENV !== 'production') },
   { key: 'X-Content-Type-Options', value: 'nosniff' },
   { key: 'X-Frame-Options', value: 'DENY' },
-  { key: 'Referrer-Policy', value: 'no-referrer' },
+  { key: 'Referrer-Policy', value: 'same-origin' },
   { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), payment=()' },
   { key: 'Cross-Origin-Opener-Policy', value: 'same-origin' },
 ];
