@@ -97,7 +97,10 @@ für KI-Werkzeuge.
   Serialisierungsfehler (40001) oder Eindeutigkeitsverletzung (23505) ergibt
   `KONFLIKT` nur über die eine Abbildung `kern/konflikt.ts`
   (`konfliktSicher`/`alsKonflikt`, SQLSTATE über `konfliktFehlercode` aus
-  `@tcms/db`); kein Bereich prüft Fehlercodes selbst.
+  `@tcms/db`); kein Bereich prüft Fehlercodes selbst. Was eine Operation nicht mit
+  eigener Meldung übersetzt, bilden die Grenzen der Transaktion ab: `imDienst` und
+  `imSystemdienst`, im HTTP-Dienst `alsEndpunktKonflikt` (an Endpunkten mit
+  `konflikte` mit dem Grund `ZWISCHENZEITLICH_GEAENDERT`).
   Reihenfolge: Jede Listenabfrage (`findMany`), jedes `findFirst` ohne
   eindeutiges `where` (Schlüssel mit festen Werten) und jede Listenrelation in
   `include`/`select` trägt ein `orderBy` (fachlich, z. B. Code, Version,
@@ -348,6 +351,7 @@ für KI-Werkzeuge.
   ebenso eine Nachricht, deren gespeicherte Vorlagendaten den Vertrag verletzen (Grund
   `DATEN_UNGUELTIG`, etwa Titel aus der Zeit vor RT4-T-03).
   Abholen, Zustellung und Unzustellbarkeit melden darf ausschließlich der Systemakteur (Stufe 4).
+  Abrufe eines Tenants laufen nacheinander (Sperre `postausgang-abruf`, vor jeder Nachrichtenzeile).
   Der Abruf liefert Codes zuerst, dann die übrigen Nachrichten, jeweils älteste zuerst; `nach` (ID der
   letzten gelesenen Nachricht) setzt dahinter fort. Jede dauerhaft gescheiterte Nachricht ist als
   unzustellbar zu melden, sonst bleibt sie offen (ADR 0001 §7).

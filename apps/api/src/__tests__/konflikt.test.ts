@@ -88,4 +88,46 @@ describe('409 mit Konfliktgrund nach dem Endpunktregister', () => {
     expect(mit.status).toBe(500);
     expect(await json(mit)).toEqual({ ok: false, fehler: { code: 'INTERN' } });
   });
+
+  it('Datenbankkonflikt, den keine Operation abbildet: 409, an Endpunkten mit konflikte mit Grund', async () => {
+    // Fehlerform von Prisma mit adapter-pg: der SQLSTATE steht nur in der Ursache.
+    const dbFehler = (code: string, sqlstate: string) =>
+      Object.assign(new Error('Invalid invocation: Datenbankdetails'), {
+        code,
+        meta: { driverAdapterError: { cause: { originalCode: sqlstate, kind: 'postgres' } } },
+      });
+    for (const [code, sqlstate] of [
+      ['P2039', '40P01'],
+      ['P2010', '40001'],
+      ['P2002', '23505'],
+    ] as const) {
+      wurf = () => {
+        throw dbFehler(code, sqlstate);
+      };
+      const fehler = { code: 'KONFLIKT', meldung: expect.any(String) };
+      const mitGrund = await erteilen();
+      expect(mitGrund.status, sqlstate).toBe(409);
+      const antwort = await json(mitGrund);
+      expect(antwort).toEqual({
+        ok: false,
+        fehler: { ...fehler, konflikt: 'ZWISCHENZEITLICH_GEAENDERT' },
+      });
+      expect(JSON.stringify(antwort)).not.toContain('Datenbankdetails');
+      expect(t.log.at(-1)).toMatchObject({
+        fehler: 'KONFLIKT',
+        dbFehler: sqlstate,
+        konflikt: 'ZWISCHENZEITLICH_GEAENDERT',
+      });
+      const ohneGrund = await kontext();
+      expect(ohneGrund.status, sqlstate).toBe(409);
+      expect(await json(ohneGrund)).toEqual({ ok: false, fehler });
+      expect(t.log.at(-1)).toMatchObject({ fehler: 'KONFLIKT', dbFehler: sqlstate });
+    }
+  });
+
+  it('jeder Endpunkt mit konflikte nennt den Grund eines Datenbankkonflikts', () => {
+    const mit = Object.values(ENDPUNKTE).filter((e) => e.konflikte.length > 0);
+    expect(mit.length).toBeGreaterThan(0);
+    for (const e of mit) expect(e.konflikte, e.name).toContain('ZWISCHENZEITLICH_GEAENDERT');
+  });
 });

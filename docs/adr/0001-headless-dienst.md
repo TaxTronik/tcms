@@ -406,7 +406,9 @@ Routentabelle weisen mehrdeutige Muster ab).
   `401 NICHT_AUTHENTIFIZIERT`,
   `403 NICHT_BERECHTIGT` (mit fachlichem Grund, z. B. Vier-Augen),
   `404 NICHT_GEFUNDEN` (auch fremder Tenant/Mandant), `409 KONFLIKT`
-  (Status hat sich geändert, Doppelentscheidung), `413 ZU_GROSS`,
+  (Status hat sich geändert, Doppelentscheidung; ebenso jede gleichzeitige
+  Änderung, die die Datenbank abweist – Verklemmung 40P01, Serialisierung 40001,
+  verletzte Eindeutigkeit 23505 –, dann ist nichts geändert), `413 ZU_GROSS`,
   `503 ZEITLIMIT` (Zeitlimit der Datenbank – Sperre oder Anweisung, 55P03 bzw.
   57014, keine Verbindung frei oder Transaktionslimit abgelaufen, Abschnitt 4 –,
   ebenso zu viele gleichzeitige Portfolio- oder Arbeitskorb-Anfragen, dann mit

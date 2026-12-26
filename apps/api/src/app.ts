@@ -40,10 +40,11 @@ import {
 import {
   EINGABE_MELDUNG,
   eingabeFehlercode,
+  konfliktFehlercode,
   ZEITLIMIT_MELDUNG,
   zeitlimitFehlercode,
 } from '@tcms/db';
-import { plaetzeVon } from '@tcms/service';
+import { alsEndpunktKonflikt, plaetzeVon } from '@tcms/service';
 import { Hono, type Context } from 'hono';
 import { ZodError } from 'zod';
 import { ClientAbbruch, kuendigtBodyAn, leseBodyRoh, pruefeContentLength } from './body';
@@ -254,10 +255,14 @@ export function erzeugeApp<Tx = unknown>(deps: AppDeps<Tx>): Hono<{ Bindings: Bi
         plaetze,
       );
     };
-    //     Ein 409 trägt genau die Konfliktgründe des Registereintrags (sonst 500).
+    //     Verklemmung, Serialisierungsfehler und verletzte Eindeutigkeit, die keine
+    //     Operation selbst abbildet, sind ein 409 (ins Log nur der SQLSTATE). Ein 409
+    //     trägt genau die Konfliktgründe des Registereintrags (sonst 500).
     const daten = await (route.mandantenListe ? tor.durch(abbruch, laufe) : laufe()).catch(
       (e: unknown) => {
-        throw pruefeKonfliktGrund(route.konflikte, e);
+        const f = alsEndpunktKonflikt(e, route.konflikte);
+        if (f !== e) felder.dbFehler = konfliktFehlercode(e) ?? '';
+        throw pruefeKonfliktGrund(route.konflikte, f);
       },
     );
     return antwort(route.status, { ok: true, daten }, requestId);

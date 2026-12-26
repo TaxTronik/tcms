@@ -289,6 +289,7 @@ function dateien(verzeichnis: string): string[] {
 
 const FREIGABEN = 'packages/service/src/bereiche/programm-beschreibung/freigaben.ts';
 const PORTAL = 'packages/service/src/bereiche/feststellungen-ereignisse/portal.ts';
+const KERN = 'packages/service/src/kern/konflikt.ts';
 const ROUTEN = 'apps/api/src/routen';
 
 /**
@@ -368,6 +369,9 @@ const INVENTAR: Record<string, string[]> = {
     'ZU_VIELE_MELDUNGEN', // Höchstzahl der Meldungen je Person und Stunde erreicht
     'IDEMPOTENZ_ABWEICHUNG', // gleicher Schlüssel, anderer Inhalt (24 h)
     'ZWISCHENZEITLICH_GEAENDERT', // Unique-Verletzung oder Schreibkonflikt der Meldung
+  ],
+  [KERN]: [
+    'ZWISCHENZEITLICH_GEAENDERT', // Datenbankkonflikt, den der HTTP-Dienst für die Operation abbildet
   ],
 };
 
