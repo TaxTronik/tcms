@@ -73,6 +73,11 @@ export interface DurchfuehrungZeit {
    * Spalte entstanden sind (dann gilt die Zurückweisung ab `eingereichtAm`).
    */
   zurueckgewiesenAm: Date | null;
+  /**
+   * Zeitpunkte einer früheren Prüfrunde aus dem Audit: `status` nennt dann nicht, welcher
+   * der beiden Schritte der letzte war.
+   */
+  frueherePruefrunde?: boolean;
   abgeschlossenAm?: Date | null;
   entfallenAm?: Date | null;
 }
@@ -84,10 +89,11 @@ const OFFEN: readonly DurchfuehrungStatus[] = ['GEPLANT', 'IN_DURCHFUEHRUNG', 'Z
  * `stand` = heute. Zustände gelten ab dem Kalendertag (Europe/Berlin) ihres
  * Zeitstempels (`kalendertagVon`).
  *
- * Gespeichert sind nur die letzte Einreichung und die letzte Zurückweisung; der
- * spätere der beiden Schritte bis zum Stichtag zählt. Für Stichtage in früheren
- * Prüfrunden setzt der Dienst deren Zeitpunkte aus dem Audit ein
- * (`pruefrundeZumStand`, kern/rueckrechnung-durchfuehrung.ts).
+ * Gespeichert sind nur die letzte Einreichung und die letzte Zurückweisung. Liegen beide
+ * bis zum Stichtag, nennt der gespeicherte Status den letzten Schritt – nie die Uhrzeit:
+ * Am festen Tag der Demo läuft sie über Mitternacht zurück. Für Stichtage in früheren
+ * Prüfrunden setzt der Dienst deren Zeitpunkte aus dem Audit ein (`pruefrundeZumStand`,
+ * kern/rueckrechnung-durchfuehrung.ts); nur dort zählt der spätere der beiden Schritte.
  */
 export function statusAm(d: DurchfuehrungZeit, stand: Date): AnzeigeStatus {
   const vor = (x: Date | null | undefined) => x != null && !nachTag(x, stand);
@@ -98,11 +104,12 @@ export function statusAm(d: DurchfuehrungZeit, stand: Date): AnzeigeStatus {
   if (d.status !== 'GEPLANT' && d.status !== 'IN_DURCHFUEHRUNG') {
     // Altbestand ohne Zeitpunkt der Zurückweisung: zurückgewiesen ab der Einreichung. Eine
     // eingereichte Durchführung entfällt nur nach einer Zurückweisung.
-    const zurueckAm =
-      d.zurueckgewiesenAm ??
-      (d.status === 'ZURUECKGEWIESEN' || d.status === 'ENTFALLEN' ? d.eingereichtAm : null);
+    const zurueckZuletzt = d.status === 'ZURUECKGEWIESEN' || d.status === 'ENTFALLEN';
+    const zurueckAm = d.zurueckgewiesenAm ?? (zurueckZuletzt ? d.eingereichtAm : null);
     const eingereicht = vor(d.eingereichtAm);
-    if (vor(zurueckAm) && !(eingereicht && d.eingereichtAm! > zurueckAm!))
+    const erneutEingereicht =
+      eingereicht && (d.frueherePruefrunde ? d.eingereichtAm! > zurueckAm! : !zurueckZuletzt);
+    if (vor(zurueckAm) && !erneutEingereicht)
       return nachTag(stand, d.faelligAm) ? 'UEBERFAELLIG' : 'ZURUECKGEWIESEN';
     if (eingereicht) return 'ZUR_GEGENZEICHNUNG';
   }

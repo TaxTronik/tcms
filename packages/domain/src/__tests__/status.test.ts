@@ -131,11 +131,32 @@ describe('Abgeleiteter Status nach Zurückweisung', () => {
   });
   it('erneut eingereicht in einer früheren Prüfrunde: der spätere Schritt zählt', () => {
     // Zeitpunkte der zweiten Runde (aus dem Audit), die Zeile ist heute wieder zurückgewiesen.
-    const runde = { eingereichtAm: new Date('2026-10-13T09:00:00Z'), faelligAm: utc(2026, 10, 31) };
+    const runde = {
+      eingereichtAm: new Date('2026-10-13T09:00:00Z'),
+      faelligAm: utc(2026, 10, 31),
+      frueherePruefrunde: true,
+    };
     for (const status of ['ZURUECKGEWIESEN', 'ENTFALLEN', 'OHNE_BEFUND'] as const) {
       const d = { ...zurueck, ...runde, status, entfallenAm: null };
       expect(statusAm(d, utc(2026, 10, 12))).toBe('ZURUECKGEWIESEN');
       expect(statusAm(d, utc(2026, 10, 14))).toBe('ZUR_GEGENZEICHNUNG');
+    }
+  });
+  it('beide Schritte an einem stehenden Demotag: der Status zählt, nicht die Uhrzeit', () => {
+    // Abends eingereicht, am nächsten Morgen zurückgewiesen, bei gleichem Demotag.
+    const morgens = new Date('2026-10-12T07:00:00Z');
+    const abends = new Date('2026-10-12T19:00:00Z');
+    const d = { ...zurueck, faelligAm: utc(2026, 10, 31) };
+    for (const [eingereichtAm, zurueckgewiesenAm] of [
+      [abends, morgens],
+      [morgens, abends],
+      [morgens, morgens],
+    ] as const) {
+      const zeiten = { ...d, eingereichtAm, zurueckgewiesenAm };
+      const am = (status: 'ZURUECKGEWIESEN' | 'ZUR_GEGENZEICHNUNG') =>
+        statusAm({ ...zeiten, status }, utc(2026, 10, 12));
+      expect(am('ZURUECKGEWIESEN')).toBe('ZURUECKGEWIESEN');
+      expect(am('ZUR_GEGENZEICHNUNG')).toBe('ZUR_GEGENZEICHNUNG');
     }
   });
   it('nach der Zurückweisung entfallen: davor zur Gegenzeichnung bzw. zurückgewiesen', () => {

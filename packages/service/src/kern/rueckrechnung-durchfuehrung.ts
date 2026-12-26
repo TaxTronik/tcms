@@ -52,7 +52,7 @@ export function pruefrundeZumStand<D extends MitPruefrunde>(
   d: D,
   schritte: readonly Pruefschritt[],
   ende: Date,
-): D {
+): D & { frueherePruefrunde?: boolean } {
   if (!ueberschreibbar(d, ende)) return d;
   const letzter = (aktion: (typeof PRUEFSCHRITTE)[number]) =>
     schritte.filter((s) => s.aktion === aktion).at(-1);
@@ -63,13 +63,19 @@ export function pruefrundeZumStand<D extends MitPruefrunde>(
   const pruefrunde = schritte.filter((s) => [eingereicht, zurueck, bestaetigt].includes(s));
   return {
     ...d,
+    // Aus dem Audit eingesetzte Zeitpunkte: Der Status der Zeile gehört zu einer späteren Runde.
+    frueherePruefrunde: !bis(d.eingereichtAm, ende) || !bis(d.zurueckgewiesenAm, ende),
     eingereichtAm: bis(d.eingereichtAm, ende)
       ? d.eingereichtAm
       : (eingereicht?.at ?? d.eingereichtAm),
     zurueckgewiesenAm: bis(d.zurueckgewiesenAm, ende)
       ? d.zurueckgewiesenAm
       : (zurueck?.at ?? d.zurueckgewiesenAm),
-    durchgefuehrtVon: durch?.actorId ?? d.durchgefuehrtVon,
+    // Person und Zeitpunkt aus derselben Quelle: Um Mitternacht kann der Schritt am Stichtag
+    // liegen, sein später geschriebener Audit-Eintrag schon am nächsten Tag.
+    durchgefuehrtVon: bis(d.eingereichtAm, ende)
+      ? d.durchgefuehrtVon
+      : (durch?.actorId ?? d.durchgefuehrtVon),
     // Nur eine Bestätigung aus der laufenden Prüfrunde: nach ihr kein weiterer Schritt.
     mandantBestaetigtVon:
       bestaetigt && pruefrunde.at(-1) === bestaetigt ? bestaetigt.actorId : null,
@@ -84,7 +90,7 @@ export async function pruefrundenZumStand<D extends MitPruefrunde>(
   tx: Tx,
   liste: readonly D[],
   zeit: { historisch: boolean; ende: Date },
-): Promise<D[]> {
+): Promise<(D & { frueherePruefrunde?: boolean })[]> {
   const ids = zeit.historisch
     ? liste.filter((d) => ueberschreibbar(d, zeit.ende)).map((d) => d.id)
     : [];
