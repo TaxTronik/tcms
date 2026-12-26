@@ -48,7 +48,7 @@ import {
   type NachrichtZweck,
   type OffeneNachricht,
 } from '@tcms/contract';
-import type { Freigabe, Prisma, Tx } from '@tcms/db';
+import { tenantSperre, type Freigabe, type Prisma, type Tx } from '@tcms/db';
 import type { z } from 'zod';
 import { mitAudit, type Protokoll } from '../../audit';
 import type { SystemKontext } from '../../kontext';
@@ -361,7 +361,13 @@ export async function ladeOffeneNachrichten(
   const e = pruefeEingabe(NachrichtenOffenEingabeSchema, eingabe);
   const schluessel = brauchtCodeSchluessel(ctx.codes);
   const limit = e.limit ?? STANDARD_NACHRICHTEN_LIMIT;
-  // Codefristen laufen auf echter Zeit, nie auf einer fachlichen Uhr (AGENTS.md).
+  // Abrufe eines Tenants laufen nacheinander: Jeder sperrt viele Nachrichten, und die
+  // Datenbank nimmt diese Sperren in der Reihenfolge ihres Plans – zwei Abrufe
+  // verklemmten sich sonst. Meldungen zu einer Nachricht sperren nur deren Zeile und
+  // brauchen diese Sperre nicht.
+  await tenantSperre(ctx.tx, 'postausgang-abruf');
+  // Codefristen laufen auf echter Zeit, nie auf einer fachlichen Uhr (AGENTS.md); erst
+  // nach der Sperre, sonst gälte ein in der Wartezeit abgelaufener Code noch.
   const jetzt = new Date();
   const nach = e.nach ? await cursorVon(ctx.tx, e.nach) : null;
   // Offen: weder zugestellt noch unzustellbar gemeldet noch verworfen.
@@ -386,12 +392,8 @@ export async function ladeOffeneNachrichten(
   ): Promise<void> {
     if (liste.length === 0) return;
     for (const v of liste) ausgeschlossen.add(v.id);
-    // Bedingt: Eine gleichzeitige Zustellung oder ein anderer Abruf verwirft nicht doppelt;
-    // protokolliert wird nur, was diese Anweisung tatsächlich verworfen hat. Die
-    // Zeilensperren nimmt die Anweisung in Planreihenfolge; zwei gleichzeitige Abrufe
-    // mit sehr unterschiedlichen Listen könnten sich theoretisch verklemmen. Dann bricht
-    // PostgreSQL einen davon ab (40P01, Rollback ohne Wirkung), und die kanzleikonsole
-    // ruft im nächsten Lauf erneut ab.
+    // Bedingt: Eine gleichzeitige Meldung der Zustellung bleibt bestehen; protokolliert
+    // wird nur, was diese Anweisung tatsächlich verworfen hat.
     const verworfen = new Set(
       (
         await ctx.tx.nachricht.updateManyAndReturn({
