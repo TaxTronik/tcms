@@ -366,17 +366,22 @@ Im Audit steht er als `System: <nam>` mit `detail.systemakteur: true`.
 **Endpunkte Lesepfade und Verwaltung** (Rechte prüft `packages/service`; Personen nur als IDs, Namen
 und Zuständigkeit ergänzt die kanzleikonsole):
 
-| Methode | Pfad                                                         | Recht                                                                                                 |
-| ------- | ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
-| GET     | `/v1/mandanten/:mandantId/kontext?stand=`                    | Kanzleiperson mit `cli`; vertrauliche Feststellungen maskiert (RT-01)                                 |
-| POST    | `/v1/portfolio`                                              | Kanzleiperson; Body `{ mandantIds, bt?, hb? }` (≤ 5 000 je Liste, ≤ 6 700 zusammen, ADR §3.3)         |
-| POST    | `/v1/arbeitskorb`                                            | wie Portfolio; Zuständigkeit nur aus `bt`/`hb` der Liste; `vierAugen` nennt nur entscheidbare Anträge |
-| GET     | `/v1/mandanten/:mandantId/portal/uebersicht`                 | Mandantenkontakt mit aktiver Rolle (`portal: true`)                                                   |
-| PUT     | `/v1/mandanten/:mandantId`                                   | `kannBearbeiten`; Anker anlegen/aktualisieren, auditiert                                              |
-| GET     | `/v1/mandanten/:mandantId/kontakte`                          | Kanzleiperson mit `cli`; `rechte.bearbeiten` wie PUT                                                  |
-| PUT     | `/v1/mandanten/:mandantId/kontakte`                          | `kannBearbeiten`; Rollen eines Kontakts setzen/deaktivieren, auditiert                                |
-| GET     | `/v1/audit?programmId=&mandantId=&aktion=&nach=&vor=&limit=` | Admin/Partner; höchstens 500 je Seite; Cursor = Position `pos`; Vertrauliches lesbar (§ 5, tcms-s12)  |
-| POST    | `/v1/audit/pruefen`                                          | Admin/Partner; Kette seitenweise, Zeitbudget 20 s, Fortsetzung `ab`                                   |
+| Methode | Pfad                                                         | Recht                                                                                                |
+| ------- | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
+| GET     | `/v1/mandanten/:mandantId/kontext?stand=`                    | Kanzleiperson mit `cli`; vertrauliche Feststellungen maskiert (RT-01)                                |
+| POST    | `/v1/portfolio`                                              | Kanzleiperson; Body `{ mandantIds, bt?, hb? }` (≤ 5 000 je Liste, ≤ 6 700 zusammen, ADR §3.3)        |
+| POST    | `/v1/arbeitskorb`                                            | wie Portfolio; Zuständigkeit nur aus `bt`/`hb` der Liste                                             |
+| GET     | `/v1/mandanten/:mandantId/portal/uebersicht`                 | Mandantenkontakt mit aktiver Rolle (`portal: true`)                                                  |
+| PUT     | `/v1/mandanten/:mandantId`                                   | `kannBearbeiten`; Anker anlegen/aktualisieren, auditiert                                             |
+| GET     | `/v1/mandanten/:mandantId/kontakte`                          | Kanzleiperson mit `cli`; `rechte.bearbeiten` wie PUT                                                 |
+| PUT     | `/v1/mandanten/:mandantId/kontakte`                          | `kannBearbeiten`; Rollen eines Kontakts setzen/deaktivieren, auditiert                               |
+| GET     | `/v1/audit?programmId=&mandantId=&aktion=&nach=&vor=&limit=` | Admin/Partner; höchstens 500 je Seite; Cursor = Position `pos`; Vertrauliches lesbar (§ 5, tcms-s12) |
+| POST    | `/v1/audit/pruefen`                                          | Admin/Partner; Kette seitenweise, Zeitbudget 20 s, Fortsetzung `ab`                                  |
+
+Im Arbeitskorb nennt `vierAugen` das Verwerfen eines Ereignisses (`EREIGNIS_VERWERFEN`) nur, wenn die
+Person es jetzt bestätigen kann. Das Verwerfen einer Feststellung (`VERWERFEN`) steht dort für jede zweite
+zuständige Person mit Bearbeitungsrecht, auch wenn die Bestätigung zusätzlich `kannWuerdigen` verlangt
+(Auswirkung nicht „NEIN“) und der Dienst sie dann mit `403 WUERDIGEN` ablehnt.
 
 Der Filter `mandantId` des Audits nimmt alle Einträge des Mandanten auf, auch solche ohne Programm: zum
 Mandantenanker, mit `detail.mandantId` (z. B. Kontaktrollen vor dem Einrichten) und zu Nachrichten an den
