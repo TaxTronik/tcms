@@ -50,7 +50,7 @@ import {
   type VorbelegteZustaendigkeit,
   type VorbelegungsRollen,
 } from '../../kern/kontroll-vorlage';
-import { geplanteDurchfuehrung, planungsBeginn } from '../../kern/planung';
+import { geplanteDurchfuehrung, MAX_ZEITRAUM_TAGE, planungsBeginn } from '../../kern/planung';
 import {
   istKanzleiPerson,
   pruefeZustaendigkeit,
@@ -227,6 +227,11 @@ export function berechnePlan(e: SetupEntwurf, u: AufbauUmfeld): AufbauPlan {
   const bis = leseKalendertag(e.zeitraum.wirksamBis);
   const zeitraum =
     stichtag && ab && bis && bis.getTime() > ab.getTime() ? { stichtag, ab, bis } : null;
+  // Ein Entwurf ist auch mit überlangem Zeitraum speicherbar, und jedes Lesen rechnet den Plan:
+  // Bis zum Jahr 9999 blockierten Hunderttausende Perioden den Dienst. Oberhalb der Grenze aus
+  // `pruefeSchritt1` nennt deren Meldung den Grund, Perioden entstehen keine.
+  const planbar =
+    zeitraum && zeitraum.bis.getTime() <= addTage(zeitraum.ab, MAX_ZEITRAUM_TAGE).getTime();
   const turnus = e.zeitraum.erklaerungsTurnus as Turnus;
 
   const kontrollen: AufbauPlanKontrolle[] = [];
@@ -245,7 +250,7 @@ export function berechnePlan(e: SetupEntwurf, u: AufbauUmfeld): AufbauPlan {
       primaer: ableitung.quelle?.code ?? verknuepft[0] ?? null,
       ableitung,
       zust: zustaendigkeitAus(kat, e.kontrollen[kat.code], u, r),
-      perioden: zeitraum
+      perioden: planbar
         ? perioden(ableitung.effektiv.turnus, planungsBeginn(zeitraum.ab), zeitraum.bis)
         : [],
     });

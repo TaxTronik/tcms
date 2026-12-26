@@ -8,6 +8,7 @@ import {
   statusAm,
   turnusVerstrichenSeit,
   utc,
+  type Turnus,
 } from '../index';
 
 const basis = {
@@ -18,6 +19,8 @@ const basis = {
 };
 
 const planmaessig = { ausserplanmaessig: false, nachkontrollen: [], gegengezeichnetVon: 'pruefer' };
+/** Plan einer monatlichen Kontrolle, deren Turnus nicht verstrichen ist. */
+const MONATLICH = { turnus: 'MONATLICH', verstrichen: false } as const;
 
 describe('Abgeleiteter Status einer Durchführung', () => {
   it('geplant → fällig → überfällig nach Datum', () => {
@@ -172,8 +175,8 @@ describe('Abgeleiteter Status nach Zurückweisung', () => {
       ...planmaessig,
       angelegtAm: utc(2026, 7, 1),
     };
-    expect(betriebsStand([aug, sep], utc(2026, 10, 11))).toBe('OK');
-    expect(betriebsStand([aug, sep], utc(2026, 10, 12))).toBe('UEBERFAELLIG');
+    expect(betriebsStand([aug, sep], utc(2026, 10, 11), MONATLICH)).toBe('OK');
+    expect(betriebsStand([aug, sep], utc(2026, 10, 12), MONATLICH)).toBe('UEBERFAELLIG');
   });
 });
 
@@ -199,9 +202,9 @@ describe('Betriebsstand einer Kontrolle', () => {
       angelegtAm: utc(2026, 7, 1),
       status: 'GEPLANT' as const,
     };
-    expect(betriebsStand([aug, sep], utc(2026, 10, 5))).toBe('OK');
-    expect(betriebsStand([aug, sep], utc(2026, 10, 16))).toBe('UEBERFAELLIG');
-    expect(betriebsStand([], utc(2026, 10, 16))).toBe('KEINE');
+    expect(betriebsStand([aug, sep], utc(2026, 10, 5), MONATLICH)).toBe('OK');
+    expect(betriebsStand([aug, sep], utc(2026, 10, 16), MONATLICH)).toBe('UEBERFAELLIG');
+    expect(betriebsStand([], utc(2026, 10, 16), MONATLICH)).toBe('KEINE');
   });
 
   // September ohne Befund abgeschlossen, danach Nachtrag derselben Periode.
@@ -230,10 +233,10 @@ describe('Betriebsstand einer Kontrolle', () => {
   };
 
   it('ein Nachtrag mit Befund geht vor sein Original – unabhängig von der Eingabereihenfolge', () => {
-    expect(betriebsStand([original, nachtrag], utc(2026, 10, 28))).toBe('MIT_BEFUND');
-    expect(betriebsStand([nachtrag, original], utc(2026, 10, 28))).toBe('MIT_BEFUND');
+    expect(betriebsStand([original, nachtrag], utc(2026, 10, 28), MONATLICH)).toBe('MIT_BEFUND');
+    expect(betriebsStand([nachtrag, original], utc(2026, 10, 28), MONATLICH)).toBe('MIT_BEFUND');
     // Vor dem Abschluss des Nachtrags gilt das Original.
-    expect(betriebsStand([original, nachtrag], utc(2026, 10, 21))).toBe('OK');
+    expect(betriebsStand([original, nachtrag], utc(2026, 10, 21), MONATLICH)).toBe('OK');
   });
 
   it('ein überfälliger Nachtrag wirkt wie jede überfällige Durchführung', () => {
@@ -243,14 +246,14 @@ describe('Betriebsstand einer Kontrolle', () => {
       eingereichtAm: null,
       abgeschlossenAm: null,
     };
-    expect(betriebsStand([original, offen], utc(2026, 11, 4))).toBe('UEBERFAELLIG');
-    expect(betriebsStand([offen, original], utc(2026, 11, 4))).toBe('UEBERFAELLIG');
+    expect(betriebsStand([original, offen], utc(2026, 11, 4), MONATLICH)).toBe('UEBERFAELLIG');
+    expect(betriebsStand([offen, original], utc(2026, 11, 4), MONATLICH)).toBe('UEBERFAELLIG');
   });
 
   it('der Nachtrag geht vor, auch wenn sein Anlagezeitpunkt älter erscheint (andere Uhr)', () => {
     const frueh = { ...nachtrag, angelegtAm: new Date('2026-07-01T08:00:00Z') };
-    expect(betriebsStand([original, frueh], utc(2026, 10, 28))).toBe('MIT_BEFUND');
-    expect(betriebsStand([frueh, original], utc(2026, 10, 28))).toBe('MIT_BEFUND');
+    expect(betriebsStand([original, frueh], utc(2026, 10, 28), MONATLICH)).toBe('MIT_BEFUND');
+    expect(betriebsStand([frueh, original], utc(2026, 10, 28), MONATLICH)).toBe('MIT_BEFUND');
   });
 
   it('Nachtrag zum Nachtrag: die letzte Korrektur zählt', () => {
@@ -266,7 +269,7 @@ describe('Betriebsstand einer Kontrolle', () => {
       [zweiter, nachtrag, original],
       [nachtrag, zweiter, original],
     ]) {
-      expect(betriebsStand(xs, utc(2026, 10, 28))).toBe('OK');
+      expect(betriebsStand(xs, utc(2026, 10, 28), MONATLICH)).toBe('OK');
     }
   });
 
@@ -279,12 +282,12 @@ describe('Betriebsstand einer Kontrolle', () => {
       nachtragZuId: null,
       angelegtAm: original.angelegtAm,
     };
-    expect(betriebsStand([a, b], utc(2026, 10, 28))).toBe('MIT_BEFUND');
-    expect(betriebsStand([b, a], utc(2026, 10, 28))).toBe('MIT_BEFUND');
+    expect(betriebsStand([a, b], utc(2026, 10, 28), MONATLICH)).toBe('MIT_BEFUND');
+    expect(betriebsStand([b, a], utc(2026, 10, 28), MONATLICH)).toBe('MIT_BEFUND');
     // Später angelegt geht vor.
     const spaeter = { ...a, angelegtAm: new Date('2026-09-02T08:00:00Z') };
-    expect(betriebsStand([spaeter, b], utc(2026, 10, 28))).toBe('OK');
-    expect(betriebsStand([b, spaeter], utc(2026, 10, 28))).toBe('OK');
+    expect(betriebsStand([spaeter, b], utc(2026, 10, 28), MONATLICH)).toBe('OK');
+    expect(betriebsStand([b, spaeter], utc(2026, 10, 28), MONATLICH)).toBe('OK');
   });
 
   describe('planmäßige und außerplanmäßige Durchführungen getrennt (Befund 2)', () => {
@@ -327,10 +330,12 @@ describe('Betriebsstand einer Kontrolle', () => {
     const betrieb = (
       xs: Parameters<typeof betriebsStand>[0],
       am: Date,
-      alle?: Parameters<typeof betriebsStand>[2],
+      alle?: Parameters<typeof betriebsStand>[3],
+      turnus: Turnus = 'MONATLICH',
     ) => {
-      const a = betriebsStand(xs, am, alle);
-      expect(betriebsStand([...xs].reverse(), am, alle)).toBe(a);
+      const plan = { ...MONATLICH, turnus };
+      const a = betriebsStand(xs, am, plan, alle);
+      expect(betriebsStand([...xs].reverse(), am, plan, alle)).toBe(a);
       return a;
     };
 
@@ -446,24 +451,42 @@ describe('Betriebsstand einer Kontrolle', () => {
     it('nur ereignisbezogene Kontrolle: maßgeblich ist die jüngste Durchführung', () => {
       const a = zusatz('a', utc(2026, 9, 1), 'OHNE_BEFUND');
       const b = { ...zusatz('b', utc(2026, 10, 1), 'MIT_BEFUND'), nachkontrollen: [nach('nk')] };
-      expect(betrieb([a], utc(2026, 9, 5))).toBe('OK');
-      expect(betrieb([a, b], utc(2026, 10, 5))).toBe('MIT_BEFUND');
-      expect(
-        betrieb([a, b, zusatz('nk', utc(2026, 10, 8), 'OHNE_BEFUND')], utc(2026, 10, 12)),
-      ).toBe('OK');
-      expect(betrieb([a, b, zusatz('c', utc(2026, 11, 1))], utc(2026, 11, 20))).toBe(
+      const nk = zusatz('nk', utc(2026, 10, 8), 'OHNE_BEFUND');
+      const nurEreignis = (xs: Parameters<typeof betriebsStand>[0], am: Date) =>
+        betrieb(xs, am, undefined, 'KEIN');
+      expect(nurEreignis([a], utc(2026, 9, 5))).toBe('OK');
+      expect(nurEreignis([a, b], utc(2026, 10, 5))).toBe('MIT_BEFUND');
+      expect(nurEreignis([a, b, nk], utc(2026, 10, 12))).toBe('OK');
+      expect(nurEreignis([a, b, zusatz('c', utc(2026, 11, 1))], utc(2026, 11, 20))).toBe(
         'UEBERFAELLIG',
       );
-      expect(betrieb([], utc(2026, 11, 20))).toBe('KEINE');
+      expect(nurEreignis([], utc(2026, 11, 20))).toBe('KEINE');
+    });
+
+    it('mit Turnus, aber ohne Plan ersetzt eine Zusatzkontrolle die planmäßige nicht', () => {
+      const a = zusatz('a', utc(2026, 9, 1), 'OHNE_BEFUND');
+      const b = { ...zusatz('b', utc(2026, 10, 1), 'MIT_BEFUND'), nachkontrollen: [nach('nk')] };
+      const nk = zusatz('nk', utc(2026, 10, 8), 'OHNE_BEFUND');
+      expect(betrieb([a], utc(2026, 9, 5))).toBe('KEINE');
+      expect(betrieb([a], utc(2028, 9, 5))).toBe('KEINE');
+      // Befund und Verzug bleiben sichtbar, auch neben einer späteren ohne Befund.
+      expect(betrieb([a, b], utc(2026, 10, 5))).toBe('MIT_BEFUND');
+      expect(betrieb([b, zusatz('c', utc(2026, 11, 1), 'OHNE_BEFUND')], utc(2026, 11, 5))).toBe(
+        'MIT_BEFUND',
+      );
+      expect(betrieb([a, zusatz('c', utc(2026, 11, 1))], utc(2026, 11, 20))).toBe('UEBERFAELLIG');
+      // Nachkontrolliert ist der Befund aufgehoben, die planmäßige Durchführung fehlt weiter.
+      expect(betrieb([a, b, nk], utc(2026, 10, 12))).toBe('KEINE');
     });
 
     it('verstrichener Turnus: ein früheres „ohne Befund“ trägt nicht mehr, ein Befund bleibt (Befund 19)', () => {
       const am = utc(2027, 6, 30);
+      const verstrichen = { ...MONATLICH, verstrichen: true };
       const ok = [monat(12, 'OHNE_BEFUND', utc(2027, 1, 5))];
-      expect(betriebsStand(ok, am, ok, false)).toBe('OK');
-      expect(betriebsStand(ok, am, ok, true)).toBe('KEINE');
+      expect(betriebsStand(ok, am, MONATLICH)).toBe('OK');
+      expect(betriebsStand(ok, am, verstrichen)).toBe('KEINE');
       const befund = [monat(12, 'MIT_BEFUND', utc(2027, 1, 5))];
-      expect(betriebsStand(befund, am, befund, true)).toBe('MIT_BEFUND');
+      expect(betriebsStand(befund, am, verstrichen)).toBe('MIT_BEFUND');
     });
   });
 

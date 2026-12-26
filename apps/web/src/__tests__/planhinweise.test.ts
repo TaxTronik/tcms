@@ -164,10 +164,38 @@ describe('Turnus verstrichen', () => {
   });
 
   it('ohne verstrichenen Turnus kein Hinweis', async () => {
-    setze({});
+    setze({}, [durchfuehrung({})]);
     const seite = await html(Kontrollmatrix, { kontrolle: 'k1' });
     expect(seite).not.toContain('Turnus verstrichen');
     expect(seite).not.toContain(FORTSETZEN);
+  });
+});
+
+describe('Turnus ohne planmäßige Durchführung', () => {
+  const OHNE_PLAN = 'Ohne planmäßige Durchführung';
+  const zusatz = durchfuehrung({ ausserplanmaessig: true, anzeige: 'OHNE_BEFUND' });
+
+  it.each(ANSICHTEN)('nennt Kontrolle, Folge und Fortsetzung: %o', async (sp) => {
+    for (const d of [[], [zusatz]]) {
+      setze({}, d);
+      const seite = await html(Kontrollmatrix, sp);
+      expect(seite).toContain(`${OHNE_PLAN} (1)`);
+      expect(seite).toContain(FORTSETZEN);
+      const detail = await html(Kontrollmatrix, { ...sp, kontrolle: 'k1' });
+      expect(detail).toContain(`<strong>${OHNE_PLAN}:</strong>`);
+    }
+  });
+
+  it('nicht ohne Turnus, vor dem Zeitraum oder bei unvollständigem Plan im Rückblick', async () => {
+    const ohne = async () =>
+      expect(await html(Kontrollmatrix, { kontrolle: 'k1' })).not.toContain(OHNE_PLAN);
+    setze({ frequenz: { turnus: 'KEIN', anlass: true } }, [zusatz]);
+    await ohne();
+    setze({ planUnvollstaendig: true }, [], true);
+    await ohne();
+    setze({});
+    zustand.ctx['programm'] = { erklaerungsTurnus: 'MONATLICH', wirksamAb: null, wirksamBis: null };
+    await ohne();
   });
 });
 

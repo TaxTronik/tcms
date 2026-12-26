@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { sichtbareLaenge } from '@tcms/contract/basis';
 import {
   ABSCHNITTE,
   abschnittHatText,
@@ -122,7 +123,7 @@ export default async function BeschreibungSeite({ params, searchParams }: Mandan
     ? { modus: 'snapshot', stand: v.snapshot!.stand ?? null, satz: v.snapshot!.bausteine ?? null }
     : { modus: 'live', stand: seite.standIso, satz: daten.bausteine! };
   const hashOk = v.snapshotGeprueft;
-  const luecken = abschnitte.filter((a) => !abschnittHatText(a));
+  const luecken = abschnitte.filter((a) => !abschnittHatText(a, sichtbareLaenge));
   const abschnitt = abschnitte.find((a) => a.key === vorlage.key)!;
 
   const href = (o: { version?: string; abschnitt?: string; bearbeiten?: boolean }) => {
@@ -235,7 +236,7 @@ export default async function BeschreibungSeite({ params, searchParams }: Mandan
           <nav aria-label="Gliederung der CMS-Beschreibung">
             {ABSCHNITTE.map((a) => {
               const ab = abschnitte.find((x) => x.key === a.key)!;
-              const luecke = !abschnittHatText(ab);
+              const luecke = !abschnittHatText(ab, sichtbareLaenge);
               const aktiv = !gesamt && a.key === vorlage.key;
               return (
                 <div key={a.key}>

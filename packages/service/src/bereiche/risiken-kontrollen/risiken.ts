@@ -184,14 +184,46 @@ async function sperreBetroffeneEreignisse(
  * Sperrt offene Risikoakzeptanzen des Risikos (Freigabe vor Risiko, Kopf von
  * `gemeinsam.ts`), damit die Neubewertung eine überholte Anforderung
  * zurückziehen kann, ohne gegen ein gleichzeitiges Erteilen zu laufen.
+ * Liefert die gesperrten Freigabe-IDs.
  */
-async function sperreOffeneAkzeptanzen(tx: Tx, mandantId: string, risikoId: string) {
+async function sperreOffeneAkzeptanzen(
+  tx: Tx,
+  mandantId: string,
+  risikoId: string,
+): Promise<string[]> {
   const programm = await programmDes(tx, mandantId);
-  await tx.$queryRaw`
+  const gesperrt = await tx.$queryRaw<{ id: string }[]>`
     SELECT "id" FROM "Freigabe"
     WHERE "programmId" = ${programm.id} AND "art" = 'RISIKOAKZEPTANZ'
       AND "refId" = ${risikoId} AND "status" = 'OFFEN'
     ORDER BY "id" FOR NO KEY UPDATE`;
+  return gesperrt.map((z) => z.id);
+}
+
+/**
+ * Unter der Risikosperre: Jede offene Risikoakzeptanz ist schon gesperrt. Eine,
+ * die entstand, während die Neubewertung auf das Risiko wartete, ist es nicht;
+ * sie jetzt zu ändern, sperrte Freigabe nach Risiko und verklemmte sich mit der
+ * nächsten Neubewertung. Wer neu lädt, sieht sie und zieht sie bewusst zurück.
+ */
+async function pruefeAkzeptanzenGesperrt(
+  tx: Tx,
+  risiko: { id: string; programmId: string },
+  gesperrt: readonly string[],
+): Promise<void> {
+  const weitere = await tx.freigabe.count({
+    where: {
+      programmId: risiko.programmId,
+      art: 'RISIKOAKZEPTANZ',
+      refId: risiko.id,
+      status: 'OFFEN',
+      id: { notIn: [...gesperrt] },
+    },
+  });
+  if (weitere > 0)
+    throw konflikt(
+      'Für dieses Risiko wurde gerade eine Risikoakzeptanz angefordert. Bitte neu laden.',
+    );
 }
 
 /**
@@ -291,8 +323,9 @@ async function bewerte(
     // Sperrordnung: betroffene Ereignisse → offene Risikoakzeptanz (Freigabe) →
     // Risiko → Kontrollen → Durchführungen.
     const ereignisIds = await sperreBetroffeneEreignisse(tx, mandantId, risikoId);
-    await sperreOffeneAkzeptanzen(tx, mandantId, risikoId);
+    const akzeptanzIds = await sperreOffeneAkzeptanzen(tx, mandantId, risikoId);
     const risiko = await risikoUnterSperre(tx, mandantId, risikoId);
+    await pruefeAkzeptanzenGesperrt(tx, risiko, akzeptanzIds);
     const links = await tx.risikoKontrolle.findMany({
       where: { risikoId },
       select: { kontrolleId: true },

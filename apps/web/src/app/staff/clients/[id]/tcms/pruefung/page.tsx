@@ -43,13 +43,15 @@ export default async function Pruefung({ params, searchParams }: MandantSeitePro
       : null;
 
   // ---- Durchführungen im Wirksamkeitszeitraum ----
-  // Zahlen und Regeln (Fälligkeit im Zeitraum + 60 Tage Nachlauf oder Periode
-  // darin) rechnet der Service im Kontext (`zeitraum`); die Seite zeigt sie nur an.
+  // Zahlen und Regeln (Fälligkeit im Zeitraum + 60 Tage Nachlauf, planmäßige auch
+  // mit Periode darin) rechnet der Service im Kontext (`zeitraum`); die Seite zeigt
+  // sie nur an.
   const abgeschlossen = (zr?.ohneBefund ?? 0) + (zr?.mitBefund ?? 0);
   const zeitraumBegonnen = !!p.wirksamAb && p.wirksamAb <= ctx.stand;
 
   // ---- Lückenanalyse ----
-  // Wiederkehrende Kontrollen ohne jede (auch geplante) Durchführung mit Fälligkeit im Zeitraum.
+  // Wiederkehrende Kontrollen ohne jede (auch künftige) planmäßige Durchführung im Zeitraum;
+  // Zusatzkontrollen und Nachträge schließen die Lücke nicht.
   const ohneDurchfuehrung = (zr?.ohneDurchfuehrung ?? []).flatMap((code) =>
     ctx.kontrollen.filter((k) => k.code === code),
   );
@@ -76,7 +78,7 @@ export default async function Pruefung({ params, searchParams }: MandantSeitePro
     ton?: 'red' | 'amber';
   }[] = [
     {
-      text: 'Kontrollen ohne Durchführung im Zeitraum (auch keine geplante)',
+      text: 'Kontrollen ohne planmäßige Durchführung im Zeitraum (auch keine künftige)',
       n: ohneDurchfuehrung.length,
       href: 'kontrollen',
       title:

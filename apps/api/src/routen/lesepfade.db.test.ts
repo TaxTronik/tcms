@@ -81,13 +81,17 @@ describe.skipIf(!AKTIV)('Endpunkte lesepfade gegen PostgreSQL', () => {
       const k = KontextAntwortSchema.parse((await json(r))['daten']);
       const ab = Date.parse(k.programm!.wirksamAb!);
       const bis = Date.parse(k.programm!.wirksamBis!) + 60 * 86_400_000;
+      // Nachträge legt der Dienst außerplanmäßig an.
       const imFenster = (d: (typeof k.durchfuehrungen)[number]) =>
-        Date.parse(d.faelligAm) >= ab && Date.parse(d.faelligAm) <= bis;
+        (Date.parse(d.faelligAm) >= ab && Date.parse(d.faelligAm) <= bis) ||
+        (!d.ausserplanmaessig &&
+          Date.parse(d.periodeBis) >= ab &&
+          Date.parse(d.periodeBis) <= Date.parse(k.programm!.wirksamBis!));
       // Gegenrechnung aus derselben Antwort mit den Regeln der Prüfungsseite.
       const faellig = k.durchfuehrungen.filter((d) => imFenster(d) && d.anzeige !== 'GEPLANT');
       const mit = new Set(
         k.durchfuehrungen
-          .filter((d) => imFenster(d) && d.anzeige !== 'ENTFALLEN')
+          .filter((d) => imFenster(d) && !d.ausserplanmaessig && d.anzeige !== 'ENTFALLEN')
           .map((d) => d.kontrolleId),
       );
       const begonnen = ab <= Date.parse(`${k.stand}T23:59:59.999Z`);

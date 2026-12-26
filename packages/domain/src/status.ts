@@ -208,31 +208,36 @@ function vorgaenge(durchfuehrungen: readonly DurchfuehrungImBetrieb[], stand: Da
  * Durchführung, deren Periode ihren Tag erreicht, danach ohne Befund
  * abgeschlossen wurde.
  *
- * Kontrollen ohne planmäßige Durchführung (nur ereignisbezogen) bewertet ihre
- * jüngste Durchführung.
+ * Kontrollen ohne Turnus und ohne planmäßige Durchführung (nur ereignisbezogen)
+ * bewertet ihre jüngste Durchführung. Mit Turnus, aber ohne Plan (etwa nach dem
+ * Ende des Wirksamkeitszeitraums aufgenommen), fehlt die planmäßige Durchführung:
+ * Der Stand bleibt `KEINE`, bis eine geplant und abgeschlossen ist; Befund und
+ * Verzug einer Zusatzkontrolle zählen trotzdem.
  *
  * Ist der Turnus verstrichen, ohne dass eine weitere Durchführung geplant war
- * (`turnusVerstrichen`, aus `turnusVerstrichenSeit`), trägt das frühere
+ * (`plan.verstrichen`, aus `turnusVerstrichenSeit`), trägt das frühere
  * Ergebnis ohne Befund nicht mehr: `KEINE`.
  *
+ * `plan.turnus` ist der zum Stichtag geltende Turnus der Kontrolle.
  * `alle` sind die Durchführungen, unter denen Nachkontrollen gesucht werden
  * (eine Nachkontrolle kann an einer anderen Kontrolle liegen).
  */
 export function betriebsStand(
   eigene: readonly DurchfuehrungImBetrieb[],
   stand: Date,
+  plan: { turnus: Turnus; verstrichen: boolean },
   alle: readonly DurchfuehrungImBetrieb[] = eigene,
-  turnusVerstrichen = false,
 ): BetriebsStand {
-  const ergebnis = ausDurchfuehrungen(eigene, stand, alle);
-  return ergebnis === 'OK' && turnusVerstrichen ? 'KEINE' : ergebnis;
+  const ergebnis = ausDurchfuehrungen(eigene, stand, plan.turnus, alle);
+  return ergebnis === 'OK' && plan.verstrichen ? 'KEINE' : ergebnis;
 }
 
 /**
  * Fälligkeit der ersten Durchführung, die nach der letzten planmäßigen Periode
  * anstünde, aber nicht geplant ist – etwa nach dem Ende des
  * Wirksamkeitszeitraums. `null`, solange sie nicht überfällig wäre, ohne Turnus
- * und ohne planmäßige Durchführung (dann zählen nur Ereignisse).
+ * und ohne planmäßige Durchführung (es gibt keinen Beginn, von dem aus sie
+ * anstünde; `betriebsStand` rechnet dann ohne Abschlag).
  */
 export function turnusVerstrichenSeit(
   planmaessig: readonly { periodeBis: Date }[],
@@ -250,6 +255,7 @@ export function turnusVerstrichenSeit(
 function ausDurchfuehrungen(
   eigene: readonly DurchfuehrungImBetrieb[],
   stand: Date,
+  turnus: Turnus,
   alle: readonly DurchfuehrungImBetrieb[],
 ): BetriebsStand {
   let zeilen: Map<string, NachkontrolleZeile> | null = null;
@@ -279,7 +285,7 @@ function ausDurchfuehrungen(
   };
 
   const liste = vorgaenge(eigene, stand);
-  const nurEreignisse = eigene.every((d) => d.ausserplanmaessig);
+  const nurEreignisse = turnus === 'KEIN' && eigene.every((d) => d.ausserplanmaessig);
   const massgeblich = nurEreignisse ? liste[0] : liste.find((v) => !v.original.ausserplanmaessig);
   const ergebnis = massgeblich ? zustand(massgeblich) : 'KEINE';
   if (nurEreignisse || ergebnis === 'MIT_BEFUND' || ergebnis === 'UEBERFAELLIG') return ergebnis;

@@ -320,6 +320,8 @@ const kontrolleSicht = z
      * Turnus seit der letzten planmäßigen Periode verstrichen, ohne dass eine
      * weitere Durchführung geplant war: Fälligkeit der ersten fehlenden, sonst
      * `null`. Ein früheres „ohne Befund“ zählt dann nicht mehr (`betrieb: KEINE`).
+     * Auch ohne jede planmäßige Durchführung `null`: Mit Turnus bleibt der Stand
+     * dann `KEINE`, eine Zusatzkontrolle ohne Befund ändert ihn nicht.
      */
     turnusVerstrichenSeit: zeitpunkt.nullable(),
     letzte: durchfuehrungSicht.nullable(),
@@ -661,9 +663,10 @@ export const KontextAntwortSchema = z
         fehlendeNachweise: z.number().int(),
         /**
          * Codes wiederkehrender Kontrollen (Turnus ≠ KEIN) ohne jede – auch
-         * geplante – nicht entfallene Durchführung mit Fälligkeit im
-         * Wirksamkeitszeitraum (+ 60 Tage Nachlauf) oder darin endender
-         * Periode; leer, solange der Zeitraum zum Stand nicht begonnen hat
+         * geplante – nicht entfallene planmäßige Durchführung mit Fälligkeit
+         * im Wirksamkeitszeitraum (+ 60 Tage Nachlauf) oder darin endender
+         * Periode; Zusatz- und Nachkontrollen und Nachträge schließen die
+         * Lücke nicht. Leer, solange der Zeitraum zum Stand nicht begonnen hat
          * (Oberfläche: „n. a.").
          */
         ohneDurchfuehrung: z.array(text(50)),

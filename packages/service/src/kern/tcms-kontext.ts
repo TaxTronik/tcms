@@ -25,6 +25,7 @@
 import {
   DienstFehler,
   KontextEingabeSchema,
+  sichtbareLaenge,
   type Akteur,
   type KontextEingabe,
   type PflichtattributLuecke,
@@ -58,6 +59,7 @@ import {
   type Design,
   type FrequenzAbleitung,
   type Frequenz,
+  type GrundelementKey,
   type Geschaeftsprofil,
   type GovernanceTyp,
   type GrundelementStatus,
@@ -454,9 +456,9 @@ export interface TcmsKontext {
     fehlendeNachweise: number;
     /**
      * Codes wiederkehrender Kontrollen (Turnus ≠ KEIN) ohne jede – auch
-     * geplante – nicht entfallene Durchführung mit Fälligkeit im Zeitraum
-     * (+ 60 Tage Nachlauf) oder darin endender Periode; leer, solange der Zeitraum
-     * zum Stand nicht begonnen hat.
+     * geplante – nicht entfallene planmäßige Durchführung mit Fälligkeit im
+     * Zeitraum (+ 60 Tage Nachlauf) oder darin endender Periode; leer, solange
+     * der Zeitraum zum Stand nicht begonnen hat.
      */
     ohneDurchfuehrung: string[];
     /** Summe der Nachweise abgeschlossener Durchführungen (ohne/mit Befund) im Zeitraum. */
@@ -990,8 +992,8 @@ export function berechne(
     const betrieb = betriebsStand(
       eigene.map((d) => d.zeit),
       stand,
+      { turnus: frequenz.turnus, verstrichen: verstrichenSeit != null },
       alleZeiten,
-      verstrichenSeit != null,
     );
     const sortiert = [...eigene].sort((a, b) => a.faelligAm.getTime() - b.faelligAm.getTime());
     const letzte =
@@ -1344,26 +1346,32 @@ export function berechne(
   // ---- Zeitraum und Lücken ----
   // Regeln der Prüfungsvorbereitung (bisher in der Demo-Seite): Durchführungen
   // zählen, wenn ihre Fälligkeit im Wirksamkeitszeitraum liegt, mit 60 Tagen
-  // Nachlauf für Fälligkeiten nach Periodenende, oder ihre Periode darin endet:
-  // Eine nachgeplante wird erst ab dem Tag der Planung fällig, das kann nach
-  // dem Nachlauf sein (`geplanteDurchfuehrung`). Feststellungen gehen nicht
-  // ein; die Zahlen verraten daher nichts Vertrauliches (RT-01).
+  // Nachlauf für Fälligkeiten nach Periodenende. Planmäßige zählen auch, wenn
+  // ihre Periode darin endet: Eine nachgeplante wird erst ab dem Tag der Planung
+  // fällig, das kann nach dem Nachlauf sein (`geplanteDurchfuehrung`). Für
+  // Zusatz- und Nachkontrollen und für Nachträge gilt das nicht – ein später
+  // Nachtrag änderte sonst die Zahlen eines beendeten Zeitraums. Nur planmäßige
+  // schließen die Lücke „ohne Durchführung" einer wiederkehrenden Kontrolle
+  // (außerplanmäßige verbessern den Stand nie, `betriebsStand`). Feststellungen
+  // gehen nicht ein; die Zahlen verraten daher nichts Vertrauliches (RT-01).
   const durchfuehrungen = alleDurchf.map(stripD);
   const ueberfaellig = durchfuehrungen.filter((d) => d.anzeige === 'UEBERFAELLIG').length;
   let zeitraum: TcmsKontext['zeitraum'] = null;
   if (programm.wirksamAb && wirksamBis) {
     const ab = programm.wirksamAb;
     const bis = wirksamBis;
-    const imFenster = (d: DurchfuehrungView) =>
-      (d.faelligAm >= ab && d.faelligAm.getTime() <= bis.getTime() + NACHLAUF_MS) ||
-      (d.periodeBis >= ab && d.periodeBis <= bis);
+    const planmaessig = (d: (typeof alleDurchf)[number]) =>
+      !d.ausserplanmaessig && d.zeit.nachtragZuId === null;
+    const gezaehlt = alleDurchf.filter(
+      (d) =>
+        (d.faelligAm >= ab && d.faelligAm.getTime() <= bis.getTime() + NACHLAUF_MS) ||
+        (planmaessig(d) && d.periodeBis >= ab && d.periodeBis <= bis),
+    );
     const begonnen = ab.getTime() <= ende.getTime();
     const mitDurchfuehrung = new Set(
-      durchfuehrungen
-        .filter((d) => imFenster(d) && d.anzeige !== 'ENTFALLEN')
-        .map((d) => d.kontrolleId),
+      gezaehlt.filter((d) => planmaessig(d) && d.anzeige !== 'ENTFALLEN').map((d) => d.kontrolleId),
     );
-    const faelligGeworden = durchfuehrungen.filter((d) => imFenster(d) && d.anzeige !== 'GEPLANT');
+    const faelligGeworden = gezaehlt.filter((d) => d.anzeige !== 'GEPLANT');
     const abgeschlossen = faelligGeworden.filter(
       (d) => d.anzeige === 'OHNE_BEFUND' || d.anzeige === 'MIT_BEFUND',
     );
@@ -1440,17 +1448,18 @@ export function berechne(
 
   // ---- Grundelemente ----
   const abs = new Map((aktuelleBeschreibung?.abschnitte ?? []).map((a) => [a.key, a]));
+  const gefuellt = (key: GrundelementKey) => abschnittHatText(abs.get(key), sichtbareLaenge);
   const kultur = kontrollen.find((k) => k.code === 'K-EC-22');
   const verstrichen = kontrollen.filter((k) => k.turnusVerstrichenSeit != null).length;
   const grundelemente = bewerteGrundelemente({
     abschnittGefuellt: {
-      kultur: abschnittHatText(abs.get('kultur')),
-      ziele: abschnittHatText(abs.get('ziele')),
-      risiken: abschnittHatText(abs.get('risiken')),
-      programm: abschnittHatText(abs.get('programm')),
-      organisation: abschnittHatText(abs.get('organisation')),
-      kommunikation: abschnittHatText(abs.get('kommunikation')),
-      ueberwachung: abschnittHatText(abs.get('ueberwachung')),
+      kultur: gefuellt('kultur'),
+      ziele: gefuellt('ziele'),
+      risiken: gefuellt('risiken'),
+      programm: gefuellt('programm'),
+      organisation: gefuellt('organisation'),
+      kommunikation: gefuellt('kommunikation'),
+      ueberwachung: gefuellt('ueberwachung'),
     },
     zieleNichtFreigegeben: ziele.filter((z) => z.freigabe !== 'FREIGEGEBEN').length,
     risikenOhneBewertung: 0,

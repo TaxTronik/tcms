@@ -149,7 +149,7 @@ export default async function Kontrollmatrix({ params, searchParams }: MandantSe
         </div>
       </div>
 
-      <PlanHinweise kontrollen={ctx.kontrollen} seite={seite} />
+      <PlanHinweise seite={seite} />
 
       {ctx.kontrollen.length === 0 ? (
         <div className="card">
