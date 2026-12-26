@@ -748,3 +748,77 @@ describe('Gesperrte Bedienelemente (Regel 4)', () => {
     ]);
   });
 });
+
+// -----------------------------------------------------------------------------
+// Schmale Ansicht: Handy und kleine Fenster
+// -----------------------------------------------------------------------------
+
+/** Alle Regeln der Stylesheets, die bei `breite` gelten: Selektor → Eigenschaft → Wert. */
+function regelnBei(breite: number): Map<string, Map<string, string>> {
+  const css = ['taxtronik.css', 'app.css']
+    .map((n) => readFileSync(join(SRC, 'app', n), 'utf8'))
+    .join('\n')
+    .replace(/\/\*[\s\S]*?\*\//g, '');
+  const regeln = new Map<string, Map<string, string>>();
+  const lies = (block: string) => {
+    for (const [, kopf, inhalt] of block.matchAll(/([^{}]+)\{([^{}]*)\}/g))
+      for (const sel of kopf!.split(',').map((x) => x.trim().replace(/\s+/g, ' '))) {
+        const r = regeln.get(sel) ?? new Map<string, string>();
+        for (const [, k, v] of inhalt!.matchAll(/([\w-]+):\s*([^;]+);/g)) r.set(k!, v!.trim());
+        regeln.set(sel, r);
+      }
+  };
+  // Reihenfolge wie im Stylesheet: Ein Block gilt an seiner Stelle, nicht erst am Ende.
+  for (const [, bedingung, imBlock, frei] of css.matchAll(
+    /@media\s*([^{]+)\{((?:[^{}]*\{[^{}]*\})*)\s*\}|([^{}]+\{[^{}]*\})/g,
+  )) {
+    if (frei) lies(frei);
+    else {
+      const max = /^\(max-width: (\d+)px\)\s*$/.exec(bedingung!)?.[1];
+      if (max && breite <= Number(max)) lies(imBlock!);
+    }
+  }
+  return regeln;
+}
+
+describe('Schmale Ansicht', () => {
+  const schmal = regelnBei(375);
+  const breit = regelnBei(1280);
+
+  it('die Navigation bleibt erreichbar', () => {
+    expect(schmal.size).toBeGreaterThan(100);
+    for (const sel of ['.app-sidebar', '.app-sidebar nav', '.app-sidebar .nav-footer'])
+      expect(schmal.get(sel)?.get('display'), sel).not.toBe('none');
+    expect(schmal.get('.app-shell')?.get('flex-direction')).toBe('column');
+    expect(breit.get('.app-shell')?.get('flex-direction')).toBeUndefined();
+  });
+
+  it('Spalten stehen untereinander', () => {
+    const spalten = [...schmal].filter(([sel]) => /^\.gc-\d+$/.test(sel));
+    expect(spalten.length).toBeGreaterThan(5);
+    expect(spalten.filter(([, r]) => r.get('grid-column') !== 'span 12').map(([s]) => s)).toEqual(
+      [],
+    );
+    expect(breit.get('.gc-4')?.get('grid-column')).toBe('span 4');
+  });
+
+  it('Stepper, Kennzahlen und Kartenköpfe laufen nicht über den Rand', () => {
+    expect(schmal.get('.stepper')?.get('flex-direction')).toBe('column');
+    expect(schmal.get('.mini-kpis')?.get('grid-template-columns')).toContain('repeat(2');
+    expect(schmal.get('.card-header')?.get('flex-wrap')).toBe('wrap');
+    // Eine feste Spaltenzahl im Bauteil hebt die Regel des Stylesheets auf.
+    const fest = QUELLEN.flatMap((d) =>
+      [...d.text.matchAll(/gridTemplateColumns: 'repeat\((\d+)/g)]
+        .filter(([, zahl]) => Number(zahl) > 2)
+        .map(([treffer]) => `${d.pfad} ${treffer}`),
+    );
+    expect(fest).toEqual([]);
+  });
+
+  it('Auswahlfelder und Schrittleisten bleiben in ihrer Spalte', () => {
+    for (const regeln of [schmal, breit]) {
+      expect(regeln.get('select.input')?.get('max-width')).toBe('100%');
+      expect(regeln.get('.steps-mini')?.get('flex-wrap')).toBe('wrap');
+    }
+  });
+});

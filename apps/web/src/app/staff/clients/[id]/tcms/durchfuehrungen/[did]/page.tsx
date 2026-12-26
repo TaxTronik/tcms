@@ -408,7 +408,7 @@ export default async function Kontrolldurchfuehrung({
             <span className="text-xs text-muted">Anlass: {d.anlass}</span>
           ) : null}
         </div>
-        <span className="text-xs text-muted shrink0">{kopfRechts}</span>
+        <span className="text-xs text-muted">{kopfRechts}</span>
       </div>
       <div className="row-wrap text-xs text-secondary mb-4" style={{ gap: 14 }}>
         <span>

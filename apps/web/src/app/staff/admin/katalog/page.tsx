@@ -100,7 +100,10 @@ export default async function Katalog({ searchParams }: { searchParams: Promise<
         </p>
       </div>
 
-      <div className="mini-kpis mb-4" style={{ gridTemplateColumns: 'repeat(5, minmax(0, 1fr))' }}>
+      <div
+        className="mini-kpis mb-4"
+        style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))' }}
+      >
         <div className="mini-kpi">
           <div className="v">
             {PAKET.name} v{PAKET.version}
