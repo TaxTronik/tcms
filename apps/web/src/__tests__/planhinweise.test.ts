@@ -194,6 +194,15 @@ describe('Plan im Rückblick', () => {
     // Einmal in der Matrix, einmal in der Legende.
     expect(zeichen(seite)).toBe(2);
     expect(seite).toContain('nach dem Stichtag entfernt');
+    // Ohne Verweis bleibt nur Text: Ein aria-label an einem <span> überginge das Vorleseprogramm.
+    expect(seite).toContain(
+      '>K-EC-01 September 2026: Geplant, nach dem Stichtag durch eine Neuplanung entfernt</span>',
+    );
+    // Im Detail der Kontrolle steht der Grund neben der sichtbaren Periode.
+    const detail = await html(Kontrollmatrix, { kontrolle: 'k1' });
+    expect(detail).toMatch(
+      />September 2026<span class="sr-only">, nach dem Stichtag durch eine Neuplanung entfernt<\/span>/,
+    );
     // Im aktuellen Stand gibt es sie nicht, also auch keine Legende.
     setze({}, [durchfuehrung({})]);
     expect(zeichen(await html(Kalender))).toBe(0);

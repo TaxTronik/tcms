@@ -18,6 +18,8 @@
 //                  OHNE_SITZUNG.
 //   Stichtagsfeld  Das Formularfeld `stand` trägt nur `standFeld` (leer im
 //                  aktuellen Stand), nie den Stichtag der Seite.
+//   Beschriftung   `aria-label` nur an Elementen mit Rolle, sonst übergehen es
+//                  Vorleseprogramme.
 //   Auswahl        Detailansichten einer Auswahl (Drawer, Triage) haben einen
 //                  `key`: Eingaben eines Objekts landen nie beim nächsten.
 // =============================================================================
@@ -610,6 +612,15 @@ const GRENZFELDER: [string, string, { safeParse(w: unknown): { success: boolean 
   ['components/setup/schritte.tsx', '`ziel-${z.key}`', EntwurfZielSchema.shape.text, 20],
 ];
 
+/** Elemente ohne eigene Rolle: Ein `aria-label` daran hat keine Wirkung. */
+const OHNE_ROLLE = new Set(['span', 'div', 'p', 'strong', 'small', 'td']);
+function labelOhneRolle(q: ts.SourceFile): string[] {
+  return jsxKoepfe(q)
+    .filter((k) => OHNE_ROLLE.has(k.tagName.getText(q)))
+    .filter((k) => attribut(k, 'aria-label') && !attribut(k, 'role'))
+    .map((k) => `<${k.tagName.getText(q)}> ${wert(attribut(k, 'aria-label'), q)}`);
+}
+
 describe('Formulare und Detailansichten', () => {
   it('Textfelder nennen die Grenzen des Vertrags', () => {
     const ist = GRENZFELDER.map(([pfad, id]) => {
@@ -631,6 +642,17 @@ describe('Formulare und Detailansichten', () => {
 
   const probe = (text: string) =>
     ts.createSourceFile('probe.tsx', text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+
+  it('aria-label steht nur an Elementen mit Rolle', () => {
+    expect(
+      QUELLEN.flatMap(({ pfad, quelle }) => labelOhneRolle(quelle).map((x) => `${pfad}: ${x}`)),
+    ).toEqual([]);
+    expect(
+      labelOhneRolle(
+        probe('<><span aria-label="a" /><div role="img" aria-label="b" /><a aria-label="c" /></>'),
+      ),
+    ).toEqual(['<span> a']);
+  });
 
   it('das Formularfeld „stand“ trägt überall standFeld (#60)', () => {
     const felder = QUELLEN.flatMap(({ pfad, quelle }) =>
