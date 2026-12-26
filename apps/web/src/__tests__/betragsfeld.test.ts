@@ -32,6 +32,7 @@ describe('Betragsfeld (Befunde 33, 57)', () => {
     ['1234.567', 'Bitte höchstens zwei Nachkommastellen.'],
     ['-1', 'Bitte einen Betrag ab 0 € eingeben.'],
     ['1.000.001', 'Bitte höchstens 1.000.000 € eingeben.'],
+    ['2.000.000.000.000', 'Bitte höchstens 1.000.000 € eingeben.'],
   ])('meldet „%s“ und liefert keinen Ersatzwert', (eingabe, fehler) => {
     expect(leseBetrag(eingabe, regel)).toEqual({ wert: NaN, fehler });
   });
@@ -41,6 +42,9 @@ describe('Betragsfeld (Befunde 33, 57)', () => {
     expect(leseBetrag('1.250,00', { ...regel, ganzeEuro: true }).wert).toBe(1250);
     expect(leseBetrag('1.250,50', { ...regel, ganzeEuro: true }).fehler).toMatch(/volle Euro/);
     expect(leseBetrag('-12,5', { min: -100, max: 100 }).wert).toBe(-12.5);
+    expect(leseBetrag('-2.000.000.000.000', { min: -100, max: 100 }).fehler).toBe(
+      'Bitte einen Betrag ab -100 € eingeben.',
+    );
   });
 
   // Das Minus der Anzeige („−1.000,00 €") nimmt der Parser an; die Zahl der

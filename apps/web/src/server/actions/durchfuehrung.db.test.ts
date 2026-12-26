@@ -118,6 +118,22 @@ describe.skipIf(!AKTIV)('Demo der Kontrolldurchführung gegen PostgreSQL', () =>
     expect(r).toEqual({ fehler: 'Durchführung nicht gefunden.' });
   });
 
+  it('Kennzahlen: unlesbare und zu große Beträge mit eigener Meldung', async () => {
+    als(DEMO_IDS.leon);
+    const speichere = async (wert: string) =>
+      A.speichereDurchfuehrung(
+        null,
+        form({ ...(await vollstaendig()), wert_fernverkaeufe_lfd: wert }),
+      );
+    expect(await speichere('viel')).toEqual({
+      fehler: expect.stringMatching(/^Bitte Beträge im Format 1\.234,56 eingeben: /),
+    });
+    for (const wert of ['1.000.000.000.000', '-2.000.000.000.000'])
+      expect(await speichere(wert)).toEqual({
+        fehler: expect.stringMatching(/^Bitte Beträge unter 1\.000\.000\.000\.000 € eingeben: /),
+      });
+  });
+
   it('Speichern mit Einreichen: Entwurf bleibt, Mängel werden genannt', async () => {
     als(DEMO_IDS.leon);
     const r = await A.speichereDurchfuehrung(null, form(await vollstaendig()));

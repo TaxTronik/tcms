@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { parseDezimal } from '../components/durchfuehrung/werte';
+import { DF_MAX_BETRAG } from '@tcms/contract';
+import { KENNZAHL_GRENZE, parseDezimal } from '../components/durchfuehrung/werte';
 import { ausHistorischemStand, betrag, betragAbNull, feld, FormularFehler } from './formular';
 
 // Eigene Logik der Demo-Hülle: ein Parser für Beträge (Befund 22) und die
@@ -21,6 +22,8 @@ describe('parseDezimal: Beträge in deutscher Schreibweise', () => {
     ['1234.56', 1234.56],
     ['1.5', 1.5],
     ['12.50', 12.5],
+    // Die Obergrenze kennt nur der Aufrufer; er nennt sie auch.
+    ['1.000.000.000.000', 1e12],
   ])('liest „%s“ als %d', (eingabe, erwartet) => {
     expect(parseDezimal(eingabe)).toBe(erwartet);
   });
@@ -32,16 +35,19 @@ describe('parseDezimal: Beträge in deutscher Schreibweise', () => {
     '1.23,4',
     ',5',
     '1,',
-    // Hex, Exponent, Text, Vorzeichen doppelt, zu groß.
+    // Hex, Exponent, Text, Vorzeichen doppelt.
     '0x10',
     '1e5',
     'Infinity',
     'viel',
     '--5',
     '+5',
-    '1.000.000.000.000',
   ])('weist „%s“ ab', (eingabe) => {
     expect(parseDezimal(eingabe)).toBe('fehler');
+  });
+
+  it('die Grenze der Kennzahlen ist die des Vertrags', () => {
+    expect(KENNZAHL_GRENZE).toBe(DF_MAX_BETRAG);
   });
 
   it('leere Eingabe ist kein Betrag', () => {
@@ -76,8 +82,12 @@ describe('betrag und betragAbNull (Formularwerte)', () => {
     expect(betragAbNull('', 'Fernverkäufe', 1e11)).toBe(0);
     for (const roh of ['-1', 'viel', '1e5', '200.000.000.000'])
       expect(() => betragAbNull(roh, 'Fernverkäufe', 1e11)).toThrow(FormularFehler);
-    const fehler = abbruchVon(() => betragAbNull('viel', 'Malta, Fernverkäufe', 1e11));
-    expect(fehler.message).toBe('Malta, Fernverkäufe: bitte einen Betrag ab 0 € angeben.');
+    const meldung = (roh: string) =>
+      abbruchVon(() => betragAbNull(roh, 'Malta, Fernverkäufe', 1e11)).message;
+    for (const roh of ['viel', '-1'])
+      expect(meldung(roh)).toBe('Malta, Fernverkäufe: bitte einen Betrag ab 0 € angeben.');
+    for (const roh of ['100.000.000.001', '2.000.000.000.000'])
+      expect(meldung(roh)).toBe('Malta, Fernverkäufe: bitte höchstens 100.000.000.000 € angeben.');
   });
 });
 

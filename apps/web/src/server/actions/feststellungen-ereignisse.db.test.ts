@@ -53,7 +53,7 @@ const { erzeugeCookie } = await import('../sitzung-regeln');
 const { meldeEreignis } = await import('./portal-ereignis');
 const { legeFolgenAn, erledigeFolge } = await import('./ereignisse');
 const { landHinzufuegen } = await import('./laender');
-const { setzeVertraulich } = await import('./feststellungen');
+const { fuegeErklaerungHinzu, setzeVertraulich } = await import('./feststellungen');
 const { ladeFeststellungDetail } = await import('../feststellungen-daten');
 const { default: Feststellungsliste } = await import(
   '@/app/staff/clients/[id]/tcms/feststellungen/page'
@@ -283,6 +283,21 @@ describe.skipIf(!AKTIV)('Demo feststellungen-ereignisse gegen PostgreSQL', () =>
     fd.set('fernverkaeufeLfdEur', 'viel');
     expect((await landHinzufuegen(null, fd))?.fehler).toMatch(/Betrag/);
     await entferneMalta();
+  });
+
+  it('Erklärung: geschätzte Auswirkung über der Obergrenze nennt die Grenze', async () => {
+    als(DEMO_IDS.leon);
+    const fd = new FormData();
+    fd.set('mandantId', T);
+    for (const wert of ['1.000.000.000.000', '-1.000.000.000.000']) {
+      fd.set('auswirkungEur', wert);
+      expect(await fuegeErklaerungHinzu(null, fd)).toEqual({
+        fehler:
+          'Geschätzte Auswirkung: bitte zwischen -999.999.999.999,99 und 999.999.999.999,99 € angeben.',
+      });
+    }
+    fd.set('auswirkungEur', 'viel');
+    expect((await fuegeErklaerungHinzu(null, fd))?.fehler).toMatch(/kein Betrag in deutscher/);
   });
 
   it('Vertraulich: Detail für Nicht-Beteiligte maskiert (Service), Schalter nur für BT', async () => {
