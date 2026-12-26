@@ -232,7 +232,7 @@ export function ProfilAnzeige({
                 }}
                 title={neu ? 'gegenüber dem vorherigen Stand geändert' : undefined}
               >
-                <div className="label-sm row-s" style={{ marginBottom: 2 }}>
+                <div className="label-sm row-s" style={{ display: 'flex', marginBottom: 2 }}>
                   {f.nr} · {f.titel}
                   {neu ? (
                     <span className="badge-brand" style={{ padding: '0 6px', fontSize: 11 }}>
