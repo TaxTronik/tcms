@@ -93,7 +93,7 @@ export default async function LaenderMonitor({ params, searchParams }: MandantSe
                 <Icon name="X" className="tx-icon-xs" /> Erfassung schließen
               </Link>
             ) : (
-              <Link href={`${basis}/laender?erfassen=1`} className="btn-secondary">
+              <Link href={`${basis}/laender?erfassen=1#laender-erfassen`} className="btn-secondary">
                 <Icon name="Pencil" className="tx-icon-xs" /> Daten manuell erfassen
               </Link>
             )
@@ -127,7 +127,7 @@ export default async function LaenderMonitor({ params, searchParams }: MandantSe
       />
 
       {erfassen ? (
-        <>
+        <div id="laender-erfassen" style={{ scrollMarginTop: '4.5rem' }}>
           {ctx.laender.length ? (
             <SammelErfassung
               mandantId={id}
@@ -141,7 +141,7 @@ export default async function LaenderMonitor({ params, searchParams }: MandantSe
             vorhanden={ctx.laender.map((l) => l.land)}
             heute={seite.heuteIso}
           />
-        </>
+        </div>
       ) : ctx.laender.length === 0 ? (
         <div className="card mt-4">
           <Leerzustand icon="Globe" text="Im Länder-Monitor sind noch keine Länder erfasst.">

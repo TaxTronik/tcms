@@ -823,3 +823,31 @@ describe('Schmale Ansicht', () => {
     }
   });
 });
+
+// -----------------------------------------------------------------------------
+// Sprungziele: Was ein Klick öffnet, steht auch im Bild
+// -----------------------------------------------------------------------------
+
+describe('Sprungziele', () => {
+  it('ein Link, der eine Erfassung öffnet, springt zu ihr', () => {
+    const ohneSprung = QUELLEN.flatMap((d) =>
+      [...d.text.matchAll(/\?(?:erfassen|aendern)=1(?=[^#])/g)].map(([t]) => `${d.pfad} ${t}`),
+    );
+    expect(ohneSprung).toEqual([]);
+  });
+
+  it('jedes Sprungziel gibt es', () => {
+    const ids = new Set(
+      QUELLEN.flatMap((d) => [...d.text.matchAll(/\bid[=:] ?["']([\w-]+)["']/g)].map(([, i]) => i)),
+    );
+    const ziele = QUELLEN.flatMap((d) =>
+      [
+        ...d.text.matchAll(
+          /(?:href=|\{basis\}|\w=1|\(\)\})[^\s'"`]*["'`]?#([a-z][a-z0-9-]*)["'`]/g,
+        ),
+      ].map(([, ziel]) => ({ ort: d.pfad, ziel: ziel! })),
+    );
+    expect(ziele.length).toBeGreaterThan(3);
+    expect(ziele.filter(({ ziel }) => !ids.has(ziel))).toEqual([]);
+  });
+});
