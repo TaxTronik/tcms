@@ -57,7 +57,7 @@ export function MiniSteps({
   titel?: string[];
 }) {
   return (
-    <span className="mini-steps" aria-label={`Phase ${aktiv} von ${gesamt}`}>
+    <span className="mini-steps" role="img" aria-label={`Phase ${aktiv} von ${gesamt}`}>
       {Array.from({ length: gesamt }, (_, i) => (
         <span
           key={i}

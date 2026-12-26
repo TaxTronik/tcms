@@ -12,6 +12,7 @@ import {
 } from '@tcms/domain';
 import { Icon } from '@/components/icon';
 import { BegruendungsDialog } from '@/components/ui/client';
+import { NichtImStand } from '@/components/ui/nicht-im-stand';
 import { DurchfuehrungEditor } from '@/components/durchfuehrung/editor';
 import { AktionsKnopf, EntwurfFormular } from '@/components/durchfuehrung/formulare';
 import { NachweiseKarte } from '@/components/durchfuehrung/karten';
@@ -92,7 +93,19 @@ export default async function Kontrollaufgabe({
   const { stand, historisch } = leseStand(sp['stand']);
   // Sichtbarkeit (eigene Seite, zugewiesen oder GV/TCB) und Rechte prüft der Service.
   const d = await ladeAufgabeDetail(nutzer, id, historisch ? isoDatum(stand) : undefined);
-  if (!d || !d.vorhandenZumStand) notFound();
+  if (!d) notFound();
+  if (!d.vorhandenZumStand)
+    return (
+      <div className="page">
+        <Link className="back-link" href="/portal/tcms">
+          <Icon name="ArrowLeft" className="tx-icon-xs" /> Zur Tax-Compliance-Übersicht
+        </Link>
+        <NichtImStand
+          text={`Diese Aufgabe wurde erst am ${fmtDatum(d.createdAt)} angelegt. Zum Stichtag ${fmtDatum(stand)} gab es sie noch nicht.`}
+          href={`/portal/tcms/aufgaben/${d.id}`}
+        />
+      </div>
+    );
 
   const r = d.rechte;
   const felder = { id: d.id, stand: historisch ? isoDatum(stand) : '' };

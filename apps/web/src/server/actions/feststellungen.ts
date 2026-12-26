@@ -1,5 +1,6 @@
 'use server';
 
+import { MAX_BETRAG_EUR } from '@tcms/contract';
 import { FESTSTELLUNG_STATUS_LABEL, P153_LABEL, type FeststellungStatus } from '@tcms/domain';
 import {
   aktualisiereWuerdigung as aktualisiereWuerdigungDienst,
@@ -15,6 +16,7 @@ import {
   schalteFeststellungWeiter as schalteFeststellungWeiterDienst,
   setzeVertraulich as setzeVertraulichDienst,
 } from '@tcms/service';
+import { zeigeBetrag } from '@/components/ui/betrag';
 import { demoPerson } from '../demo';
 import type { Ergebnis } from '../ergebnis';
 import { dienstAktion, eingabe, feld, optional } from '../feststellungen-daten';
@@ -103,6 +105,10 @@ export async function fuegeErklaerungHinzu(_prev: Ergebnis, fd: FormData): Promi
     return {
       fehler:
         'Die geschätzte Auswirkung ist kein Betrag in deutscher Schreibweise (z. B. 1.234,56).',
+    };
+  if (Math.abs(auswirkungEur ?? 0) > MAX_BETRAG_EUR)
+    return {
+      fehler: `Geschätzte Auswirkung: bitte zwischen ${zeigeBetrag(-MAX_BETRAG_EUR)} und ${zeigeBetrag(MAX_BETRAG_EUR)} € angeben.`,
     };
   return dienstAktion(
     akteur,

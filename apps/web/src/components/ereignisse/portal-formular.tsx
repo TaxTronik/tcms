@@ -78,6 +78,7 @@ export function PortalEreignisFormular({
     <form {...formular} className="col" style={{ gap: 16 }}>
       <fieldset
         disabled={!darf || pending}
+        title={darf ? undefined : (sperrHinweis ?? undefined)}
         style={{ border: 0, padding: 0, margin: 0, minWidth: 0, gap: 16 }}
         className="col"
       >
@@ -244,7 +245,7 @@ export function PortalEreignisFormular({
             <span className="card-title">3 · Senden</span>
           </div>
           <div className="p-4 col">
-            <div className="steps-mini" aria-label="Fortschritt">
+            <div className="steps-mini" role="group" aria-label="Fortschritt">
               <div className={`st ${artOk ? 'done' : 'now'}`}>
                 <span className="pt">
                   {artOk ? <Check className="tx-icon-xs" aria-hidden /> : '1'}

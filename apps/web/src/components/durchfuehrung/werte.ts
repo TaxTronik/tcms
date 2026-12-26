@@ -13,7 +13,8 @@ const MIT_PUNKT = /^-?\d+(\.\d+)?$/;
  * wenn er keine Tausendergruppe bildet („1234.56" → 1234,56; „1.234" → 1234).
  * Mehrdeutiges („12,345.67", „1,234,5"), Hex und Exponent sind unlesbar.
  * Leerzeichen (auch geschützte) und „€" werden ignoriert.
- * Leere Eingabe → null; unlesbare Eingabe → 'fehler'.
+ * Leere Eingabe → null; unlesbare Eingabe → 'fehler'. Eine Obergrenze prüft der
+ * Aufrufer und nennt sie: Ein zu großer Betrag ist lesbar.
  */
 export function parseDezimal(eingabe: string): number | null | 'fehler' {
   let s = eingabe.replace(/[\s€]/g, '');
@@ -24,10 +25,11 @@ export function parseDezimal(eingabe: string): number | null | 'fehler' {
     s = s.replace(/\./g, '').replace(',', '.');
   } else if (NUR_TAUSENDER.test(s)) s = s.replace(/\./g, '');
   else if (!MIT_PUNKT.test(s)) return 'fehler';
-  const n = Number(s);
-  if (!Number.isFinite(n) || Math.abs(n) >= 1e12) return 'fehler';
-  return Math.round(n * 100) / 100;
+  return Math.round(Number(s) * 100) / 100;
 }
+
+/** Kennzahlen bleiben im Betrag unter dieser Grenze (Vertrag: `DF_MAX_BETRAG`). */
+export const KENNZAHL_GRENZE = 1e12;
 
 /** Zahl → Eingabetext im de-DE-Format ohne Tausenderpunkte. */
 export function alsEingabe(n: number | null | undefined): string {

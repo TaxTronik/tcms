@@ -76,7 +76,13 @@ export function SchrittTeilbereich({
           {['Organschaft', 'Lohnsteuer'].map((n) => (
             <label key={n} className="card stage" style={{ display: 'block' }}>
               <span className="stage-head">
-                <input type="radio" name="paket" className="checkbox" disabled />
+                <input
+                  type="radio"
+                  name="paket"
+                  className="checkbox"
+                  disabled
+                  title="Paket noch nicht verfügbar"
+                />
                 <span className="grow">
                   <span className="stage-title text-muted">{n} (geplant)</span>{' '}
                   <span className="stage-sub">Paket in Vorbereitung — noch nicht verfügbar.</span>
@@ -409,6 +415,7 @@ export function SchrittZiele({
                 className="checkbox"
                 checked={freigabe.anfordern}
                 disabled={gv.length === 0}
+                title={gv.length ? undefined : 'Keine gesetzliche Vertretung erfasst'}
                 onChange={(e) =>
                   setFreigabe({
                     ...freigabe,

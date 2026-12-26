@@ -145,13 +145,89 @@ button.link {
 .ebene::backdrop {
   background: none;
 }
+/* Schmale Ansicht: Die Navigation wird zur seitlich verschiebbaren Leiste über dem Inhalt.
+   Ausgeblendet wären Portal-Seiten und Abmelden dort nicht mehr erreichbar. */
 @media (max-width: 900px) {
+  .app-shell {
+    flex-direction: column;
+  }
   .app-sidebar {
+    width: 100%;
+    flex-direction: row;
+    align-items: center;
+    border-right: 0;
+    border-bottom: 1px solid rgb(var(--border-default));
+  }
+  .app-sidebar .logo-box,
+  .app-sidebar .nav-group-label,
+  .app-sidebar .nav-footer .text-11 {
     display: none;
+  }
+  .app-sidebar nav {
+    display: flex;
+    min-width: 0;
+    padding: 6px 8px;
+    overflow-x: auto;
+  }
+  .app-sidebar nav > div {
+    display: flex;
+  }
+  .app-sidebar .nav-item {
+    white-space: nowrap;
+    margin-bottom: 0;
+  }
+  .app-sidebar .nav-footer {
+    padding: 6px 8px;
+    border-top: 0;
+    border-left: 1px solid rgb(var(--border-default));
   }
   .page {
     padding: 16px;
   }
+}
+/* Auf Handybreite steht jede Spalte des Rasters für sich. */
+@media (max-width: 700px) {
+  .gc-3,
+  .gc-4,
+  .gc-5,
+  .gc-6,
+  .gc-7,
+  .gc-8,
+  .gc-9 {
+    grid-column: span 12;
+  }
+  .card-header {
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    padding: 12px 16px;
+  }
+  .mini-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  /* Knöpfe rutschen unter den Text, statt ihn auf wenige Zeichen je Zeile zu drängen. */
+  .list-row {
+    flex-wrap: wrap;
+  }
+  .list-row > .grow {
+    flex-basis: 50%;
+  }
+  /* Umbrechen statt hinausragen: Knopfleisten schöben sonst ihren Hinweis links aus dem Bild. */
+  .form-actions,
+  .list-row .row-between,
+  .details-box > summary:has(> .grow),
+  .feld-zeile {
+    flex-wrap: wrap;
+  }
+  .details-box > summary > .grow {
+    flex-basis: min-content;
+  }
+  .feld-zeile > .input {
+    flex: 1 1 8rem;
+  }
+}
+/* Lange Einträge verbreitern ein Auswahlfeld nie über seine Spalte hinaus. */
+select.input {
+  max-width: 100%;
 }
 @media (prefers-reduced-motion: reduce) {
   * {
@@ -174,6 +250,8 @@ button.link {
   flex-direction: column;
   align-items: flex-start;
   gap: 8px;
+  /* Nie schmaler als das längste Wort, sonst läge es über dem nächsten Titel. */
+  min-width: min-content;
 }
 .stepper-phasen .step-line {
   position: absolute;
@@ -188,6 +266,28 @@ button.link {
 }
 .stepper-phasen .step-sub {
   white-space: normal;
+}
+
+/* Solange nicht alle Schritte nebeneinander passen, stehen sie im Raster (auf dem Handy
+   untereinander); in einer Zeile lägen ihre Texte übereinander. */
+@media (max-width: 1279px) {
+  .stepper {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    gap: 10px;
+  }
+  .stepper .step {
+    flex-direction: row;
+    align-items: center;
+    max-width: 100%;
+  }
+  .stepper .step-line {
+    display: none;
+  }
+  .step-title,
+  .step-sub {
+    white-space: normal;
+  }
 }
 
 /* Gesperrte Bedienelemente: sichtbar, mit Tooltip (title) – daher keine pointer-events: none */
@@ -210,7 +310,15 @@ button.link {
   background-color: rgb(var(--surface-card));
 }
 
-/* Mini-Schritte (Portal, Länder-Monitor): Text auch im dunklen Design lesbar */
+/* Mini-Schritte (Portal, Länder-Monitor): brechen in schmalen Karten um */
+.steps-mini {
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+.steps-mini .st .pt {
+  flex-shrink: 0;
+}
+/* Text auch im dunklen Design lesbar */
 .steps-mini .st.done {
   color: var(--ton-gruen);
 }

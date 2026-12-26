@@ -9,6 +9,7 @@
 //                  Importe).
 //   Formulare      Absenden, Dialoge, Betrags- und Datumsfelder nur über die
 //                  gemeinsamen Bausteine (`components/ui`).
+//   Sperren        Ein gesperrtes Bedienelement nennt den Grund als Tooltip (Regel 4).
 //   Farben         Textfarben und helle Flächen nur über Token mit dunkler Variante
 //                  (app.css), nie fest im Bauteil.
 //   Actions        Jede exportierte Server Action ('use server') bildet zuerst
@@ -17,6 +18,8 @@
 //                  OHNE_SITZUNG.
 //   Stichtagsfeld  Das Formularfeld `stand` trägt nur `standFeld` (leer im
 //                  aktuellen Stand), nie den Stichtag der Seite.
+//   Beschriftung   `aria-label` nur an Elementen mit Rolle, sonst übergehen es
+//                  Vorleseprogramme.
 //   Auswahl        Detailansichten einer Auswahl (Drawer, Triage) haben einen
 //                  `key`: Eingaben eines Objekts landen nie beim nächsten.
 // =============================================================================
@@ -609,6 +612,15 @@ const GRENZFELDER: [string, string, { safeParse(w: unknown): { success: boolean 
   ['components/setup/schritte.tsx', '`ziel-${z.key}`', EntwurfZielSchema.shape.text, 20],
 ];
 
+/** Elemente ohne eigene Rolle: Ein `aria-label` daran hat keine Wirkung. */
+const OHNE_ROLLE = new Set(['span', 'div', 'p', 'strong', 'small', 'td']);
+function labelOhneRolle(q: ts.SourceFile): string[] {
+  return jsxKoepfe(q)
+    .filter((k) => OHNE_ROLLE.has(k.tagName.getText(q)))
+    .filter((k) => attribut(k, 'aria-label') && !attribut(k, 'role'))
+    .map((k) => `<${k.tagName.getText(q)}> ${wert(attribut(k, 'aria-label'), q)}`);
+}
+
 describe('Formulare und Detailansichten', () => {
   it('Textfelder nennen die Grenzen des Vertrags', () => {
     const ist = GRENZFELDER.map(([pfad, id]) => {
@@ -630,6 +642,17 @@ describe('Formulare und Detailansichten', () => {
 
   const probe = (text: string) =>
     ts.createSourceFile('probe.tsx', text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+
+  it('aria-label steht nur an Elementen mit Rolle', () => {
+    expect(
+      QUELLEN.flatMap(({ pfad, quelle }) => labelOhneRolle(quelle).map((x) => `${pfad}: ${x}`)),
+    ).toEqual([]);
+    expect(
+      labelOhneRolle(
+        probe('<><span aria-label="a" /><div role="img" aria-label="b" /><a aria-label="c" /></>'),
+      ),
+    ).toEqual(['<span> a']);
+  });
 
   it('das Formularfeld „stand“ trägt überall standFeld (#60)', () => {
     const felder = QUELLEN.flatMap(({ pfad, quelle }) =>
@@ -657,5 +680,233 @@ describe('Formulare und Detailansichten', () => {
       'ADrawer',
       'CPanel',
     ]);
+  });
+});
+
+// -----------------------------------------------------------------------------
+// Gesperrte Bedienelemente nennen den Grund (Regel 4)
+// -----------------------------------------------------------------------------
+
+/**
+ * Elemente mit `disabled` ohne Grund im Tooltip. Er steht am Element (`title`, `disabledGrund`)
+ * oder an einem umschließenden (`Gesperrt`, `title`). Ein fester Text begründet nur eine feste
+ * Sperre: Bei einer bedingten beschreibt er das Element, nicht den Grund.
+ */
+function sperrenOhneGrund(pfad: string, q: ts.SourceFile): string[] {
+  const out: string[] = [];
+  const nennt = (k: JsxKopf, name: string, fest = false) => {
+    const i = attribut(k, name)?.initializer;
+    return !!i && (fest || (ts.isJsxExpression(i) && !ts.isStringLiteralLike(i.expression!)));
+  };
+  for (const k of jsxKoepfe(q)) {
+    const sperre = attribut(k, 'disabled');
+    const name = k.tagName.getText(q);
+    // Platzhalter einer Pflichtauswahl; während des Absendens zeigt der Knopf `aria-busy`.
+    if (!sperre || name === 'option' || wert(sperre, q) === 'pending') continue;
+    const immer = !sperre.initializer;
+    let begruendet = nennt(k, 'title', immer) || nennt(k, 'disabledGrund', immer);
+    for (let n: ts.Node = k.parent; !begruendet && n && !ts.isFunctionLike(n); n = n.parent)
+      if (ts.isJsxElement(n) && n.openingElement !== k)
+        begruendet = nennt(n.openingElement, 'title') || nennt(n.openingElement, 'grund');
+    if (!begruendet)
+      out.push(`${pfad}:${q.getLineAndCharacterOfPosition(k.getStart(q)).line + 1} <${name}>`);
+  }
+  return out;
+}
+
+describe('Gesperrte Bedienelemente (Regel 4)', () => {
+  it('jedes nennt den Grund als Tooltip', () => {
+    expect(QUELLEN.flatMap((d) => sperrenOhneGrund(d.pfad, d.quelle))).toEqual([]);
+  });
+
+  it('der Wächter erkennt fehlende Gründe (Selbsttest)', () => {
+    const probe = ts.createSourceFile(
+      'probe.tsx',
+      `const a = (
+        <div title="Karte">
+          {x.map((y) => <button disabled>1</button>)}
+          <button disabled={x} title={g}>2</button>
+          <select disabled={x} title="Zuständigkeit" />
+          <button disabled title="Folgt in Ausbaustufe B" />
+          <span title={g}><input disabled={x} /></span>
+          <Gesperrt grund={g}><SubmitButton disabled={x}>3</SubmitButton></Gesperrt>
+          <FormDialog disabled={x} disabledGrund={g}><select disabled={y} /></FormDialog>
+          <button disabled={pending}>4</button>
+          <select><option value="" disabled>5</option></select>
+        </div>
+      );
+      const b = <SubmitButton disabled={x || pending}>6</SubmitButton>;`,
+      ts.ScriptTarget.Latest,
+      true,
+      ts.ScriptKind.TSX,
+    );
+    expect(sperrenOhneGrund('probe.tsx', probe)).toEqual([
+      'probe.tsx:3 <button>',
+      'probe.tsx:5 <select>',
+      'probe.tsx:9 <select>',
+      'probe.tsx:14 <SubmitButton>',
+    ]);
+  });
+});
+
+// -----------------------------------------------------------------------------
+// Schmale Ansicht: Handy und kleine Fenster
+// -----------------------------------------------------------------------------
+
+/** Alle Regeln der Stylesheets, die bei `breite` gelten: Selektor → Eigenschaft → Wert. */
+function regelnBei(breite: number): Map<string, Map<string, string>> {
+  const css = ['taxtronik.css', 'app.css']
+    .map((n) => readFileSync(join(SRC, 'app', n), 'utf8'))
+    .join('\n')
+    .replace(/\/\*[\s\S]*?\*\//g, '');
+  const regeln = new Map<string, Map<string, string>>();
+  const lies = (block: string) => {
+    for (const [, kopf, inhalt] of block.matchAll(/([^{}]+)\{([^{}]*)\}/g))
+      for (const sel of kopf!.split(',').map((x) => x.trim().replace(/\s+/g, ' '))) {
+        const r = regeln.get(sel) ?? new Map<string, string>();
+        for (const [, k, v] of inhalt!.matchAll(/([\w-]+):\s*([^;]+);/g)) r.set(k!, v!.trim());
+        regeln.set(sel, r);
+      }
+  };
+  // Reihenfolge wie im Stylesheet: Ein Block gilt an seiner Stelle, nicht erst am Ende.
+  for (const [, bedingung, imBlock, frei] of css.matchAll(
+    /@media\s*([^{]+)\{((?:[^{}]*\{[^{}]*\})*)\s*\}|([^{}]+\{[^{}]*\})/g,
+  )) {
+    if (frei) lies(frei);
+    else {
+      const max = /^\(max-width: (\d+)px\)\s*$/.exec(bedingung!)?.[1];
+      if (max && breite <= Number(max)) lies(imBlock!);
+    }
+  }
+  return regeln;
+}
+
+/**
+ * Zeilen mit mehreren Feldern nebeneinander, die nicht umbrechen: Jedes Feld hat eine
+ * Mindestbreite, zusammen ragen sie auf dem Handy über den Rand.
+ */
+function feldzeilenOhneUmbruch(q: ts.SourceFile): string[] {
+  const out: string[] = [];
+  const besuche = (n: ts.Node): void => {
+    if (ts.isJsxElement(n)) {
+      const klassen =
+        /className="([^"]*)"/.exec(n.openingElement.getText(q))?.[1]?.split(' ') ?? [];
+      const felder = n.children.filter(
+        (c) =>
+          (ts.isJsxElement(c) || ts.isJsxSelfClosingElement(c)) &&
+          /^<(select|input)[^]*?className="input\b/.test(c.getText(q)),
+      );
+      if (
+        klassen.some((k) => k === 'row' || k === 'row-between') &&
+        felder.length > 1 &&
+        !klassen.includes('feld-zeile') &&
+        !/flexWrap: 'wrap'/.test(n.openingElement.getText(q))
+      )
+        out.push(`${q.getLineAndCharacterOfPosition(n.getStart(q)).line + 1}`);
+    }
+    ts.forEachChild(n, besuche);
+  };
+  besuche(q);
+  return out;
+}
+
+describe('Schmale Ansicht', () => {
+  const schmal = regelnBei(375);
+  const breit = regelnBei(1280);
+
+  it('die Navigation bleibt erreichbar', () => {
+    expect(schmal.size).toBeGreaterThan(100);
+    for (const sel of ['.app-sidebar', '.app-sidebar nav', '.app-sidebar .nav-footer'])
+      expect(schmal.get(sel)?.get('display'), sel).not.toBe('none');
+    expect(schmal.get('.app-shell')?.get('flex-direction')).toBe('column');
+    expect(breit.get('.app-shell')?.get('flex-direction')).toBeUndefined();
+  });
+
+  it('Spalten stehen untereinander', () => {
+    const spalten = [...schmal].filter(([sel]) => /^\.gc-\d+$/.test(sel));
+    expect(spalten.length).toBeGreaterThan(5);
+    expect(spalten.filter(([, r]) => r.get('grid-column') !== 'span 12').map(([s]) => s)).toEqual(
+      [],
+    );
+    expect(breit.get('.gc-4')?.get('grid-column')).toBe('span 4');
+  });
+
+  it('Kennzahlen und Kartenköpfe laufen nicht über den Rand', () => {
+    expect(schmal.get('.mini-kpis')?.get('grid-template-columns')).toContain('repeat(2');
+    expect(schmal.get('.card-header')?.get('flex-wrap')).toBe('wrap');
+    expect(schmal.get('.list-row')?.get('flex-wrap')).toBe('wrap');
+    // Eine feste Spaltenzahl im Bauteil hebt die Regel des Stylesheets auf.
+    const fest = QUELLEN.flatMap((d) =>
+      [...d.text.matchAll(/gridTemplateColumns: 'repeat\((\d+)/g)]
+        .filter(([, zahl]) => Number(zahl) > 2)
+        .map(([treffer]) => `${d.pfad} ${treffer}`),
+    );
+    expect(fest).toEqual([]);
+  });
+
+  it('Zeilen mit mehreren Eingabefeldern brechen um', () => {
+    expect(
+      QUELLEN.flatMap(({ pfad, quelle }) =>
+        feldzeilenOhneUmbruch(quelle).map((zeile) => `${pfad}:${zeile}`),
+      ),
+    ).toEqual([]);
+    expect(schmal.get('.feld-zeile')?.get('flex-wrap')).toBe('wrap');
+    expect(schmal.get('.feld-zeile > .input')?.get('flex')).toMatch(/^1 1 \d+rem$/);
+    expect(breit.get('.feld-zeile')?.get('flex-wrap')).toBeUndefined();
+  });
+
+  it('Knopfleisten, Listenzeilen und Abschnittsköpfe brechen um', () => {
+    for (const sel of [
+      '.form-actions',
+      '.list-row .row-between',
+      '.details-box > summary:has(> .grow)',
+    ])
+      expect(schmal.get(sel)?.get('flex-wrap'), sel).toBe('wrap');
+  });
+
+  // Neben der Navigation bleibt dem Inhalt bei 1024 Pixeln weniger als auf einem Tablet.
+  it('Schritte stehen nebeneinander nur, wenn ihre Titel Platz haben', () => {
+    for (const breite of [375, 720, 1024, 1200]) {
+      const regeln = regelnBei(breite);
+      expect(regeln.get('.stepper')?.get('display'), `${breite}`).toBe('grid');
+      expect(regeln.get('.stepper .step-line')?.get('display'), `${breite}`).toBe('none');
+    }
+    expect(breit.get('.stepper')?.get('display')).toBe('flex');
+    expect(breit.get('.stepper-phasen .step')?.get('min-width')).toBe('min-content');
+  });
+
+  it('Auswahlfelder und Schrittleisten bleiben in ihrer Spalte', () => {
+    for (const regeln of [schmal, breit]) {
+      expect(regeln.get('select.input')?.get('max-width')).toBe('100%');
+      expect(regeln.get('.steps-mini')?.get('flex-wrap')).toBe('wrap');
+    }
+  });
+});
+
+// -----------------------------------------------------------------------------
+// Sprungziele: Was ein Klick öffnet, steht auch im Bild
+// -----------------------------------------------------------------------------
+
+describe('Sprungziele', () => {
+  it('ein Link, der eine Erfassung öffnet, springt zu ihr', () => {
+    const ohneSprung = QUELLEN.flatMap((d) =>
+      [...d.text.matchAll(/\?(?:erfassen|aendern)=1(?=[^#])/g)].map(([t]) => `${d.pfad} ${t}`),
+    );
+    expect(ohneSprung).toEqual([]);
+  });
+
+  it('jedes Sprungziel gibt es', () => {
+    const ids = new Set(
+      QUELLEN.flatMap((d) => [...d.text.matchAll(/\bid[=:] ?["']([\w-]+)["']/g)].map(([, i]) => i)),
+    );
+    const ziele = QUELLEN.flatMap((d) =>
+      [
+        ...d.text.matchAll(
+          /(?:href=|\{basis\}|\w=1|\(\)\})[^\s'"`]*["'`]?#([a-z][a-z0-9-]*)["'`]/g,
+        ),
+      ].map(([, ziel]) => ({ ort: d.pfad, ziel: ziel! })),
+    );
+    expect(ziele.length).toBeGreaterThan(3);
+    expect(ziele.filter(({ ziel }) => !ids.has(ziel))).toEqual([]);
   });
 });

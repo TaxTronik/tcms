@@ -365,7 +365,7 @@ export function ProfilFormular({
           </div>
           <div className="col-s">
             {p.p2.lager.map((l, i) => (
-              <div key={i} className="row">
+              <div key={i} className="row feld-zeile">
                 <select
                   className="input"
                   title="Land"
@@ -525,7 +525,7 @@ export function ProfilFormular({
         <Frage {...F('p4')}>
           <div className="col-s">
             {p.p4.warengruppen.map((w, i) => (
-              <div key={i} className="row">
+              <div key={i} className="row feld-zeile">
                 <input
                   className="input"
                   style={{ maxWidth: 320 }}
@@ -598,7 +598,7 @@ export function ProfilFormular({
                 werte={p.p5.laender}
                 onChange={(w) => setze('p5', { laender: w })}
               />
-              <div className="row-between" style={{ gap: 16 }}>
+              <div className="row-between feld-zeile" style={{ gap: 16 }}>
                 <span className="text-sm text-secondary">Zollabwicklung</span>
                 <input
                   className="input shrink0"
@@ -615,7 +615,7 @@ export function ProfilFormular({
         <Frage {...F('p8')}>
           <div className="col-s">
             {p.p8.systeme.map((s, i) => (
-              <div key={i} className="row">
+              <div key={i} className="row feld-zeile">
                 <select
                   className="input"
                   aria-label="Systemart"

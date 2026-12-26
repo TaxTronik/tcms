@@ -26,7 +26,8 @@ import {
   type DienstPorts,
   type NachweisVerweis,
 } from '@tcms/service';
-import { MAX_DATEI_BYTES, parseDezimal } from '@/components/durchfuehrung/werte';
+import { KENNZAHL_GRENZE, MAX_DATEI_BYTES, parseDezimal } from '@/components/durchfuehrung/werte';
+import { zeigeBetrag } from '@/components/ui/betrag';
 import { textLage, zaehlerText } from '@/components/ui/text';
 import { aktualisiereMandant } from './aktion';
 import { DEMO_PORTS, demoAblage, demoPersonen, zustaendigkeit } from './demo';
@@ -598,6 +599,7 @@ export async function speichernAls(h: Handlung, fd: FormData): Promise<Ergebnis>
   }));
   const werte: { key: string; wert: number | null; bemerkung: string; erklaert: boolean }[] = [];
   const unlesbar: string[] = [];
+  const zuGross: string[] = [];
   for (const k of d.kontrolle.kennzahlen) {
     const bemerkung = freitext(`bemerkung_${k.key}`, `Bemerkung ${k.label}`, DF_MAX_WERT_BEMERKUNG);
     const erklaert = fd.get(`erklaert_${k.key}`) === 'on';
@@ -607,10 +609,15 @@ export async function speichernAls(h: Handlung, fd: FormData): Promise<Ergebnis>
     }
     const w = parseDezimal(text(fd, `wert_${k.key}`));
     if (w === 'fehler') unlesbar.push(k.label);
+    else if (Math.abs(w ?? 0) >= KENNZAHL_GRENZE) zuGross.push(k.label);
     else werte.push({ key: k.key, wert: w, bemerkung, erklaert });
   }
   if (unlesbar.length)
     return { fehler: `Bitte Beträge im Format 1.234,56 eingeben: ${unlesbar.join(', ')}.` };
+  if (zuGross.length)
+    return {
+      fehler: `Bitte Beträge unter ${zeigeBetrag(KENNZAHL_GRENZE)} € eingeben: ${zuGross.join(', ')}.`,
+    };
   const e = text(fd, 'ergebnis');
   const ergebnis = e === 'OHNE_BEFUND' || e === 'MIT_BEFUND' ? e : null;
   const ergebnisKommentar =

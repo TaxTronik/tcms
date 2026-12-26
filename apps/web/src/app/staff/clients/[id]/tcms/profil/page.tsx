@@ -266,15 +266,6 @@ export default async function ProfilSeite({ params, searchParams }: MandantSeite
         rechts={aendernKnopf}
       />
 
-      {ok && !ctx.historisch ? (
-        <div className="alert-success mb-3 text-sm" role="status">
-          Neuer Profilstand angelegt
-          {juengster ? ` (gültig ab ${fmtDatum(juengster.gueltigAb)})` : ''}. {zahl('nb')} Risiko(s)
-          zur Neubewertung markiert · {zahl('ev')} Ereignis(se) im Ereigniseingang angelegt ·{' '}
-          {zahl('nv')} Vorschlag/Vorschläge noch nicht im Inventar.
-        </div>
-      ) : null}
-
       {aendern && juengster ? (
         <div className="card mb-4" id="aendern">
           <div className="card-header">
@@ -411,6 +402,14 @@ export default async function ProfilSeite({ params, searchParams }: MandantSeite
               <span className="card-title">Historie</span>
               <span className="badge-gray">{staende.length} Stände</span>
             </div>
+            {ok && !ctx.historisch ? (
+              <div className="alert-success text-sm" role="status" style={{ margin: 12 }}>
+                Neuer Profilstand angelegt
+                {juengster ? ` (gültig ab ${fmtDatum(juengster.gueltigAb)})` : ''}. {zahl('nb')}{' '}
+                Risiko(s) zur Neubewertung markiert · {zahl('ev')} Ereignis(se) im Ereigniseingang
+                angelegt · {zahl('nv')} Vorschlag/Vorschläge noch nicht im Inventar.
+              </div>
+            ) : null}
             <div>
               {[...staende].reverse().map((s) => {
                 const z = zustand(s);

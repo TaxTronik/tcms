@@ -53,11 +53,16 @@ const { erzeugeCookie } = await import('../sitzung-regeln');
 const { meldeEreignis } = await import('./portal-ereignis');
 const { legeFolgenAn, erledigeFolge } = await import('./ereignisse');
 const { landHinzufuegen } = await import('./laender');
-const { setzeVertraulich } = await import('./feststellungen');
+const { fuegeErklaerungHinzu, setzeVertraulich } = await import('./feststellungen');
 const { ladeFeststellungDetail } = await import('../feststellungen-daten');
 const { default: Feststellungsliste } = await import(
   '@/app/staff/clients/[id]/tcms/feststellungen/page'
 );
+const { default: Feststellungsdetail } = await import(
+  '@/app/staff/clients/[id]/tcms/feststellungen/[fid]/page'
+);
+const { default: Ereignisseite } = await import('@/app/staff/clients/[id]/tcms/ereignisse/page');
+const { default: Portalaufgabe } = await import('@/app/portal/tcms/aufgaben/[id]/page');
 const { GET: anlageHolen } = await import('@/app/staff/clients/[id]/tcms/ereignisse/anlage/route');
 
 const als = (personId: string) => {
@@ -65,6 +70,24 @@ const als = (personId: string) => {
 };
 const imDemo = <T>(fn: Parameters<typeof mitTenant<T>>[1]) => mitTenant(DEMO_TENANT_ID, fn);
 const T = DEMO_IDS.outdoor;
+
+const vertraulichIn = (html: string) =>
+  [
+    ...html.matchAll(
+      /<span class="badge-gray"[^>]*>(?:<svg(?:(?!<\/svg>).)*<\/svg>)? ?([^<]*)<\/span>/g,
+    ),
+  ]
+    .map((m) => m[1]!)
+    .filter((text) => text.includes('vertraulich'));
+
+/** Detailseite einer Feststellung (ohne Kopf), heute oder zu einem Stichtag. */
+const detailseite = async (fid: string, stand?: string, mandantId: string = T) =>
+  renderToStaticMarkup(
+    await Feststellungsdetail({
+      params: Promise.resolve({ id: mandantId, fid }),
+      searchParams: Promise.resolve(stand ? { stand } : {}),
+    }),
+  );
 
 /** Kennzeichen „vertraulich" einer Feststellung in der gerenderten Liste. */
 async function kennzeichen(nummer: string, stand?: string): Promise<string[]> {
@@ -75,9 +98,7 @@ async function kennzeichen(nummer: string, stand?: string): Promise<string[]> {
     }),
   );
   const zeile = html.split('<tr').find((z) => z.includes(`>${nummer}</a>`)) ?? '';
-  return [...zeile.matchAll(/<span class="badge-gray"[^>]*>(?:<svg.*?<\/svg>)? ?([^<]*)<\/span>/g)]
-    .map((m) => m[1]!)
-    .filter((text) => text.includes('vertraulich'));
+  return vertraulichIn(zeile);
 }
 
 async function umleitungVon(p: Promise<unknown>): Promise<string> {
@@ -285,6 +306,21 @@ describe.skipIf(!AKTIV)('Demo feststellungen-ereignisse gegen PostgreSQL', () =>
     await entferneMalta();
   });
 
+  it('Erklärung: geschätzte Auswirkung über der Obergrenze nennt die Grenze', async () => {
+    als(DEMO_IDS.leon);
+    const fd = new FormData();
+    fd.set('mandantId', T);
+    for (const wert of ['1.000.000.000.000', '-1.000.000.000.000']) {
+      fd.set('auswirkungEur', wert);
+      expect(await fuegeErklaerungHinzu(null, fd)).toEqual({
+        fehler:
+          'Geschätzte Auswirkung: bitte zwischen -999.999.999.999,99 und 999.999.999.999,99 € angeben.',
+      });
+    }
+    fd.set('auswirkungEur', 'viel');
+    expect((await fuegeErklaerungHinzu(null, fd))?.fehler).toMatch(/kein Betrag in deutscher/);
+  });
+
   it('Vertraulich: Detail für Nicht-Beteiligte maskiert (Service), Schalter nur für BT', async () => {
     const f = await imDemo((tx) =>
       tx.feststellung.findFirstOrThrow({
@@ -306,8 +342,92 @@ describe.skipIf(!AKTIV)('Demo feststellungen-ereignisse gegen PostgreSQL', () =>
     als(DEMO_IDS.anna);
     expect(await kennzeichen('F-2026-004')).toEqual(['vertraulich']);
     expect(await kennzeichen('F-2026-004', '2026-10-15')).toEqual(['heute: vertraulich']);
+    expect(vertraulichIn(await detailseite(f.id))).toEqual(['vertraulich']);
+    expect(vertraulichIn(await detailseite(f.id, '2026-10-15'))).toEqual(['heute: vertraulich']);
+    // Vor der Erfassung: Wer den Inhalt heute nicht lesen darf, erfährt nichts.
+    als(DEMO_IDS.thomas);
+    expect(await umleitungVon(detailseite(f.id, '2026-07-01'))).toBe('404');
+    als(DEMO_IDS.anna);
+    expect(await detailseite(f.id, '2026-07-01')).toContain('erst am 09.07.2026 erfasst');
     fd.set('wert', '0');
     expect((await setzeVertraulich(null, fd))?.ok).toMatch(/aufgehoben/);
     expect(await kennzeichen('F-2026-004', '2026-10-15')).toEqual([]);
+    expect(vertraulichIn(await detailseite(f.id, '2026-10-15'))).toEqual([]);
+  });
+
+  it('Stichtag vor der Erfassung: Hinweis mit Link zum heutigen Stand, sonst 404', async () => {
+    const [f, e] = await imDemo(async (tx) => [
+      await tx.feststellung.findFirstOrThrow({
+        where: { nummer: 'F-2026-007', programm: { mandantId: T } },
+      }),
+      await tx.ereignis.findFirstOrThrow({
+        where: { nummer: '2026-T-0345', programm: { mandantId: T } },
+      }),
+    ]);
+    const basis = `/staff/clients/${T}/tcms`;
+    als(DEMO_IDS.leon);
+    // Vor der Erfassung und vor dem Anlegen des Tax-CMS.
+    for (const stand of ['2026-10-01', '2026-01-31']) {
+      const html = await detailseite(f.id, stand);
+      expect(html).toContain('F-2026-007 wurde erst am 12.10.2026 erfasst');
+      expect(html).toContain(`href="${basis}/feststellungen/${f.id}"`);
+      expect(html).not.toContain(f.titel);
+    }
+    // Fremd, unbekannt, unlesbar: unverändert 404.
+    for (const [fid, mandantId] of [
+      [f.id, DEMO_IDS.wohnen],
+      ['a'.repeat(24), T],
+      ['../x', T],
+    ] as const)
+      expect(await umleitungVon(detailseite(fid, '2026-10-01', mandantId))).toBe('404');
+
+    const ereignisse = async (id: string, stand: string, mandantId: string = T) =>
+      renderToStaticMarkup(
+        await Ereignisseite({
+          params: Promise.resolve({ id: mandantId }),
+          searchParams: Promise.resolve({ e: id, stand }),
+        }),
+      );
+    for (const stand of ['2026-10-10', '2026-01-31']) {
+      const html = await ereignisse(e.id, stand);
+      expect(html).toContain('2026-T-0345 wurde erst am 14.10.2026 gemeldet');
+      expect(html).toContain(`href="${basis}/ereignisse?e=${e.id}"`);
+      // Kein anderes Ereignis stillschweigend an seiner Stelle.
+      expect(html).not.toContain('aria-current');
+    }
+    for (const id of ['a'.repeat(24), '../x']) {
+      const html = await ereignisse(id, '2026-10-10');
+      expect(html).not.toContain('erst am');
+      expect(html).toContain('aria-current');
+    }
+    expect(await ereignisse(e.id, '2026-10-10', DEMO_IDS.wohnen)).not.toContain('erst am');
+  });
+
+  it('Portal: Aufgabe vor ihrer Anlage mit Hinweis, unbekannte unverändert 404', async () => {
+    als(DEMO_IDS.jana);
+    const aufgabe = async (id: string, stand: string) =>
+      renderToStaticMarkup(
+        await Portalaufgabe({
+          params: Promise.resolve({ id }),
+          searchParams: Promise.resolve({ stand }),
+        }),
+      );
+    const d = await imDemo((tx) =>
+      tx.durchfuehrung.findFirstOrThrow({
+        where: { kontrolle: { code: 'K-EC-02', programm: { mandantId: T } } },
+        orderBy: [{ periodeVon: 'asc' }, { id: 'asc' }],
+      }),
+    );
+    const html = await aufgabe(d.id, '2026-02-20');
+    expect(html).toContain('Diese Aufgabe wurde erst am 01.03.2026 angelegt');
+    expect(html).toContain(`href="/portal/tcms/aufgaben/${d.id}"`);
+    const andere = await imDemo((tx) =>
+      tx.durchfuehrung.findFirstOrThrow({
+        where: { kontrolle: { programm: { mandantId: DEMO_IDS.elektronik } } },
+        orderBy: { id: 'asc' },
+      }),
+    );
+    for (const id of [andere.id, 'a'.repeat(24)])
+      expect(await umleitungVon(aufgabe(id, '2024-12-31'))).toBe('404');
   });
 });

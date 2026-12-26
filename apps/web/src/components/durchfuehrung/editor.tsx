@@ -6,7 +6,14 @@ import { fmtEur } from '@tcms/domain';
 import { Icon } from '../icon';
 import { ZaehlerFeld } from '../ui/textfeld';
 import { ToleranzSkala } from '../ui/visual';
-import { alsEingabe, LAGE_BADGE, LAGE_TEXT, parseDezimal, werteZeilen } from './werte';
+import {
+  alsEingabe,
+  KENNZAHL_GRENZE,
+  LAGE_BADGE,
+  LAGE_TEXT,
+  parseDezimal,
+  werteZeilen,
+} from './werte';
 
 // =============================================================================
 // Hauptspalte einer Kontrolldurchführung: Schritte, Toleranz, Werte, Ergebnis.
@@ -266,6 +273,7 @@ export function DurchfuehrungEditor({
             </thead>
             <tbody>
               {zeilen.map((z) => {
+                const gelesen = parseDezimal(eingaben[z.def.key] ?? '');
                 const pruefbar =
                   z.abweichung != null || z.def.differenzAus != null || z.def.sollEur != null;
                 return (
@@ -293,7 +301,9 @@ export function DurchfuehrungEditor({
                           }
                           placeholder="0,00"
                           aria-label={z.def.label}
-                          aria-invalid={parseDezimal(eingaben[z.def.key] ?? '') === 'fehler'}
+                          aria-invalid={
+                            gelesen === 'fehler' || Math.abs(gelesen ?? 0) >= KENNZAHL_GRENZE
+                          }
                         />
                       ) : (
                         fmtEur(z.wert)

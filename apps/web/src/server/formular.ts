@@ -1,6 +1,7 @@
 import 'server-only';
 import { leseStand as leseStandAm } from '@tcms/service';
 import { parseDezimal } from '../components/durchfuehrung/werte';
+import { zeigeBetrag } from '../components/ui/betrag';
 import { heute as heuteDerDemo } from './zeit';
 
 // =============================================================================
@@ -42,8 +43,10 @@ export function betragAbNull(
 ): number {
   const n = betrag(roh);
   if (n === null) return 0;
-  if (n === 'fehler' || n < 0 || n > max)
+  if (n === 'fehler' || n < 0)
     throw new FormularFehler(`${feldName}: bitte einen Betrag ab 0 € angeben.`);
+  if (n > max)
+    throw new FormularFehler(`${feldName}: bitte höchstens ${zeigeBetrag(max)} € angeben.`);
   return n;
 }
 

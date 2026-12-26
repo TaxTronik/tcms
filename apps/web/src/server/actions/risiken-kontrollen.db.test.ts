@@ -7,6 +7,7 @@
 // =============================================================================
 
 import { randomBytes } from 'node:crypto';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEMO_IDS, DEMO_TENANT_ID } from '@tcms/db/demo';
 import { mitTenant } from '@tcms/db';
@@ -37,6 +38,9 @@ vi.mock('next/navigation', () => ({
   },
 }));
 
+// Stichtagsauswahl braucht den Router; für die Seiten ohne Belang.
+vi.mock('@/components/tcms/kopf', () => ({ TcmsKopf: () => null }));
+
 const { erzeugeCookie } = await import('../sitzung-regeln');
 const R = await import('./risiken');
 const K = await import('./kontrollen');
@@ -44,6 +48,7 @@ const P = await import('./profil');
 const { ladeRisikenZusatz, ladeRisikoDetail } = await import('../risiken-daten');
 const { ladeKontrollenZusatz } = await import('../kontrollen-daten');
 const { ladeProfilDaten } = await import('../profil-daten');
+const { default: Profilseite } = await import('@/app/staff/clients/[id]/tcms/profil/page');
 // „Heute" der Demo-Uhr (TCMS_DEMO_TODAY oder echtes Datum): Stichtag der Lader.
 const { heute } = await import('../zeit');
 
@@ -251,20 +256,32 @@ describe.skipIf(!AKTIV)('Demo risiken-kontrollen gegen PostgreSQL', () => {
     const offen = daten.staende.find((s) => s.gueltigBis === null)!;
     const profil: Geschaeftsprofil = structuredClone(offen.antworten);
     profil.p7.abos = !profil.p7.abos;
-    await expect(
-      P.aendereProfil(
-        null,
-        form({
-          mandantId: T,
-          profilStandId: offen.id,
-          profil: JSON.stringify(profil),
-          gueltigAb: heute().toISOString().slice(0, 10),
-          ereignisse: 'on',
-        }),
-      ),
-    ).rejects.toMatchObject({
-      ziel: expect.stringMatching(/^\/staff\/clients\/.+\/profil\?geaendert=1/),
-    });
+    const ziel = await P.aendereProfil(
+      null,
+      form({
+        mandantId: T,
+        profilStandId: offen.id,
+        profil: JSON.stringify(profil),
+        gueltigAb: heute().toISOString().slice(0, 10),
+        ereignisse: 'on',
+      }),
+    ).then(
+      () => '',
+      (e: Umleitung) => e.ziel,
+    );
+    expect(ziel).toMatch(/^\/staff\/clients\/.+\/profil\?geaendert=1/);
+    // Die Erfolgsmeldung steht dort, wohin die Seite nach dem Speichern springt.
+    const adresse = new URL(ziel, 'http://demo.test');
+    const seite = renderToStaticMarkup(
+      await Profilseite({
+        params: Promise.resolve({ id: T }),
+        searchParams: Promise.resolve(Object.fromEntries(adresse.searchParams)),
+      }),
+    );
+    const sprung = seite.indexOf(`id="${adresse.hash.slice(1)}"`);
+    expect(sprung).toBeGreaterThan(-1);
+    expect(seite.slice(0, sprung)).not.toContain('Neuer Profilstand angelegt');
+    expect(seite.slice(sprung)).toMatch(/role="status"[^>]*>Neuer Profilstand angelegt/);
     // Doppelte Schlüssel im Profil-JSON werden wie im Dienst abgewiesen.
     expect(
       await P.aendereProfil(

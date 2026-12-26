@@ -12,7 +12,7 @@ import {
   type AbsendeEreignis,
 } from '../components/ui/formular';
 import { uebernimmDateien } from '../components/ui/ablage';
-import { DetailDrawer } from '../components/ui/dialog';
+import { DetailDrawer, DialogFormular } from '../components/ui/dialog';
 import { textLage, zaehlerText } from '../components/ui/text';
 import { ZaehlerFeld } from '../components/ui/textfeld';
 import { SetupForm } from '../components/setup/setup-form';
@@ -22,6 +22,12 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: () => undefined }),
   useSearchParams: () => new URLSearchParams(),
 }));
+// Dialoge hängen per Portal am <body>; hier steht ihr Inhalt an Ort und Stelle.
+vi.mock('react-dom', async (original) => ({
+  ...(await original<typeof import('react-dom')>()),
+  createPortal: (inhalt: ReactNode) => inhalt,
+}));
+vi.stubGlobal('document', {});
 
 const html = (knoten: ReactNode) => renderToStaticMarkup(knoten);
 const ZWSP = '\u200b';
@@ -219,5 +225,24 @@ describe('Dialogebene (Befund 67)', () => {
     );
     expect(markup).toMatch(/^<dialog open="" class="ebene" aria-label="Risikodetail EC-UST-03">/);
     expect(markup).toContain('aria-label="Schließen"');
+  });
+
+  it('der gesperrte Absendeknopf nennt, was der Begründung fehlt (Regel 4)', () => {
+    const knopf = (begruendung?: { min: number; max: number; hinweis: string }) =>
+      /<button type="submit"[^>]*>/.exec(
+        html(
+          createElement(DialogFormular, {
+            titel: 'Antrag',
+            action: async () => null,
+            bestaetigen: 'Absenden',
+            begruendung,
+            onSchliessen: () => undefined,
+          }),
+        ),
+      )![0];
+    expect(knopf({ min: 30, max: 2000, hinweis: '' })).toMatch(
+      /disabled="" title="Begründung: 0 von mindestens 30 Zeichen"/,
+    );
+    expect(knopf()).not.toMatch(/disabled|title/);
   });
 });

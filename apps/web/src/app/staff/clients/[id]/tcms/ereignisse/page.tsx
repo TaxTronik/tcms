@@ -18,6 +18,7 @@ import { GtBadge, KlasseBadge } from '@/components/ui/badges';
 import { AktionsForm, SubmitButton } from '@/components/ui/client';
 import { Freitextfeld } from '@/components/ui/textfeld';
 import { Leerzustand } from '@/components/ui/leer';
+import { NichtImStand } from '@/components/ui/nicht-im-stand';
 import { KeinProgramm } from '@/components/tcms/kein-programm';
 import { TcmsKopf } from '@/components/tcms/kopf';
 import { FormDialog, Gesperrt } from '@/components/feststellungen/dialog';
@@ -53,17 +54,31 @@ export default async function EreignisseSeite({ params, searchParams }: MandantS
   const seite = await ladeStaffSeite(id, sp);
   const { ctx, basis, mitStand } = seite;
 
+  const eParam = param(sp, 'e');
+  const verlangt = ctx.ereignisse.find((e) => e.id === eParam);
+  // Erst nach dem Stichtag gemeldet: Hinweis statt stillschweigend eines anderen Ereignisses.
+  const spaeter =
+    ctx.historisch && eParam && !verlangt
+      ? await ladeEreignisDetail(id, eParam, seite.heuteIso)
+      : null;
+  const nichtImStand = spaeter ? (
+    <NichtImStand
+      text={`${spaeter.nummer} wurde erst am ${fmtDatum(spaeter.gemeldetAm)} gemeldet und existierte zum Stichtag noch nicht.`}
+      href={`${basis}/ereignisse?e=${spaeter.id}`}
+    />
+  ) : null;
+
   if (!ctx.programm) {
-    return <KeinProgramm />;
+    return nichtImStand ?? <KeinProgramm />;
   }
 
   const offen = ctx.ereignisse.filter((e) => e.status === 'NEU').length;
-  const eParam = param(sp, 'e');
-  const gewaehlt =
-    ctx.ereignisse.find((e) => e.id === eParam) ??
-    ctx.ereignisse.find((e) => e.status === 'NEU' || e.status === 'IN_TRIAGE') ??
-    ctx.ereignisse[0] ??
-    null;
+  const gewaehlt = spaeter
+    ? null
+    : (verlangt ??
+      ctx.ereignisse.find((e) => e.status === 'NEU' || e.status === 'IN_TRIAGE') ??
+      ctx.ereignisse[0] ??
+      null);
   const detail = gewaehlt ? await ladeEreignisDetail(id, gewaehlt.id, seite.standIso) : null;
   const fNummer = new Map(ctx.feststellungen.map((f) => [f.id, f.nummer]));
   const sperre = schreibSperre(seite);
@@ -255,9 +270,11 @@ export default async function EreignisseSeite({ params, searchParams }: MandantS
               sperre={sperre}
             />
           ) : (
-            <div className="card">
-              <Leerzustand icon="Inbox" text="Ereignis auswählen, um es zu triagieren." />
-            </div>
+            (nichtImStand ?? (
+              <div className="card">
+                <Leerzustand icon="Inbox" text="Ereignis auswählen, um es zu triagieren." />
+              </div>
+            ))
           )}
         </div>
       </div>

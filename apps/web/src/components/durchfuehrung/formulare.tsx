@@ -165,13 +165,14 @@ export function EntfernenKnopf({
 // Upload-Zone (Dateiauswahl oder Ablegen, Prüfung der Größe vor dem Senden)
 // ----------------------------------------------------------------------------
 
-function UploadKnopf({ gesperrt }: { gesperrt: boolean }) {
+function UploadKnopf({ sperre }: { sperre: string | null }) {
   const { pending } = useFormStatus();
   return (
     <button
       type="submit"
       className="btn-primary"
-      disabled={gesperrt || pending}
+      disabled={!!sperre || pending}
+      title={sperre ?? undefined}
       aria-busy={pending}
     >
       <Icon name="Upload" /> {pending ? 'Wird hochgeladen …' : 'Hochladen'}
@@ -249,7 +250,7 @@ export function UploadFormular({
           >
             <Icon name="Upload" /> Datei auswählen
           </label>
-          {auswahl.length ? <UploadKnopf gesperrt={!!problem} /> : null}
+          {auswahl.length ? <UploadKnopf sperre={problem} /> : null}
         </div>
         {auswahl.length ? (
           <div className="text-xs mt-2" style={{ color: 'rgb(var(--text-secondary))' }}>

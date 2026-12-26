@@ -178,7 +178,7 @@ export default async function Risikoinventar({ params, searchParams }: MandantSe
             style={P}
             title={`Netto ${betriebAktiv ? 'Betrieb' : 'Design'} über Risikoappetit (${KLASSE_LABEL[ctx.appetit]})`}
           >
-            <span className="row-s" aria-label="über Appetit">
+            <span className="row-s" role="img" aria-label="über Appetit">
               <Icon name="Flag" className="tx-icon-xs" />
             </span>
           </th>

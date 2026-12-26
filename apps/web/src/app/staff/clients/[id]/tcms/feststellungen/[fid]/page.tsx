@@ -28,8 +28,9 @@ import { Betragsfeld } from '@/components/ui/betragsfeld';
 import { AktionsForm, SubmitButton } from '@/components/ui/client';
 import { Freitextfeld } from '@/components/ui/textfeld';
 import { Leerzustand } from '@/components/ui/leer';
+import { NichtImStand } from '@/components/ui/nicht-im-stand';
 import { TcmsKopf } from '@/components/tcms/kopf';
-import { FeststellungStatusBadge, VertraulichBadge } from '@/components/feststellungen/badges';
+import { FeststellungStatusBadge, VertraulichStand } from '@/components/feststellungen/badges';
 import { FormDialog, Gesperrt } from '@/components/feststellungen/dialog';
 import { P153Block } from '@/components/feststellungen/p153-block';
 import { VertraulichSchalter } from '@/components/feststellungen/vertraulich';
@@ -75,16 +76,28 @@ export default async function FeststellungDetailSeite({
   const { id, fid } = await params;
   const seite = await ladeStaffSeite(id, await searchParams);
   const { ctx, basis, mitStand, nutzer } = seite;
-  if (!ctx.programm) notFound();
-  // Service-Lader: Rechte, Stichtag und Vertraulichkeit prüft der Service.
-  const f = await ladeFeststellungDetail(id, fid, seite.standIso);
-  if (!f) notFound();
-
   const zurueck = (
     <Link href={mitStand(`${basis}/feststellungen`)} className="back-link">
       <Icon name="ArrowLeft" className="tx-icon-xs" /> Zur Feststellungsliste
     </Link>
   );
+  // Service-Lader: Rechte, Stichtag und Vertraulichkeit prüft der Service.
+  const f = ctx.programm ? await ladeFeststellungDetail(id, fid, seite.standIso) : null;
+  if (!f) {
+    // Erst nach dem Stichtag erfasst? Das erfährt nur, wer den Inhalt heute lesen darf.
+    const heute = ctx.historisch ? await ladeFeststellungDetail(id, fid, seite.heuteIso) : null;
+    if (!heute || heute.maskiert) notFound();
+    return (
+      <>
+        <TcmsKopf seite={seite} />
+        {zurueck}
+        <NichtImStand
+          text={`${heute.nummer} wurde erst am ${fmtDatum(heute.erfasstAm)} erfasst und existierte zum Stichtag noch nicht.`}
+          href={`${basis}/feststellungen/${heute.id}`}
+        />
+      </>
+    );
+  }
 
   // Vertraulich (zum Stichtag oder heute) und nicht beteiligt: der Service liefert nur die Nummer.
   if (f.maskiert) {
@@ -195,7 +208,7 @@ export default async function FeststellungDetailSeite({
               {f.nummer} · {f.titel}
             </h2>
             <KlasseBadge klasse={f.schwere} title="Schwere" />
-            {f.vertraulich ? <VertraulichBadge /> : null}
+            <VertraulichStand vertraulich={f.vertraulich} aktuell={f.vertraulichAktuell} />
           </div>
           <div className="row-s" style={{ flexWrap: 'wrap' }}>
             <span className={AUSWIRKUNG_BADGE[f.auswirkung]}>
@@ -338,6 +351,11 @@ export default async function FeststellungDetailSeite({
                         style={{ width: '100%' }}
                         defaultValue={f.auswirkung}
                         disabled={!!f.p153}
+                        title={
+                          f.p153
+                            ? 'Nach dokumentierter Würdigung ist die Auswirkung nicht mehr änderbar'
+                            : undefined
+                        }
                       >
                         {(['JA', 'NEIN', 'UNKLAR'] as const).map((k) => (
                           <option key={k} value={k}>
