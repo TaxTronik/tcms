@@ -164,12 +164,28 @@ describe.skipIf(!AKTIV)('Laufzeitpool', () => {
 
   // Prisma schickt sein ROLLBACK nach dem Limit aus einem Zeitgeber, dessen Fehler niemand
   // behandelt: Scheiterte es, beendete Node den Prozess samt allen übrigen Anfragen.
+  // `vorsprungMs`: So viel früher als nach `performance.now()` läuft das Limit ab, weil die gröbere
+  // Uhr der Zeitgeber beim BEGIN nachgeht (ausgelasteter Host, CI-Lauf 106).
+  const trenne = () => paare.forEach((p) => p.anClient.destroy());
   it.each([
-    ['die Datenbank verstummt', () => undefined],
-    ['die Verbindung bricht danach ab', () => paare.forEach((p) => p.anClient.destroy())],
+    ['die Datenbank verstummt', () => undefined, 0],
+    ['die Verbindung bricht danach ab', trenne, 0],
+    ['die Verbindung bricht danach ab (Zeitgeber geht vor)', trenne, 5],
   ])(
     'Transaktionslimit läuft ab, %s: ein Zeitlimit für den Aufrufer, sonst folgenlos',
-    async (_fall, nachDemLimit) => {
+    async (_fall, nachDemLimit, vorsprungMs) => {
+      const verbinde = PrismaPg.prototype.connect;
+      vi.spyOn(PrismaPg.prototype, 'connect').mockImplementation(async function (this: PrismaPg) {
+        const adapter = await verbinde.call(this);
+        const beginne = adapter.startTransaction.bind(adapter);
+        adapter.startTransaction = async (isolation) => {
+          const tx = await beginne(isolation);
+          const uhr = vi.spyOn(performance, 'now').mockReturnValue(performance.now() + vorsprungMs);
+          setImmediate(() => uhr.mockRestore());
+          return tx;
+        };
+        return adapter;
+      });
       const unbehandelt: unknown[] = [];
       const merke = (grund: unknown) => unbehandelt.push(grund);
       process.on('unhandledRejection', merke);

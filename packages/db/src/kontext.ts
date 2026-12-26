@@ -151,21 +151,29 @@ type AdapterTransaktion = Awaited<
  * die Anweisungen einer Verbindung der Reihe nach ab. Was vor dem ROLLBACK
  * ankommt, läuft noch in der Transaktion. Bricht es sie ab, scheitert das COMMIT.
  *
- * `ablauf`: ab wann (`performance.now()`) ein ROLLBACK vom Transaktionslimit
- * kommt. Dann ist das Limit die Ursache jedes weiteren Fehlers, auch einer
- * Abfrage, die noch auf ihre Antwort wartet (verstummte Datenbank).
+ * `limit`: Transaktionslimit in ms (`null` = keines). Ein ROLLBACK nach seinem
+ * Ablauf kommt vom Limit. Dann ist es die Ursache jedes weiteren Fehlers, auch
+ * einer Abfrage, die noch auf ihre Antwort wartet (verstummte Datenbank). Den
+ * Ablauf merkt sich ein eigener Zeitgeber: Node ruft gleich lange Zeitgeber in der
+ * Reihenfolge ihres Starts auf, ihn also immer vor dem von Prisma. Ein Vergleich mit
+ * `performance.now()` taugt dafür nicht: Je nach Kernel misst Node Zeitgeber mit einer
+ * gröberen Uhr. Geht sie beim Start nach (ausgelasteter Host), laufen sie Millisekunden
+ * zu früh ab, und der Aufrufer bekäme den Fehler der Abfrage statt des Zeitlimits.
  *
  * `zurueck` läuft, sobald die Verbindung wieder im Pool ist.
  */
 function versiegele(
   tx: AdapterTransaktion,
-  ablauf: number,
+  limit: number | null,
   zurueck: () => void,
 ): AdapterTransaktion {
   /** Ab dem Absenden von COMMIT oder ROLLBACK: der Fehler jeder weiteren Abfrage. */
   let ende: Error | null = null;
-  const beende = (abgelaufen: boolean) => {
-    ende ??= abgelaufen
+  let abgelaufen = false;
+  const zeitgeber = limit === null ? null : setTimeout(() => (abgelaufen = true), limit).unref();
+  const beende = (vomLimit: boolean) => {
+    if (zeitgeber) clearTimeout(zeitgeber);
+    ende ??= vomLimit
       ? new ZeitlimitFehler('TRANSAKTION_ABGELAUFEN', undefined)
       : new TenantFehler('Abfrage nach dem Ende der Transaktion.');
   };
@@ -200,7 +208,7 @@ function versiegele(
         return bestaetige(abfrage);
       }
       if (abfrage.sql !== 'ROLLBACK') return executeRaw(abfrage);
-      beende(performance.now() >= ablauf);
+      beende(abgelaufen);
       // Scheitert das ROLLBACK (Verbindung tot, ohne Antwort oder Anweisung abgebrochen),
       // schließt die Rückgabe die Verbindung (`PoolAdapter`), und die Datenbank rollt
       // selbst zurück. Den Fehler behandelte niemand, denn nach dem Limit schickt Prisma
@@ -392,9 +400,7 @@ class PoolAdapter extends PrismaPg {
       try {
         const tx = await beginne(isolation);
         // Wie Prisma erst nach dem BEGIN: Das Warten auf die Verbindung zählt nicht zum Limit.
-        // Der Zeitgeber von Prisma rundet auf ganze ms.
-        const ablauf = performance.now() + (eigene?.limit ?? Infinity) - 1;
-        return versiegele(tx, ablauf, gibPlaetze);
+        return versiegele(tx, eigene?.limit ?? null, gibPlaetze);
       } catch (e) {
         gibPlaetze();
         throw e;
