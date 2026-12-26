@@ -517,7 +517,7 @@ async function baueProgramm(cfg: ProgrammCfg): Promise<Aufgebaut> {
             faelligNachTagen: kat.faelligNachTagen,
             design: ohneDesign ? 'NICHT_BEURTEILT' : 'ANGEMESSEN',
             designVon: ohneDesign ? null : cfg.bt.id,
-            designAm: ohneDesign ? null : addTage(cfg.version1Am, 10),
+            designAm: ohneDesign ? null : cfg.version1Am,
             designBegruendung: ohneDesign
               ? null
               : 'Kontrolle adressiert die Fehlerquelle direkt; Schritte, Nachweis und Toleranz sind festgelegt.',
