@@ -26,10 +26,14 @@ import {
 const AKTIV = process.env['DB_TESTS'] === '1';
 
 /** Planarten der Sitzung für den Rest der Transaktion. */
-const nurIndex = (tx: Tx) =>
-  tx.$queryRaw`SELECT set_config('enable_seqscan', 'off', true), set_config('enable_bitmapscan', 'off', true)`;
-const nurTabelle = (tx: Tx) =>
-  tx.$queryRaw`SELECT set_config('enable_indexscan', 'off', true), set_config('enable_bitmapscan', 'off', true)`;
+const nurIndex = async (tx: Tx) => {
+  await tx.$executeRaw`SET LOCAL enable_seqscan = off`;
+  await tx.$executeRaw`SET LOCAL enable_bitmapscan = off`;
+};
+const nurTabelle = async (tx: Tx) => {
+  await tx.$executeRaw`SET LOCAL enable_indexscan = off`;
+  await tx.$executeRaw`SET LOCAL enable_bitmapscan = off`;
+};
 
 /**
  * Welt mit drei offenen Hinweisen, deren Reihenfolge in jedem Index (Schlüssel,
