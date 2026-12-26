@@ -397,6 +397,10 @@ für KI-Werkzeuge.
   Sicht) und ein offener Nachtrag je Durchführung: unter Zeilensperre geprüft und zusätzlich als
   eindeutiger Teilindex (Verletzung → `KONFLIKT`). Eine freigegebene Übersteuerung löst die
   frühere derselben Sicht auditiert ab (`beendeAndereFreigegebene`).
+- Ein Nachtrag entsteht nur zur letzten Fassung: Besteht zu einer Durchführung schon ein nicht
+  entfallener Nachtrag, ist jeder weitere `KONFLIKT` (`durchfuehrungsRechte`, unter der Sperre der
+  Durchführung). Im Altbestand kann es Verzweigungen geben; welche Fassung gilt, ordnet nur
+  `abschlussDerFassung` (`@tcms/domain`: zuletzt abgeschlossen, nie vor dem Vorgänger).
 
 ## Dienst und Authentifizierung (verbindlich, ADR 0001 §3)
 

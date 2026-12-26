@@ -4,10 +4,11 @@
 // Nachkontrolle, die Anzeige und den Betriebsstand (`betriebsStand`, status.ts).
 //
 // - Korrekturen abgeschlossener Durchführungen entstehen als Nachtrag (eigene
-//   Zeile mit `nachtragZuId`, AGENTS.md Regel 3). Maßgeblich ist der jüngste
-//   Nachtrag (auch Nachträge zu Nachträgen), ohne Nachtrag die Nachkontrolle
-//   selbst. Ein offener Nachtrag geht allen vor: Das Ergebnis ist dann offen.
-//   Ein entfallener Nachtrag hat nichts berichtigt und zählt nicht.
+//   Zeile mit `nachtragZuId`, AGENTS.md Regel 3). Maßgeblich ist der zuletzt
+//   abgeschlossene Nachtrag (auch Nachträge zu Nachträgen, `abschlussDerFassung`),
+//   ohne Nachtrag die Nachkontrolle selbst. Ein offener Nachtrag geht allen vor:
+//   Das Ergebnis ist dann offen. Ein entfallener Nachtrag hat nichts berichtigt
+//   und zählt nicht.
 // - Eine Nachkontrolle belegt nur Maßnahmen, die bei ihrer Ausführung erledigt
 //   waren. Wurde danach eine Maßnahme angelegt oder erledigt, ist sie überholt.
 //   Es zählt die Ausführung der Nachkontrolle selbst; ein Nachtrag berichtigt
@@ -16,13 +17,19 @@
 
 import type { AnzeigeStatus } from './status';
 
-/** Nachkontrolle oder Nachtrag mit dem Status zum betrachteten Zeitpunkt. */
-export interface NachkontrolleZeile {
+/** Durchführung oder Nachtrag dazu, mit den Feldern für `abschlussDerFassung`. */
+export interface Fassung {
   id: string;
   nachtragZuId: string | null;
+  abgeschlossenAm?: Date | null;
+}
+
+/** Nachkontrolle oder Nachtrag mit dem Status zum betrachteten Zeitpunkt. */
+export interface NachkontrolleZeile extends Fassung {
   status: AnzeigeStatus;
   gegengezeichnetVon: string | null;
   eingereichtAm: Date | null;
+  abgeschlossenAm: Date | null;
   angelegtAm: Date;
 }
 
@@ -48,7 +55,28 @@ export interface NachkontrolleLage {
 const ABGESCHLOSSEN: ReadonlySet<AnzeigeStatus> = new Set(['OHNE_BEFUND', 'MIT_BEFUND']);
 const AUSGEFUEHRT: ReadonlySet<AnzeigeStatus> = new Set([...ABGESCHLOSSEN, 'ZUR_GEGENZEICHNUNG']);
 
-/** Alle (mittelbaren) Nachträge zu `id` mit ihrer Stufe, jüngster zuerst. */
+/**
+ * Abschluss einer Fassung, um die Fassungen einer Durchführung zu ordnen: das Original vor
+ * jedem Nachtrag, offene nach allen abgeschlossenen. Ein Nachtrag entsteht erst nach dem
+ * Abschluss seines Vorgängers und zählt deshalb nie früher als dieser, auch wenn sein
+ * Zeitpunkt von einer anderen Uhr stammt; bei Gleichstand geht die höhere Stufe vor.
+ *
+ * Neue Nachträge gibt es nur zur letzten Fassung (`legeNachtragAn`). Im Altbestand kann
+ * ein Nachtrag zum Original später abgeschlossen sein als einer der zweiten Stufe: Die
+ * Stufe allein verdeckte dann seinen Befund.
+ */
+export function abschlussDerFassung(d: Fassung, jeId: ReadonlyMap<string, Fassung>): number {
+  let abschluss = Number.MIN_SAFE_INTEGER;
+  let fassung: Fassung | undefined = d;
+  // Begrenzt, falls Daten einen Kreis bilden.
+  for (let i = 0; fassung?.nachtragZuId && i <= jeId.size; i++) {
+    abschluss = Math.max(abschluss, fassung.abgeschlossenAm?.getTime() ?? Number.MAX_SAFE_INTEGER);
+    fassung = jeId.get(fassung.nachtragZuId);
+  }
+  return abschluss;
+}
+
+/** Alle (mittelbaren) Nachträge zu `id`, zuletzt abgeschlossener zuerst. */
 function nachtraegeZu(id: string, zeilen: readonly NachkontrolleZeile[]): NachkontrolleZeile[] {
   const gefunden = new Map<string, { zeile: NachkontrolleZeile; stufe: number }>();
   let ebene = new Set([id]);
@@ -60,11 +88,13 @@ function nachtraegeZu(id: string, zeilen: readonly NachkontrolleZeile[]): Nachko
     for (const zeile of naechste) gefunden.set(zeile.id, { zeile, stufe });
     ebene = new Set(naechste.map((z) => z.id));
   }
+  const jeId = new Map([...gefunden].map(([k, { zeile }]) => [k, zeile]));
   return [...gefunden.values()]
     .sort(
       (a, b) =>
-        b.zeile.angelegtAm.getTime() - a.zeile.angelegtAm.getTime() ||
+        abschlussDerFassung(b.zeile, jeId) - abschlussDerFassung(a.zeile, jeId) ||
         b.stufe - a.stufe ||
+        b.zeile.angelegtAm.getTime() - a.zeile.angelegtAm.getTime() ||
         (a.zeile.id < b.zeile.id ? 1 : -1),
     )
     .map((x) => x.zeile);

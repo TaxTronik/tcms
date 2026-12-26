@@ -13,6 +13,7 @@ const zeile = (id: string, z: Partial<NachkontrolleZeile> = {}): NachkontrolleZe
   status: 'OHNE_BEFUND',
   gegengezeichnetVon: 'pruefer',
   eingereichtAm: am(16),
+  abgeschlossenAm: am(17),
   angelegtAm: am(15),
   ...z,
 });
@@ -61,7 +62,7 @@ describe('Maßgeblicher Stand der Nachkontrolle', () => {
     });
   });
 
-  it('der jüngste Nachtrag ist maßgeblich, auch über Stufen und unabhängig von der Reihenfolge', () => {
+  it('der letzte Nachtrag ist maßgeblich, auch über Stufen und unabhängig von der Reihenfolge', () => {
     const n1 = zeile('n1', { nachtragZuId: 'nk', status: 'MIT_BEFUND', angelegtAm: am(18) });
     const n2 = zeile('n2', { nachtragZuId: 'n1', status: 'OHNE_BEFUND', angelegtAm: am(19) });
     const fremd = zeile('x', { nachtragZuId: 'y', status: 'MIT_BEFUND', angelegtAm: am(30) });
@@ -81,6 +82,36 @@ describe('Maßgeblicher Stand der Nachkontrolle', () => {
         ersetzbar: false,
       });
     }
+  });
+
+  it('verzweigter Altbestand: der zuletzt abgeschlossene Nachtrag zählt, nicht Stufe oder Anlage', () => {
+    const n1 = zeile('n1', { nachtragZuId: 'nk', angelegtAm: am(18), abgeschlossenAm: am(19) });
+    const zweig = (zweiter: number, dritter: number) => [
+      zeile('n2', { nachtragZuId: 'n1', angelegtAm: am(20), abgeschlossenAm: am(zweiter) }),
+      n1,
+      zeile('n3', {
+        nachtragZuId: 'nk',
+        status: 'MIT_BEFUND',
+        angelegtAm: am(21),
+        abgeschlossenAm: am(dritter),
+      }),
+    ];
+    for (const [zweiter, dritter, id] of [
+      [22, 23, 'n3'],
+      [24, 23, 'n2'],
+    ] as const) {
+      const zeilen = zweig(zweiter, dritter);
+      expect(nachkontrolleLage(nk, zeilen, []).massgeblichId).toBe(id);
+      expect(nachkontrolleLage(nk, zeilen.reverse(), []).massgeblichId).toBe(id);
+    }
+    // Ein Nachtrag zählt nie vor seinem Vorgänger, auch wenn die Uhr zurücklief.
+    const zurueck = zeile('n2', {
+      nachtragZuId: 'n1',
+      status: 'MIT_BEFUND',
+      angelegtAm: am(18, 1),
+      abgeschlossenAm: am(18, 2),
+    });
+    expect(nachkontrolleLage(nk, [n1, zurueck], []).massgeblichId).toBe('n2');
   });
 
   it('ein offener Nachtrag geht allen vor; ein Nachtrag heilt eine überholte Nachkontrolle nicht', () => {

@@ -41,6 +41,7 @@ import type { DienstKontext } from '../../kontext';
 import { kannLesen, type KontaktRolle, type KontrollZustaendigkeit } from '../../rechte';
 import { halteRollenFest, ladeKontaktRollen } from '../../rollen';
 import {
+  ABGESCHLOSSEN,
   darfPortalLesen,
   durchfuehrungsRechte,
   type HandlungsRechte,
@@ -270,6 +271,25 @@ async function auditBeteiligteJe(tx: Tx, ids: readonly string[]): Promise<Map<st
 }
 
 /**
+ * Nicht entfallener Nachtrag zu einer Durchführung (Nachträge gibt es nur zu
+ * abgeschlossenen). In Operationen unter der Sperre der Durchführung gelesen,
+ * die jedes Anlegen eines Nachtrags hält.
+ */
+async function ladeNachtragStand(
+  tx: Tx,
+  d: Pick<DurchfuehrungRoh, 'id' | 'status'>,
+): Promise<RechteLage['nachtrag']> {
+  if (!ABGESCHLOSSEN.includes(d.status)) return null;
+  const nachtraege = await tx.durchfuehrung.findMany({
+    where: { nachtragZuId: d.id, status: { not: 'ENTFALLEN' } },
+    select: { status: true },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+  });
+  if (nachtraege.length === 0) return null;
+  return nachtraege.every((n) => ABGESCHLOSSEN.includes(n.status)) ? 'ABGESCHLOSSEN' : 'OFFEN';
+}
+
+/**
  * Kontrollstand der Zuständigkeit zum Stichtag (`kern/zustaendigkeit.ts`):
  * offene Durchführung → aktuell gültiger Stand der Kontrolle, abgeschlossene
  * bzw. entfallene → ihr eigener.
@@ -333,6 +353,7 @@ export async function ladeLage(
     mandantBestaetigtVon: d.mandantBestaetigtVon,
     entfallenBegruendung: d.entfallenBegruendung,
     entfallenVon: d.entfallenVon,
+    nachtrag: await ladeNachtragStand(ctx.tx, d),
     beteiligte,
   };
   return {

@@ -67,6 +67,7 @@ function lage(over: Partial<RechteLage> = {}): RechteLage {
     mandantBestaetigtVon: null,
     entfallenBegruendung: null,
     entfallenVon: null,
+    nachtrag: null,
     beteiligte: [],
     ...over,
   };
@@ -315,6 +316,26 @@ describe('Verweigerungsgrund je Handlung', () => {
       art: 'RECHT',
       verweigerung: 'PARTEI',
     });
+  });
+
+  it('Nachtrag nur zur letzten Fassung: ein bestehender sperrt, fehlendes Recht geht vor', () => {
+    for (const status of ['OHNE_BEFUND', 'MIT_BEFUND'] as const) {
+      const rechtBei = (nachtrag: RechteLage['nachtrag'], akteur?: Akteur) =>
+        durchfuehrungsRechte(lage({ status, nachtrag, ...(akteur ? { akteur } : {}) })).nachtrag;
+      expect(rechtBei(null).erlaubt).toBe(true);
+      expect(rechtBei('OFFEN')).toMatchObject({
+        art: 'STATUS',
+        grund: 'Zu dieser Durchführung besteht bereits ein offener Nachtrag',
+      });
+      expect(rechtBei('ABGESCHLOSSEN')).toMatchObject({
+        art: 'STATUS',
+        grund: expect.stringMatching(/weitere Korrekturen zum letzten Nachtrag/),
+      });
+      for (const nachtrag of ['OFFEN', 'ABGESCHLOSSEN'] as const) {
+        expect(rechtBei(nachtrag, kanzlei(id(7)))).toMatchObject({ verweigerung: 'BEARBEITEN' });
+        expect(rechtBei(nachtrag, kontakt(GV))).toMatchObject({ verweigerung: 'PARTEI' });
+      }
+    }
   });
 
   it('jede Personenablehnung trägt einen Grund der Liste, keine Statusablehnung einen', () => {

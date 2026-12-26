@@ -8,6 +8,7 @@ import type { BetriebsStand } from './bewertung';
 import type { Turnus } from './frequenz';
 import { nachTag } from './kalender';
 import {
+  abschlussDerFassung,
   nachkontrolleLage,
   type MassnahmeZurNachkontrolle,
   type NachkontrolleZeile,
@@ -153,8 +154,9 @@ export interface DurchfuehrungImBetrieb extends DurchfuehrungZeit {
 }
 
 /**
- * Durchführung samt ihren Nachträgen: Es gilt die letzte abgeschlossene oder
- * überfällige Korrektur (Nachtrag vor Original, auch Nachträge zu Nachträgen).
+ * Durchführung samt ihren Nachträgen: Es gilt die zuletzt abgeschlossene oder eine
+ * überfällige Korrektur (Nachtrag vor Original, auch Nachträge zu Nachträgen;
+ * Reihenfolge wie `nachkontrolleLage`).
  */
 interface Vorgang {
   original: DurchfuehrungImBetrieb;
@@ -196,7 +198,8 @@ function vorgaenge(durchfuehrungen: readonly DurchfuehrungImBetrieb[], stand: Da
     const bisher = jeOriginal.get(original.id);
     const spaeter =
       !bisher ||
-      (stufe - bisher.stufe ||
+      (abschlussDerFassung(d, jeId) - abschlussDerFassung(bisher.massgeblich, jeId) ||
+        stufe - bisher.stufe ||
         d.angelegtAm.getTime() - bisher.massgeblich.angelegtAm.getTime() ||
         nachId(bisher.massgeblich, d)) > 0;
     if (spaeter)
@@ -294,6 +297,7 @@ function ausDurchfuehrungen(
           status: statusAm(d, stand),
           gegengezeichnetVon: d.gegengezeichnetVon,
           eingereichtAm: d.eingereichtAm ?? null,
+          abgeschlossenAm: d.abgeschlossenAm ?? null,
           angelegtAm: d.angelegtAm,
         },
       ]),

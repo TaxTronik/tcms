@@ -48,6 +48,7 @@ export async function ladeNachkontrolleLage(
     status: zum ? statusAm(d, zum.stand) : d.status,
     gegengezeichnetVon: d.gegengezeichnetVon,
     eingereichtAm: d.eingereichtAm,
+    abgeschlossenAm: d.abgeschlossenAm,
     angelegtAm: d.createdAt,
   });
   const lage = nachkontrolleLage(

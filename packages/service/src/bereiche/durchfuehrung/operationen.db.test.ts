@@ -1310,6 +1310,64 @@ describe.skipIf(!AKTIV)('Durchführung: Operationen gegen PostgreSQL', () => {
       expect([e3.code, e3.grund]).toEqual(['NICHT_BERECHTIGT', 'PARTEI']);
     });
 
+    it('nur zur letzten Fassung: ein bestehender Nachtrag sperrt weitere, ein entfallener nicht', async () => {
+      const lege = (did: string) =>
+        f.dienst(a.bearbeiter, (ctx) =>
+          legeNachtragAn(ctx, { ...ziel(did), begruendung: BEGRUENDUNG }),
+        );
+      /** Kennzeichen der Oberfläche; die Operation lehnt mit demselben Grund ab. */
+      const gesperrt = async (did: string) => {
+        const d = await f.dienst(a.bearbeiter, (ctx) => ladeDurchfuehrung(ctx, ziel(did)));
+        const { erlaubt, grund, verweigerung } = d.rechte.nachtrag;
+        if (erlaubt) return null;
+        expect(verweigerung).toBeNull();
+        const e = await fehlerVon(lege(did));
+        expect([e.code, e.message]).toEqual(['KONFLIKT', grund]);
+        return grund;
+      };
+      const schliesse = async (did: string) => {
+        await f.dienst(a.bearbeiter, (ctx) => speichere(ctx, { ...ziel(did), ...vollstaendig() }));
+        await f.dienst(a.bearbeiter, (ctx) =>
+          haengeNachweisAn(ctx, { ...ziel(did), verweis: verweis() }),
+        );
+        await f.dienst(a.bearbeiter, (ctx) => reicheEin(ctx, ziel(did)));
+        await f.dienst(a.pruefer, (ctx) => zeichneGegen(ctx, ziel(did)));
+      };
+      const offen = 'Zu dieser Durchführung besteht bereits ein offener Nachtrag';
+      const korrigiert =
+        'Bereits durch einen Nachtrag korrigiert — weitere Korrekturen zum letzten Nachtrag anlegen';
+
+      const did = await eingereicht();
+      await f.dienst(a.pruefer, (ctx) => zeichneGegen(ctx, ziel(did)));
+      expect(await gesperrt(did)).toBeNull();
+
+      // Ein entfallener Nachtrag hat nichts berichtigt.
+      const verworfen = (await lege(did)).durchfuehrungId;
+      expect(await gesperrt(did)).toBe(offen);
+      await f.dienst(a.bearbeiter, (ctx) =>
+        beantrageEntfallen(ctx, { ...ziel(verworfen), begruendung: BEGRUENDUNG }),
+      );
+      await f.dienst(a.bt, (ctx) => gibFrei(ctx, ziel(verworfen)));
+      expect(await gesperrt(did)).toBeNull();
+
+      const n1 = (await lege(did)).durchfuehrungId;
+      expect(await gesperrt(did)).toBe(offen);
+      await schliesse(n1);
+      expect(await gesperrt(did)).toBe(korrigiert);
+      expect(await gesperrt(n1)).toBeNull();
+
+      const n2 = (await lege(n1)).durchfuehrungId;
+      await schliesse(n2);
+      expect(await gesperrt(did)).toBe(korrigiert);
+      expect(await gesperrt(n1)).toBe(korrigiert);
+      expect(await gesperrt(n2)).toBeNull();
+      expect(
+        await f.tx((tx) =>
+          tx.durchfuehrung.count({ where: { nachtragZuId: { in: [did, n1, n2] } } }),
+        ),
+      ).toBe(3);
+    });
+
     it('TS-05: zwei gleichzeitige Nachträge → genau einer', async () => {
       for (let runde = 0; runde < 3; runde++) {
         const did = await eingereicht();

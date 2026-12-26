@@ -169,6 +169,55 @@ describe.skipIf(process.env['DB_TESTS'] !== '1')('Betriebsstand mit Nachkontroll
     expect(await sicht('2026-05-20')).toMatchObject({ betrieb: 'OK' });
   }, 60_000);
 
+  it('Befund nach zwei Nachträgen: nur zur letzten Fassung, im verzweigten Altbestand sichtbar', async () => {
+    const nachtragZu = (durchfuehrungId: string) =>
+      im(w, hbVon(w), (ctx) =>
+        D.legeNachtragAn(ctx, { mandantId: w.mandant, durchfuehrungId, begruendung: BEGRUENDUNG }),
+      );
+    await monat('Januar 2026', '2026-02-02T09:00:00Z', 'OHNE_BEFUND');
+    const januar = await durchfuehrungId(w, CODE, 'Januar 2026');
+    w.stelle('2026-02-03T09:00:00Z');
+    const n1 = (await nachtragZu(januar)).durchfuehrungId;
+    await schliesseAb(w, n1, 'OHNE_BEFUND');
+    w.stelle('2026-02-04T09:00:00Z');
+    const n2 = (await nachtragZu(n1)).durchfuehrungId;
+    await schliesseAb(w, n2, 'OHNE_BEFUND');
+    const ohneBefund = await sicht();
+    expect(ohneBefund).toMatchObject({ betrieb: 'OK', brutto: 'KRITISCH' });
+    expect(ohneBefund.netto).not.toBe('KRITISCH');
+
+    w.stelle('2026-02-05T09:00:00Z');
+    await expect(nachtragZu(januar)).rejects.toMatchObject({ code: 'KONFLIKT' });
+    await expect(nachtragZu(n1)).rejects.toMatchObject({ code: 'KONFLIKT' });
+
+    // Altbestand: Früher ließ der Dienst hier einen dritten Nachtrag zum Januar zu.
+    const { id: n3 } = await lies(w, async (tx) => {
+      const d = await tx.durchfuehrung.findUniqueOrThrow({ where: { id: januar } });
+      return tx.durchfuehrung.create({
+        data: {
+          kontrolleId: d.kontrolleId,
+          kontrolleStandId: d.kontrolleStandId,
+          periodeLabel: `${d.periodeLabel} · Nachtrag`,
+          periodeVon: d.periodeVon,
+          periodeBis: d.periodeBis,
+          faelligAm: new Date('2026-02-19T00:00:00Z'),
+          ausserplanmaessig: true,
+          nachtragZuId: januar,
+          createdAt: w.uhr.jetzt(),
+        },
+      });
+    });
+    expect(await sicht()).toEqual(ohneBefund);
+    await schliesseAb(w, n3, 'MIT_BEFUND', [risikoId]);
+    expect(await sicht()).toMatchObject({ betrieb: 'MIT_BEFUND', netto: 'KRITISCH' });
+    expect(await sicht('2026-02-04')).toEqual(ohneBefund);
+
+    // Die Korrektur zur letzten Fassung löst den Befund ab.
+    w.stelle('2026-02-06T09:00:00Z');
+    await schliesseAb(w, (await nachtragZu(n3)).durchfuehrungId, 'OHNE_BEFUND');
+    expect(await sicht()).toEqual(ohneBefund);
+  }, 60_000);
+
   it('Betriebsstand und Schließen rechnen mit derselben Nachkontrolle (Nachtrag, spätere Maßnahme)', async () => {
     const januar = await monat('Januar 2026', '2026-02-03T09:00:00Z', 'MIT_BEFUND');
     const feststellungId = januar.feststellung!.id;

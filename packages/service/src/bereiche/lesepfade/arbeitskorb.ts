@@ -298,6 +298,8 @@ async function ergaenzeGegenzeichnungen(
       // Entfallen-Anträge bestimmen nur die Entfallen-Rechte, nicht die Gegenzeichnung.
       entfallenBegruendung: null,
       entfallenVon: null,
+      // Bestimmt nur das Recht auf einen Nachtrag; eingereichte haben keinen.
+      nachtrag: null,
       beteiligte: beteiligteJe.get(d.id) ?? [],
     });
     if (!rechte.gegenzeichnen.erlaubt) continue;

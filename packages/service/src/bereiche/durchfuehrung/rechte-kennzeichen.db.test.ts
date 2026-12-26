@@ -153,6 +153,12 @@ describe.skipIf(!AKTIV)('Durchführung: Rechte-Kennzeichen = Ergebnis der Operat
     lagen['K1 eingereicht'] = await eingereicht('k1', a.bearbeiter);
     lagen['K1 abgeschlossen'] = await eingereicht('k1', a.bearbeiter);
     await f.dienst(a.pruefer, (ctx) => zeichneGegen(ctx, ziel(lagen['K1 abgeschlossen']!)));
+    lagen['K1 abgeschlossen, mit Nachtrag'] = await eingereicht('k1', a.bearbeiter);
+    const korrigiert = ziel(lagen['K1 abgeschlossen, mit Nachtrag']!);
+    await f.dienst(a.pruefer, (ctx) => zeichneGegen(ctx, korrigiert));
+    await f.dienst(a.bearbeiter, (ctx) =>
+      legeNachtragAn(ctx, { ...korrigiert, begruendung: BEGRUENDUNG }),
+    );
     lagen['K1 Entfallen beantragt'] = await f.durchfuehrung('k1');
     await f.dienst(a.bt, (ctx) =>
       beantrageEntfallen(ctx, {

@@ -300,6 +300,71 @@ describe('Betriebsstand einer Kontrolle', () => {
     }
   });
 
+  describe('Altbestand mit verzweigten Nachträgen (zwei Nachträge zu einer Fassung)', () => {
+    const fassung = (
+      id: string,
+      nachtragZuId: string,
+      angelegt: number,
+      status: 'OHNE_BEFUND' | 'MIT_BEFUND' | 'IN_DURCHFUEHRUNG',
+      abgeschlossen: number | null,
+    ) => ({
+      ...nachtrag,
+      id,
+      nachtragZuId,
+      status,
+      angelegtAm: new Date(Date.UTC(2026, 9, angelegt, 8)),
+      eingereichtAm: abgeschlossen === null ? null : utc(2026, 10, abgeschlossen),
+      abgeschlossenAm: abgeschlossen === null ? null : utc(2026, 10, abgeschlossen),
+    });
+    const n1 = fassung('n1', 'z-original', 9, 'OHNE_BEFUND', 10);
+    /** Unabhängig von der Eingabereihenfolge. */
+    const stand = (tag: Date, ...xs: Parameters<typeof betriebsStand>[0][number][]) => {
+      const vor = betriebsStand([original, n1, ...xs], tag, MONATLICH);
+      expect(betriebsStand([...xs, n1, original].reverse(), tag, MONATLICH)).toBe(vor);
+      expect(betriebsStand([...xs, original, n1], tag, MONATLICH)).toBe(vor);
+      return vor;
+    };
+
+    it('ein späterer Befund zum Original zählt trotz höherer Stufe daneben', () => {
+      const n2 = fassung('n2', 'n1', 11, 'OHNE_BEFUND', 12);
+      const n3 = fassung('n3', 'z-original', 13, 'MIT_BEFUND', 20);
+      expect(stand(utc(2026, 10, 19), n2, n3)).toBe('OK');
+      expect(stand(utc(2026, 10, 20), n2, n3)).toBe('MIT_BEFUND');
+      // Die nächste Korrektur, gleich zu welchem Zweig, löst ihn wieder ab.
+      for (const zu of ['n2', 'n3']) {
+        const n4 = fassung('n4', zu, 21, 'OHNE_BEFUND', 22);
+        expect(stand(utc(2026, 10, 22), n2, n3, n4)).toBe('OK');
+      }
+    });
+
+    it('waren beide zugleich offen, zählt der Abschluss, nicht die Anlage', () => {
+      const n2 = fassung('n2', 'n1', 11, 'MIT_BEFUND', 21);
+      const n3 = fassung('n3', 'z-original', 13, 'OHNE_BEFUND', 20);
+      expect(stand(utc(2026, 10, 20), n2, n3)).toBe('OK');
+      expect(stand(utc(2026, 10, 21), n2, n3)).toBe('MIT_BEFUND');
+    });
+
+    it('ein überfälliger Nachtrag bleibt sichtbar, auch wenn ein anderer abgeschlossen ist', () => {
+      const n2 = fassung('n2', 'z-original', 11, 'IN_DURCHFUEHRUNG', null);
+      const n3 = fassung('n3', 'n1', 13, 'OHNE_BEFUND', 20);
+      expect(stand(utc(2026, 11, 3), n2, n3)).toBe('OK');
+      expect(stand(utc(2026, 11, 4), n2, n3)).toBe('UEBERFAELLIG');
+    });
+  });
+
+  it('ein Nachtrag zählt nach seinem Vorgänger, auch wenn sein Abschluss früher erscheint (andere Uhr)', () => {
+    const zweiter = {
+      ...nachtrag,
+      id: '0-zweiter',
+      nachtragZuId: nachtrag.id,
+      status: 'OHNE_BEFUND' as const,
+      eingereichtAm: utc(2026, 10, 9),
+      abgeschlossenAm: utc(2026, 10, 9),
+    };
+    expect(betriebsStand([original, nachtrag, zweiter], utc(2026, 10, 28), MONATLICH)).toBe('OK');
+    expect(betriebsStand([zweiter, nachtrag, original], utc(2026, 10, 28), MONATLICH)).toBe('OK');
+  });
+
   it('gleiche Periode ohne Nachtrag, gleicher Anlagezeitpunkt: die ID entscheidet, nicht die Reihenfolge', () => {
     const a = { ...original, id: 'a' };
     const b = {

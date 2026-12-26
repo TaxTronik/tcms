@@ -439,12 +439,15 @@ nicht erlaubter oder gleichzeitig geänderter Status `409`, Mängel beim Einreic
 | POST    | `durchfuehrungen/:id/zurueckweisen`, `…/gegenzeichnen`                                       | Gegenzeichnung bzw. zuständige BT, nie Beteiligte (Vier-Augen)          |
 | POST    | `durchfuehrungen/:id/entfallen/beantragen`                                                   | zugewiesen oder `kannBearbeiten`                                        |
 | POST    | `…/entfallen/freigeben`, `…/entfallen/ablehnen`                                              | `kannWuerdigen`, nie die antragstellende Person (zurückziehen darf sie) |
-| POST    | `durchfuehrungen/:id/nachtrag` (201)                                                         | zugewiesen oder `kannBearbeiten`, nur abgeschlossene                    |
+| POST    | `durchfuehrungen/:id/nachtrag` (201)                                                         | zugewiesen oder `kannBearbeiten`, nur abgeschlossene ohne Nachtrag      |
 | GET     | `nachweise/:n`                                                                               | Kanzlei mit Bezug                                                       |
 | GET     | `nachweise?dokumentId=` (Abgleich der kanzleikonsole; auch entfernte, nur ID/Durchführung)   | Kanzlei mit Bezug (Leserecht); fremde/unbekannte Dokument-ID: leer      |
 | GET     | `portal/aufgaben`, `portal/aufgaben/:id?stand=`, `portal/anlagen/:n`                         | Kontakt: GV/TCB alle Mandanten-Aufgaben, sonst zugewiesene              |
 | POST    | `portal/aufgaben/:id/speichern`, `…/einreichen`, `…/anlagen` (201), `…/anlagen/:n/entfernen` | zugewiesene Person oder Vertretung                                      |
 | POST    | `portal/aufgaben/:id/zurueckgeben`, `…/bestaetigen`                                          | zweite Person beim Mandanten, nicht beteiligt                           |
+
+Ein Nachtrag entsteht nur zur letzten Fassung: Besteht zu einer Durchführung schon ein nicht
+entfallener Nachtrag, antwortet der Dienst `409`; die nächste Korrektur gehört zu diesem Nachtrag.
 
 Nachweise sind Verweise der kanzleikonsole (`{ verweis: { dokumentId (UUID), dateiname, mime,
 groesse, sha256 } }`); eine Dokument-ID gehört je Mandant zu genau einem Inhalt. Ob das Dokument zum
@@ -619,7 +622,7 @@ Risikofolge `neubewertet` (sonst `null`). Eine Markierung aus einer
 Profiländerung ohne eigene Folge (`Risiko.neuBewertenProfilStandId`) hebt nur die Neubewertung auf. Eine Feststellung mit offenen Maßnahmen wird nicht verworfen, eine mit offenem
 Antrag nicht geschlossen. Der maßgebliche Stand der Nachkontrolle steht einmal in `nachkontrolleLage`
 (`@tcms/domain`) und gilt für Schließen, neue Nachkontrolle, Detail und den Betriebsstand der Kontrolle: Es
-zählt ihr jüngster Nachtrag (ein entfallener nicht), ein offener Nachtrag lässt das Ergebnis offen; wurde nach ihrer Ausführung eine Maßnahme angelegt oder erledigt,
+zählt ihr zuletzt abgeschlossener Nachtrag (ein entfallener nicht), ein offener Nachtrag lässt das Ergebnis offen; wurde nach ihrer Ausführung eine Maßnahme angelegt oder erledigt,
 ist sie überholt und erlaubt das Schließen nicht mehr. Eine neue Nachkontrolle ist möglich bei Stand „mit
 Befund“ oder „entfallen“ oder wenn sie überholt ist; das Detail nennt dazu `nachkontrolle.nachtrag`,
 `ueberholt`, `ohneBefund` und `ersetzbar`. Fristen und Fälligkeiten liegen höchstens fünf Jahre nach heute, das Datum eines Ereignisses höchstens zwei Jahre

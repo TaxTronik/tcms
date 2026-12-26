@@ -83,6 +83,8 @@ export interface RechteLage {
   mandantBestaetigtVon: string | null;
   entfallenBegruendung: string | null;
   entfallenVon: string | null;
+  /** Nicht entfallener Nachtrag zu dieser Durchführung (offen geht vor), sonst `null`. */
+  nachtrag: 'OFFEN' | 'ABGESCHLOSSEN' | null;
   /** Personen, die an der Durchführung mitgewirkt haben (Vier-Augen). */
   beteiligte: readonly string[];
   /** Anzeigenamen für Gründe (im Dienst leer). */
@@ -382,6 +384,14 @@ export function durchfuehrungsRechte(l: RechteLage): HandlungsRechte {
       return status('Nachträge nur zu abgeschlossenen Durchführungen');
     if (!darfDurchfuehren && !kannBearbeiten(a, l.mandantId))
       return recht('BEARBEITEN', KEIN_RECHT);
+    // Nur zur letzten Fassung: Ein zweiter Nachtrag neben einem bestehenden ließe offen,
+    // welche Korrektur gilt. Ein entfallener hat nichts berichtigt und sperrt nicht.
+    if (l.nachtrag === 'OFFEN')
+      return status('Zu dieser Durchführung besteht bereits ein offener Nachtrag');
+    if (l.nachtrag === 'ABGESCHLOSSEN')
+      return status(
+        'Bereits durch einen Nachtrag korrigiert — weitere Korrekturen zum letzten Nachtrag anlegen',
+      );
     return ja;
   })();
 

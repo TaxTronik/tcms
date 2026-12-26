@@ -93,13 +93,6 @@ function verlangeFassung(lage: Lage, bisher: string): string {
   return fassung;
 }
 
-const NACHTRAG_OFFEN: DurchfuehrungStatus[] = [
-  'GEPLANT',
-  'IN_DURCHFUEHRUNG',
-  'ZUR_GEGENZEICHNUNG',
-  'ZURUECKGEWIESEN',
-];
-
 type Arbeit<T> = (
   tx: Tx,
   zeitpunkt: Date,
@@ -827,8 +820,9 @@ export async function lehneEntfallenAb(
 
 /**
  * Legt einen verknüpften Nachtrag derselben Periode und Kontrollversion an;
- * die abgeschlossene Durchführung bleibt unverändert. Höchstens ein offener
- * Nachtrag je Durchführung (unter der Sperre des Originals geprüft).
+ * die abgeschlossene Durchführung bleibt unverändert. Nur zur letzten Fassung:
+ * Besteht schon ein nicht entfallener Nachtrag, entsteht der nächste zu diesem
+ * (`durchfuehrungsRechte`, unter der Sperre der Durchführung gelesen).
  */
 export async function legeNachtragAn(
   ctx: DienstKontext,
@@ -839,17 +833,6 @@ export async function legeNachtragAn(
     const lage = await ladeLage(ctx, e, { sperren: true });
     verlange(lage.rechte.nachtrag);
     const d = lage.d;
-    const offen = await tx.durchfuehrung.findFirst({
-      where: { nachtragZuId: d.id, status: { in: NACHTRAG_OFFEN } },
-      select: { id: true },
-      orderBy: { id: 'asc' },
-    });
-    if (offen) {
-      throw new DienstFehler(
-        'KONFLIKT',
-        'Zu dieser Durchführung besteht bereits ein offener Nachtrag.',
-      );
-    }
     const neu = await tx.durchfuehrung.create({
       data: {
         kontrolleId: d.kontrolleId,
