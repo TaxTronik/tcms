@@ -990,8 +990,8 @@ export function berechne(
     const betrieb = betriebsStand(
       eigene.map((d) => d.zeit),
       stand,
+      { turnus: frequenz.turnus, verstrichen: verstrichenSeit != null },
       alleZeiten,
-      verstrichenSeit != null,
     );
     const sortiert = [...eigene].sort((a, b) => a.faelligAm.getTime() - b.faelligAm.getTime());
     const letzte =

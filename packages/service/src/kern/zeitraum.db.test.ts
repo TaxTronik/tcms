@@ -284,6 +284,14 @@ describe.skipIf(!AKTIV)('Zusatzkontrollen und Nachträge (Service, PostgreSQL)',
         status: 'MIT_BEFUND',
       });
       await lege(f, { ...vorher, faellig: '2025-03-10', status: 'OHNE_BEFUND', nachtragZuId });
+      // Z-G bis Z-I: nach dem Nachlauf nur Zusatzkontrollen; Z-G zählte bis April nach Ereignis.
+      const spaeter = { von: '2026-04-01', faellig: '2026-04-11', zusatz: true };
+      await lege(await kontrolle('Z-G', ['2025-01-01', 'KEIN'], ['2026-05-01', 'MONATLICH']), {
+        ...spaeter,
+        status: 'OHNE_BEFUND',
+      });
+      await lege(await monatlich('Z-H'), { ...spaeter, status: 'MIT_BEFUND' });
+      await lege(await monatlich('Z-I'), { ...spaeter, status: 'GEPLANT' });
     });
   });
 
@@ -295,7 +303,24 @@ describe.skipIf(!AKTIV)('Zusatzkontrollen und Nachträge (Service, PostgreSQL)',
 
   it('schließen die Lücke einer wiederkehrenden Kontrolle nicht', async () => {
     const { zeitraum } = await lade();
-    expect(zeitraum?.ohneDurchfuehrung).toEqual(['Z-A', 'Z-B', 'Z-F']);
+    expect(zeitraum?.ohneDurchfuehrung).toEqual(['Z-A', 'Z-B', 'Z-F', 'Z-G', 'Z-H', 'Z-I']);
+  });
+
+  it('ersetzen bei einer Kontrolle mit Turnus nie die fehlende planmäßige Durchführung', async () => {
+    const betrieb = async (stand?: string) => {
+      const { kontrollen } = await lade(stand);
+      return Object.fromEntries(kontrollen.map((k) => [k.code, k.betrieb]));
+    };
+    // Ein Befund und eine überfällige Zusatzkontrolle bleiben sichtbar.
+    expect(await betrieb()).toMatchObject({
+      'Z-A': 'KEINE',
+      'Z-B': 'KEINE',
+      'Z-G': 'KEINE',
+      'Z-H': 'MIT_BEFUND',
+      'Z-I': 'UEBERFAELLIG',
+    });
+    // Zum Stichtag zählt der damals gültige Turnus: Z-G war nur ereignisbezogen.
+    expect(await betrieb('2026-04-30')).toMatchObject({ 'Z-A': 'KEINE', 'Z-G': 'OK' });
   });
 });
 

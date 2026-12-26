@@ -89,7 +89,7 @@ export type BetriebsStand =
   | 'OK'
   | 'MIT_BEFUND'
   | 'UEBERFAELLIG'
-  /** keine aktuelle Durchführung: noch keine fällige oder der Turnus ist seither verstrichen */
+  /** keine aktuelle Durchführung: noch keine fällige, trotz Turnus keine geplant oder Turnus seither verstrichen */
   | 'KEINE';
 
 export interface KontrolleFuerNetto {

@@ -49,7 +49,7 @@ import { zweitePerson } from '@tcms/service';
 import type { StaffSeite } from '@/server/seite';
 import { kurzName } from '../risiken/labels';
 import { DesignBadge, DurchfuehrungBadge, SchluesselBadge } from './badges';
-import { PLAN_UNVOLLSTAENDIG, ZurFortsetzung } from './plan-hinweis';
+import { ohnePlan, PLAN_UNVOLLSTAENDIG, ZurFortsetzung } from './plan-hinweis';
 import { auditKurztext, BETRIEB_BADGE, BETRIEB_KURZ, BETRIEB_LABEL } from './labels';
 
 const SPALTEN: { key: 'hoch' | 'mittel' | 'gering'; label: string; klassen: Klasse[] }[] = [
@@ -189,6 +189,13 @@ export function KontrolleDrawer({
             <strong>Turnus verstrichen seit {fmtDatum(k.turnusVerstrichenSeit)}:</strong> Nach der
             letzten Periode ist keine Durchführung geplant. Netto (Betrieb) der verknüpften Risiken
             ohne Abschlag dieser Kontrolle. <ZurFortsetzung seite={seite} />
+          </div>
+        ) : null}
+        {ohnePlan({ ...ctx, kontrollen: [k] }).length ? (
+          <div className="alert-warning text-sm" role="note">
+            <strong>Ohne planmäßige Durchführung:</strong> Im Wirksamkeitszeitraum ist keine
+            Durchführung geplant. Netto (Betrieb) der verknüpften Risiken ohne Abschlag dieser
+            Kontrolle, auch nach einer Zusatzkontrolle ohne Befund. <ZurFortsetzung seite={seite} />
           </div>
         ) : null}
 

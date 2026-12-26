@@ -6,6 +6,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { kanzlei, kontakt } from '../../programm-beschreibung/testwelt';
 import { designBeurteilen } from '../kontrollen';
 import { ladeKontrollen } from '../lesen';
+import { vorgeschlagenesRisikoAufnehmen } from '../profil';
 import { wirksamkeitszeitraumFortsetzen } from '../zeitraum';
 import {
   bewerteNeu,
@@ -192,6 +193,37 @@ describe.skipIf(!AKTIV)('Wirksamkeitszeitraum: Ende und Fortsetzung', () => {
       relevante: k.durchfuehrungen.length,
       ueberfaellig: k.durchfuehrungen.length,
     });
+  }, 60_000);
+
+  it('nach dem Ende aufgenommen: ohne Plan, erst die Fortsetzung plant', async () => {
+    const x = await richteEin({
+      am: '2025-01-10',
+      stichtag: '2025-01-31',
+      ab: '2025-02-01',
+      bis: '2025-08-31',
+      ablehnen: ['EC-UST-01'],
+    });
+    x.stelle('2025-11-05T09:00:00Z');
+    const { neueKontrollen } = await im(x, hbVon(x), (ctx) =>
+      vorgeschlagenesRisikoAufnehmen(ctx, {
+        mandantId: x.mandant,
+        code: 'EC-UST-01',
+        verantwortliche: {
+          berufstraeger: { id: x.bt, name: 'Berufsträgerin' },
+          hauptbearbeitung: { id: x.hb, name: 'Hauptbearbeitung' },
+          vertretung: null,
+        },
+      }),
+    );
+    const stand = async () =>
+      (await kontext(x)).kontrollen
+        .filter((k) => neueKontrollen.includes(k.code) && k.frequenz.turnus !== 'KEIN')
+        .map((k) => ({ code: k.code, betrieb: k.betrieb, geplant: !!k.naechste }));
+    const vorher = await stand();
+    expect(vorher.length).toBeGreaterThan(0);
+    expect(vorher.every((k) => k.betrieb === 'KEINE' && !k.geplant)).toBe(true);
+    await setzeFort(x, '2025-08-31', '2026-12-31');
+    expect((await stand()).every((k) => k.geplant)).toBe(true);
   }, 60_000);
 
   it('nur vom gesehenen Ende aus, begrenzt und mit Bearbeitungsrecht', async () => {

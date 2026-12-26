@@ -320,6 +320,8 @@ const kontrolleSicht = z
      * Turnus seit der letzten planmäßigen Periode verstrichen, ohne dass eine
      * weitere Durchführung geplant war: Fälligkeit der ersten fehlenden, sonst
      * `null`. Ein früheres „ohne Befund“ zählt dann nicht mehr (`betrieb: KEINE`).
+     * Auch ohne jede planmäßige Durchführung `null`: Mit Turnus bleibt der Stand
+     * dann `KEINE`, eine Zusatzkontrolle ohne Befund ändert ihn nicht.
      */
     turnusVerstrichenSeit: zeitpunkt.nullable(),
     letzte: durchfuehrungSicht.nullable(),
