@@ -806,6 +806,7 @@ describe('Schmale Ansicht', () => {
     expect(schmal.get('.stepper')?.get('flex-direction')).toBe('column');
     expect(schmal.get('.mini-kpis')?.get('grid-template-columns')).toContain('repeat(2');
     expect(schmal.get('.card-header')?.get('flex-wrap')).toBe('wrap');
+    expect(schmal.get('.list-row')?.get('flex-wrap')).toBe('wrap');
     // Eine feste Spaltenzahl im Bauteil hebt die Regel des Stylesheets auf.
     const fest = QUELLEN.flatMap((d) =>
       [...d.text.matchAll(/gridTemplateColumns: 'repeat\((\d+)/g)]

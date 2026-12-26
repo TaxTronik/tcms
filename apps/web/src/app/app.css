@@ -204,6 +204,13 @@ button.link {
   .mini-kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  /* Knöpfe rutschen unter den Text, statt ihn auf wenige Zeichen je Zeile zu drängen. */
+  .list-row {
+    flex-wrap: wrap;
+  }
+  .list-row > .grow {
+    flex-basis: 50%;
+  }
 }
 /* Lange Einträge verbreitern ein Auswahlfeld nie über seine Spalte hinaus. */
 select.input {
