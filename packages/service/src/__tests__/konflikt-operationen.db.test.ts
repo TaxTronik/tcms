@@ -56,6 +56,7 @@ describe.skipIf(!AKTIV)('Verklemmung in einer Operation → KONFLIKT (Service, P
    * Verklemmt `operation` mit einer Sitzung, die danach `zeile` sperrt, und liefert ihren
    * Fehler. Die Datenbank prüft eine Sekunde nach Beginn des Wartens: Schließt sich der
    * Kreis erst danach (überlasteter Rechner), trifft es die andere Sitzung – neuer Versuch.
+   * Die Operation steht deshalb in `nurVerklemmt`.
    */
   async function verklemme(
     operation: () => Promise<unknown>,
@@ -83,6 +84,18 @@ describe.skipIf(!AKTIV)('Verklemmung in einer Operation → KONFLIKT (Service, P
     throw new Error('Keine Verklemmung zulasten der Operation erreicht');
   }
 
+  /**
+   * Rollt eine Operation zurück, die nicht abgebrochen wurde: Festgeschrieben fände der
+   * neue Versuch einen anderen Stand vor (Entwurf schon angelegt, Nachricht schon
+   * zugestellt), endete vor der Sperre, und niemand wartete mehr.
+   */
+  const nurVerklemmt =
+    <C>(operation: (ctx: C) => Promise<unknown>) =>
+    async (ctx: C): Promise<never> => {
+      await operation(ctx);
+      throw new Error('Operation wurde nicht abgebrochen');
+    };
+
   function erwarteKonflikt(e: unknown): void {
     expect(e).toBeInstanceOf(DienstFehler);
     expect([(e as DienstFehler).code, (e as DienstFehler).message]).toEqual([
@@ -97,7 +110,11 @@ describe.skipIf(!AKTIV)('Verklemmung in einer Operation → KONFLIKT (Service, P
   it('Beschreibung: Version anlegen und zur Review geben', async () => {
     erwarteKonflikt(
       await verklemme(
-        () => im(btA(w), (ctx) => legeBeschreibungsversionAn(ctx, { mandantId: w.mandantA })),
+        () =>
+          im(
+            btA(w),
+            nurVerklemmt((ctx) => legeBeschreibungsversionAn(ctx, { mandantId: w.mandantA })),
+          ),
         (tx) => tx.$queryRaw`SELECT id FROM "TcmsProgramm" WHERE id = ${programmId} FOR UPDATE`,
       ),
     );
@@ -106,8 +123,11 @@ describe.skipIf(!AKTIV)('Verklemmung in einer Operation → KONFLIKT (Service, P
     erwarteKonflikt(
       await verklemme(
         () =>
-          im(btA(w), (ctx) =>
-            gibBeschreibungZurReview(ctx, { mandantId: w.mandantA, versionId: v.versionId }),
+          im(
+            btA(w),
+            nurVerklemmt((ctx) =>
+              gibBeschreibungZurReview(ctx, { mandantId: w.mandantA, versionId: v.versionId }),
+            ),
           ),
         (tx) =>
           tx.$queryRaw`SELECT id FROM "BeschreibungVersion" WHERE id = ${v.versionId} FOR UPDATE`,
@@ -131,8 +151,11 @@ describe.skipIf(!AKTIV)('Verklemmung in einer Operation → KONFLIKT (Service, P
     erwarteKonflikt(
       await verklemme(
         () =>
-          im(kontakt(w, w.gv, w.mandantA), (ctx) =>
-            fordereFreigabeCodeAn(ctx, { mandantId: w.mandantA, freigabeId: f.id }),
+          im(
+            kontakt(w, w.gv, w.mandantA),
+            nurVerklemmt((ctx) =>
+              fordereFreigabeCodeAn(ctx, { mandantId: w.mandantA, freigabeId: f.id }),
+            ),
           ),
         (tx) => tx.$queryRaw`SELECT id FROM "Freigabe" WHERE id = ${f.id} FOR UPDATE`,
       ),
@@ -152,7 +175,11 @@ describe.skipIf(!AKTIV)('Verklemmung in einer Operation → KONFLIKT (Service, P
     );
     erwarteKonflikt(
       await verklemme(
-        () => imSystem(system(w), (ctx) => bestaetigeNachrichtZustellung(ctx, { nachrichtId: id })),
+        () =>
+          imSystem(
+            system(w),
+            nurVerklemmt((ctx) => bestaetigeNachrichtZustellung(ctx, { nachrichtId: id })),
+          ),
         (tx) => tx.$queryRaw`SELECT id FROM "Nachricht" WHERE id = ${id} FOR UPDATE`,
       ),
     );
@@ -164,13 +191,16 @@ describe.skipIf(!AKTIV)('Verklemmung in einer Operation → KONFLIKT (Service, P
     erwarteKonflikt(
       await verklemme(
         () =>
-          im(btA(w), (ctx) =>
-            setzeKontaktRollen(ctx, {
-              mandantId: w.mandantA,
-              kontaktId: w.ma,
-              rollen: [],
-              funktion: null,
-            }),
+          im(
+            btA(w),
+            nurVerklemmt((ctx) =>
+              setzeKontaktRollen(ctx, {
+                mandantId: w.mandantA,
+                kontaktId: w.ma,
+                rollen: [],
+                funktion: null,
+              }),
+            ),
           ),
         mandantZeile,
       ),
@@ -178,13 +208,16 @@ describe.skipIf(!AKTIV)('Verklemmung in einer Operation → KONFLIKT (Service, P
     erwarteKonflikt(
       await verklemme(
         () =>
-          im(btA(w), (ctx) =>
-            setzeMandantAnker(ctx, {
-              mandantId: w.mandantA,
-              name: 'Testmandant A geändert GmbH',
-              rechtsform: 'KapG',
-              datevNr: null,
-            }),
+          im(
+            btA(w),
+            nurVerklemmt((ctx) =>
+              setzeMandantAnker(ctx, {
+                mandantId: w.mandantA,
+                name: 'Testmandant A geändert GmbH',
+                rechtsform: 'KapG',
+                datevNr: null,
+              }),
+            ),
           ),
         mandantZeile,
       ),
