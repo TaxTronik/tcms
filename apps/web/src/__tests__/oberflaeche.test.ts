@@ -681,6 +681,19 @@ describe('Formulare und Detailansichten', () => {
       'CPanel',
     ]);
   });
+
+  it('der Editor einer Durchführung bekommt den Stand als Angabe, nie als Schlüssel', () => {
+    // Ein Schlüssel erzeugt ihn nach dem Speichern neu; die im Upload-Formular gewählte Datei
+    // wäre dann weg.
+    const stellen = QUELLEN.flatMap(({ quelle }) =>
+      jsxKoepfe(quelle).filter((k) => k.tagName.getText(quelle) === 'DurchfuehrungEditor'),
+    );
+    expect(stellen).toHaveLength(2);
+    for (const k of stellen) {
+      expect(attribut(k, 'stand')).toBeTruthy();
+      expect(attribut(k, 'key')).toBeFalsy();
+    }
+  });
 });
 
 // -----------------------------------------------------------------------------
