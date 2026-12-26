@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { leseBetrag, zeigeBetrag } from '../components/ui/betrag';
 import { Betragsfeld } from '../components/ui/betragsfeld';
 
-describe('Betragsfeld (Befunde 33, 57)', () => {
+describe('Betragsfeld', () => {
   const regel = { max: 1_000_000 };
 
   it.each([

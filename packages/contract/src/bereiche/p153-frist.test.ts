@@ -1,4 +1,4 @@
-// Befund 62: Eine Frist ohne Wirkung nimmt die §-153-Würdigung nicht an, statt sie still zu verwerfen.
+// Eine Frist ohne Wirkung nimmt die §-153-Würdigung nicht an, statt sie still zu verwerfen.
 import { describe, expect, it } from 'vitest';
 import { P153BodySchema, P153EntscheidungSchema, P153Schema } from './feststellungen-ereignisse';
 
@@ -9,7 +9,7 @@ const ZIEL = {
 };
 const FRIST = '2026-12-31';
 
-describe('§-153-Würdigung: Frist nur, wo sie wirkt (Befund 62)', () => {
+describe('§-153-Würdigung: Frist nur, wo sie wirkt', () => {
   const pruefe = (x: object) => [
     P153BodySchema.safeParse({ ...BODY, ...x }),
     P153Schema.safeParse({ ...BODY, ...ZIEL, ...x }),

@@ -249,7 +249,7 @@ describe.skipIf(!AKTIV)('API risiken-kontrollen gegen PostgreSQL', () => {
     const ok = await rufe('POST', p(a, pfad), wer(a, 'bt'), { entscheidung: 'FREIGEBEN' });
     expect(erwarte(UebersteuerungEntschiedenSchema, ok.antwort).status).toBe('FREIGEGEBEN');
 
-    // Aufheben (Befund 4): Body nur mit Begründung, Rechte wie beim Beantragen.
+    // Aufheben: Body nur mit Begründung, Rechte wie beim Beantragen.
     const auf = `/uebersteuerungen/${u.uebersteuerungId}/aufheben`;
     await negativ('POST', auf, { begruendung: BEGRUENDUNG });
     await ungueltig(auf, { begruendung: 'kurz' });
@@ -295,7 +295,7 @@ describe.skipIf(!AKTIV)('API risiken-kontrollen gegen PostgreSQL', () => {
     await ungueltig('/risiken-freigabe/einreichen', { risikoIds: [r1.id, r1.id] });
     const ein = await rufe('POST', p(a, '/risiken-freigabe/einreichen'), wer(a, 'hb'), body);
     expect(erwarte(FreigabeSchrittErgebnisSchema, ein.antwort).bearbeitet).toHaveLength(2);
-    // Freigeben mit dem gesehenen Stand je Risiko (TS-05, Befund 20).
+    // Freigeben mit dem gesehenen Stand je Risiko (TS-05).
     const gesehen = (await risiken()).risiken.find((x) => x.id === r1.id)!.standId;
     const fbody = { risiken: [{ risikoId: r1.id, standId: gesehen }] };
     await negativ('POST', '/risiken-freigabe/freigeben', fbody);
@@ -421,7 +421,7 @@ describe.skipIf(!AKTIV)('API risiken-kontrollen gegen PostgreSQL', () => {
       ...ebody,
       entscheidung: 'ABLEHNEN',
     });
-    // Die gesehene Mindestfrequenz ist Pflicht und muss die aktuelle sein (Befund 18).
+    // Die gesehene Mindestfrequenz ist Pflicht und muss die aktuelle sein.
     await ungueltig(`/kontrollen/${k.id}/abweichung/entscheiden`, {
       ...ebody,
       mindestBisher: undefined,

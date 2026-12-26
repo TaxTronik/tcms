@@ -1,4 +1,4 @@
-// Objekt-IDs (Befund 18): Prisma erzeugt sie im Client. cuid Version 1 trägt
+// Objekt-IDs: Prisma erzeugt sie im Client. cuid Version 1 trägt
 // Zeitstempel, einen prozessweiten Zähler über alle Tenants und einen
 // Fingerabdruck des Hosts – ablesbar wäre, wie viele Zeilen andere Kanzleien
 // zwischen zwei eigenen Objekten angelegt haben (dieselbe Informationsklasse

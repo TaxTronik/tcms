@@ -1,5 +1,5 @@
-// Neuplanung über echte Operationen: verstrichene Teilperioden (Befund 3) und
-// ein Beginn des Wirksamkeitszeitraums in der Zukunft (Befund 15).
+// Neuplanung über echte Operationen: verstrichene Teilperioden und
+// ein Beginn des Wirksamkeitszeitraums in der Zukunft.
 import { katalogRisiko } from '@tcms/domain';
 import { describe, expect, it } from 'vitest';
 import { bewerteNeu, durchfuehrungId, kontext, planText, richteEin, schliesseAb } from './ablauf';
@@ -7,7 +7,7 @@ import { bewerteNeu, durchfuehrungId, kontext, planText, richteEin, schliesseAb 
 const HOCH = { s: 'H', w: 'HAEUFIG', r: 3, gt: 'FF' } as const;
 
 describe.skipIf(process.env['DB_TESTS'] !== '1')('Neuplanung nach einer Neubewertung', () => {
-  it('Befund 3: der verstrichene Teil der ersetzten Periode bleibt geplant und wird nicht sofort überfällig', async () => {
+  it('der verstrichene Teil der ersetzten Periode bleibt geplant und wird nicht sofort überfällig', async () => {
     const w = await richteEin({
       am: '2026-01-10',
       stichtag: '2026-01-31',
@@ -58,7 +58,7 @@ describe.skipIf(process.env['DB_TESTS'] !== '1')('Neuplanung nach einer Neubewer
     ]);
   }, 60_000);
 
-  it('Befund 15: vor dem Wirksamkeitszeitraum entstehen keine Durchführungen davor', async () => {
+  it('vor dem Wirksamkeitszeitraum entstehen keine Durchführungen davor', async () => {
     const w = await richteEin({
       am: '2026-10-19',
       stichtag: '2026-12-31',

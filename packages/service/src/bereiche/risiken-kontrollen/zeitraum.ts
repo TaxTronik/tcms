@@ -1,5 +1,5 @@
 // =============================================================================
-// Wirksamkeitszeitraum fortsetzen (Befund 19): Der Zeitraum entsteht mit
+// Wirksamkeitszeitraum fortsetzen: Der Zeitraum entsteht mit
 // Version 1; ohne Fortsetzung endet mit ihm auch die Planung. Die Operation
 // verlängert das Ende und plant die aktiven Kontrollen für den neuen Abschnitt.
 // =============================================================================

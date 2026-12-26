@@ -206,14 +206,14 @@ export async function freigabeAnfordern(_prev: Ergebnis, fd: FormData): Promise<
   const p = Ids.safeParse({ mandantId: fd.get('mandantId'), versionId: fd.get('versionId') });
   if (!p.success) return { fehler: 'Bitte die Eingaben prüfen.' };
   const { mandantId, versionId } = p.data;
-  // Sitzung und Recht zuerst (Befund 70): Ohne Anmeldung, als Mandantenkontakt oder ohne
+  // Sitzung und Recht zuerst: Ohne Anmeldung, als Mandantenkontakt oder ohne
   // Bearbeitungsrecht folgt keine Auskunft über den Mandanten.
   const akteur = await demoAkteur(mandantId);
   if (!akteur) redirect('/anmelden');
   if (akteur.art !== 'KANZLEI' || !kannLesen(akteur, mandantId))
     return { fehler: 'Version nicht gefunden.' };
   if (!kannBearbeiten(akteur, mandantId)) return { fehler: KEIN_RECHT };
-  // Die auf der Seite gewählte Person (#66); ob sie eine aktive gesetzliche Vertretung ist,
+  // Die auf der Seite gewählte Person; ob sie eine aktive gesetzliche Vertretung ist,
   // prüft der Service unter der Sperre der Rollenpflege.
   const empfaenger = z.uuid().safeParse(fd.get('empfaengerId'));
   if (!empfaenger.success) return { fehler: 'Bitte eine gesetzliche Vertretung wählen.' };

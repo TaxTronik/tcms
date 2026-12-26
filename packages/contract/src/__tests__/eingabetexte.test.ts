@@ -15,7 +15,7 @@
 //     U+202A–U+202E und U+2066–U+2069 ab (Anzeigefälschung in Inhalten mit
 //     Beweiswert); ZWJ und Variantenselektoren bleiben in mehrzeiligen Texten
 //     erlaubt. Antworten mit gespeicherten Texten nehmen sie an (Altbestand).
-//   - Befund 50: Kalendertage und Monate haben eine fachliche Untergrenze
+//   - Kalendertage und Monate haben eine fachliche Untergrenze
 //     (`datum.ts`); gespeicherte Angaben in Antworten bleiben ohne sie lesbar.
 //
 // Ein Feld gilt als geprüft, wenn ein harmloser Wert passender Länge
@@ -453,7 +453,7 @@ describe('Eingaben: jede Zeichenkette ohne Richtungssteuerzeichen (tcms-s9)', ()
     expect(verletzt).toEqual([]);
   });
 
-  it('mehrzeilige Freitexte weisen Steuer- und Versteckzeichen ab, wie freitext (Befund 87)', () => {
+  it('mehrzeilige Freitexte weisen Steuer- und Versteckzeichen ab, wie freitext', () => {
     // ESC, BS, FF, DEL, NEL, CSI, Zeilen-/Absatztrenner, BOM im Text, veraltetes
     // Formatzeichen, Interlinear-Anmerkung und Tag-Zeichen (\u201eTag-Schmuggel\u201c).
     const stoer: Record<string, string> = {
@@ -481,7 +481,7 @@ describe('Eingaben: jede Zeichenkette ohne Richtungssteuerzeichen (tcms-s9)', ()
     expect(verletzt).toEqual([]);
   });
 
-  it('Mindestl\u00e4ngen z\u00e4hlen sichtbare Zeichen: ZWSP und U+2800 f\u00fcllen keine Begr\u00fcndung (Befund 87)', () => {
+  it('Mindestl\u00e4ngen z\u00e4hlen sichtbare Zeichen: ZWSP und U+2800 f\u00fcllen keine Begr\u00fcndung', () => {
     const mitMindestlaenge = frei.filter(
       (b) => ((b.schema as unknown as { minLength: number | null }).minLength ?? 0) >= 10,
     );
@@ -594,7 +594,7 @@ describe('Antworten: gespeicherte Texte bleiben lesbar (nur Länge, tcms-s9)', (
 const ENTWURF =
   /^einrichtung\w+ body.*\.zeitraum\.(angemessenheitStichtag|wirksamAb|wirksamBis)\|0$/;
 
-describe('Eingaben: Kalendertage und Monate mit Untergrenze (Befund 50)', () => {
+describe('Eingaben: Kalendertage und Monate mit Untergrenze', () => {
   /** Felder mit festem Format, die `wert` annehmen (freie Texte nehmen alles an). */
   const felder = (wert: string) =>
     eingabeBlaetter().filter((b) => harmlos(b) === null && b.schema.safeParse(wert).success);

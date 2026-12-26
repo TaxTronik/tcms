@@ -441,7 +441,7 @@ describe.skipIf(!AKTIV)('Kontrollen: Fachoperationen', () => {
           data: { gueltigAb: new Date(st.gueltigAb.getTime() - 86_400_000) },
         }),
       );
-      // Freigeben (Ablehnen durch die beantragende Person ist ein Zurückziehen, Befund 104).
+      // Freigeben (Ablehnen durch die beantragende Person ist ein Zurückziehen).
       const entscheide = (akteur: typeof akt.hb) =>
         rufe(akteur, (ctx) =>
           frequenzAbweichungEntscheiden(ctx, {
@@ -459,7 +459,7 @@ describe.skipIf(!AKTIV)('Kontrollen: Fachoperationen', () => {
       await entscheide(akt.bt);
     });
 
-    it('die beantragende Person zieht ihren Antrag zurück (Befund 104)', async () => {
+    it('die beantragende Person zieht ihren Antrag zurück', async () => {
       const k = monatlich()[3] ?? monatlich()[0]!;
       const st = await stand(k.id);
       const antrag = await rufe(akt.hb, (ctx) =>

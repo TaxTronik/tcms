@@ -235,7 +235,7 @@ describe.skipIf(!AKTIV)('Demo-Actions Einrichtung, Beschreibung, Freigaben', () 
     expect(await beschreibung.reviewAbschliessen(null, form(abschluss))).toEqual({
       ok: 'Kanzlei-Review für v1.0 abgeschlossen.',
     });
-    // Zwei gesetzliche Vertretungen (#66): Die Seite bietet beide an, die Anforderung geht an die
+    // Zwei gesetzliche Vertretungen: Die Seite bietet beide an, die Anforderung geht an die
     // gewählte Person. Clara steht nach Namen vorn, Lea nach Anlagedatum.
     const html = renderToStaticMarkup(
       await Beschreibungsseite({

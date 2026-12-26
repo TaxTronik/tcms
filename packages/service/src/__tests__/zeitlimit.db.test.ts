@@ -1,5 +1,5 @@
 // =============================================================================
-// Zeitlimits der Datenbank im Dienstkern (Befund 33): `mitTenant` setzt
+// Zeitlimits der Datenbank im Dienstkern: `mitTenant` setzt
 // `lock_timeout` und `statement_timeout`; bricht die Datenbank deshalb ab
 // (55P03 Sperre, 57014 Anweisung), übersetzen `imDienst` und `imSystemdienst`
 // das in `ZEITLIMIT` mit fester Meldung – ohne SQL, Werte oder Interna.

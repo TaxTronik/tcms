@@ -249,7 +249,7 @@ describe('unzulässige Zeichen: eine Regel für Stammdaten und Dateinamen', () =
         }
       }
       expect(abweichend).toEqual([]);
-      // Pflichtliste der Steuerzeichen (Befund 87: ESC, BS, FF, DEL, NEL, CSI).
+      // Pflichtliste der Steuerzeichen (ESC, BS, FF, DEL, NEL, CSI).
       for (const cp of [0x1b, 0x08, 0x0c, 0x7f, 0x85, 0x9b]) {
         expect(TEXT_UNZULAESSIG.test(z(cp)), hex(cp)).toBe(true);
       }
@@ -276,7 +276,7 @@ describe('unzulässige Zeichen: eine Regel für Stammdaten und Dateinamen', () =
   });
 });
 
-// Befunde 86 und 87 (Prüfung 17.11.2026): leer wirkende Texte, Zeichenstapel,
+// Leer wirkende Texte, Zeichenstapel,
 // Mindestlängen aus unsichtbaren Zeichen, Dateinamen mit Rand- und Füllzeichen.
 describe('sichtbarer Inhalt: Mindestlängen, Zeichenstapel, Dateinamen', () => {
   const zs = (cp: number, n: number) => z(cp).repeat(n);

@@ -1,5 +1,5 @@
 // =============================================================================
-// Tor vor den mandantenübergreifenden Listen (Portfolio, Arbeitskorb; Befund 4).
+// Tor vor den mandantenübergreifenden Listen (Portfolio, Arbeitskorb).
 //
 // Eine solche Anfrage liest und rechnet je nach Kanzlei Sekunden. Ohne Grenze
 // belegten zehn davon alle Poolverbindungen, und jede kleine Anfrage wartete

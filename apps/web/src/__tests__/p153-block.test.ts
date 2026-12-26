@@ -1,4 +1,4 @@
-// §-153-Block der Demo (AGENTS.md Regel 5, Befund 62): keine Vorauswahl, die Frist heißt für alle
+// §-153-Block der Demo (AGENTS.md Regel 5): keine Vorauswahl, die Frist heißt für alle
 // Optionen gleich und ist nur gesperrt, wenn die gewählte Option keine hat.
 import { p153HatFrist } from '@tcms/contract';
 import { createElement } from 'react';

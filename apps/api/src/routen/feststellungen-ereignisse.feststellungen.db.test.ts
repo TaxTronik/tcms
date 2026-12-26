@@ -287,7 +287,7 @@ describe.skipIf(!AKTIV)('API Feststellungen gegen PostgreSQL', () => {
     expect(ohne.status).toBe(400);
   });
 
-  it('§ 153 über die API: Frist zu einer Entscheidung ohne Frist → 400 am Feld (Befund 62)', async () => {
+  it('§ 153 über die API: Frist zu einer Entscheidung ohne Frist → 400 am Feld', async () => {
     const f = await feststellung();
     const r = await rufe(ZBT, 'POST', `${B}/feststellungen/${f.id}/p153`, {
       entscheidung: 'UEBERGABE',

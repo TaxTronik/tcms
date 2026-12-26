@@ -384,7 +384,7 @@ describe('RT-02: keine SQL-Injection-Bausteine (statisch)', () => {
       ).toEqual([]);
     });
 
-    it('meldet rohe SQL-Bausteine in einem erlaubten Tagged Template (Befunde 48, 93)', () => {
+    it('meldet rohe SQL-Bausteine in einem erlaubten Tagged Template', () => {
       // Text aus der Eingabe landet wörtlich im SQL (sql([text]).values ist leer).
       expect(regeln('await tx.$queryRaw`SELECT id FROM r WHERE ${Prisma.sql([filter])}`;')).toEqual(
         ['baustein'],

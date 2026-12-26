@@ -1,5 +1,5 @@
 // =============================================================================
-// Datenbankkonflikt → KONFLIKT gegen PostgreSQL (Befund 92): echte Verklemmung
+// Datenbankkonflikt → KONFLIKT gegen PostgreSQL: echte Verklemmung
 // (40P01) über Advisory-Locks (Raw-SQL, Prisma P2010) und über Zeilen
 // (Modellabfrage, Prisma P2039) sowie eine echte Eindeutigkeitsverletzung über
 // Raw-SQL (P2010 mit 23505). Mit Prisma 7 und adapter-pg steht der SQLSTATE nur

@@ -1,5 +1,5 @@
 // =============================================================================
-// CMS-Beschreibung, Freigabe anfordern (Demo-Action, Befund 70): Sitzung und
+// CMS-Beschreibung, Freigabe anfordern (Demo-Action): Sitzung und
 // Recht vor jedem Datenbankzugriff. Ohne Sitzung leitet die Action um, ein
 // Mandantenkontakt bzw. eine Person ohne Bearbeitungsrecht erhält dieselbe
 // Antwort wie für eine unbekannte Version – nie „keine gesetzliche Vertretung"
@@ -55,7 +55,7 @@ describe.skipIf(!AKTIV)('Demo-Action Beschreibung: Freigabe anfordern', () => {
 
   // Ein Mandant ohne gesetzliche Vertretung (unbekannte ID): Vor der Korrektur las die
   // Action die Kontaktrollen und antwortete „keine gesetzliche Vertretung". Ohne Empfänger:
-  // Auch die Prüfung der Auswahl (#66) kommt erst nach Sitzung und Recht.
+  // Auch die Prüfung der Auswahl kommt erst nach Sitzung und Recht.
   const ohneGv = { mandantId: randomUUID(), versionId: 'v-unbekannt' };
 
   it('ohne Sitzung: Umleitung zur Anmeldung, keine Auskunft über den Mandanten', async () => {

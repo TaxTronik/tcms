@@ -311,7 +311,7 @@ describe('Betriebsstand einer Kontrolle', () => {
     expect(betriebsStand([b, spaeter], utc(2026, 10, 28), MONATLICH)).toBe('OK');
   });
 
-  describe('planmäßige und außerplanmäßige Durchführungen getrennt (Befund 2)', () => {
+  describe('planmäßige und außerplanmäßige Durchführungen getrennt', () => {
     const tage = (d: Date, n: number) => new Date(d.getTime() + n * 86_400_000);
     type Nachkontrolle = Parameters<typeof betriebsStand>[0][number]['nachkontrollen'][number];
     /** Nachkontrolle einer Feststellung; Maßnahmen als [angelegt, erledigt]. */
@@ -500,7 +500,7 @@ describe('Betriebsstand einer Kontrolle', () => {
       expect(betrieb([a, b, nk], utc(2026, 10, 12))).toBe('KEINE');
     });
 
-    it('verstrichener Turnus: ein früheres „ohne Befund“ trägt nicht mehr, ein Befund bleibt (Befund 19)', () => {
+    it('verstrichener Turnus: ein früheres „ohne Befund“ trägt nicht mehr, ein Befund bleibt', () => {
       const am = utc(2027, 6, 30);
       const verstrichen = { ...MONATLICH, verstrichen: true };
       const ok = [monat(12, 'OHNE_BEFUND', utc(2027, 1, 5))];
@@ -511,7 +511,7 @@ describe('Betriebsstand einer Kontrolle', () => {
     });
   });
 
-  it('Turnus verstrichen: ab der Fälligkeit der nächsten, nie geplanten Durchführung (Befund 19)', () => {
+  it('Turnus verstrichen: ab der Fälligkeit der nächsten, nie geplanten Durchführung', () => {
     const letzte = [{ periodeBis: utc(2026, 9, 30) }, { periodeBis: utc(2026, 12, 31) }];
     const seit = (turnus: 'KEIN' | 'JAEHRLICH' | 'QUARTALSWEISE' | 'MONATLICH', am: Date) =>
       turnusVerstrichenSeit(letzte, { turnus, faelligNachTagen: 10 }, am);

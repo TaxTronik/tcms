@@ -1,4 +1,4 @@
-// Mandantenliste von Portfolio und Arbeitskorb (Befund 42): Jeder schemagültige
+// Mandantenliste von Portfolio und Arbeitskorb: Jeder schemagültige
 // Body passt in die Body-Grenze. Früher galt die Grenze von 5 000 IDs je Liste
 // (`mandantIds`, `bt`, `hb`), zusammen also bis zu 15 000 UUIDs – die Kante wies
 // schon ab 5 000 + 1 721 Einträgen mit `413` ab, obwohl das Schema sie annahm.

@@ -957,7 +957,7 @@ describe('Fehlerabbildung', () => {
     });
   });
 
-  it('alles andere → 500 INTERN ohne Details; ins Log nur Name und Codes (Befund 94)', async () => {
+  it('alles andere → 500 INTERN ohne Details; ins Log nur Name und Codes', async () => {
     const t = routenAufbau();
     const r = await bestaetigtSenden(t.app, { methode: 'POST', ziel: '/v1/fehler/intern' });
     expect(r.status).toBe(500);

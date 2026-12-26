@@ -180,7 +180,7 @@ describe.skipIf(!AKTIV)('Demo risiken-kontrollen gegen PostgreSQL', () => {
       form({ mandantId: T, ids: [r.id], aktion: 'einreichen' }),
     );
     expect(ein?.ok).toContain('zur Freigabe eingereicht');
-    // Freigeben mit dem gesehenen Risikostand (TS-05, Befund 20).
+    // Freigeben mit dem gesehenen Risikostand (TS-05).
     const gesehen = (await risikoMitStand(r.code)).staende[0]!.id;
     const freigeben = { mandantId: T, ids: [r.id], aktion: 'freigeben' };
     const selbst = await R.risikenFreigabeSchritt(

@@ -185,7 +185,7 @@ describe.skipIf(!AKTIV)('Nachkontrolle: maßgeblicher Stand', () => {
     };
   }
 
-  it('Maßnahme nach der Nachkontrolle: schließen gesperrt, neue Nachkontrolle möglich (Befund 10)', async () => {
+  it('Maßnahme nach der Nachkontrolle: schließen gesperrt, neue Nachkontrolle möglich', async () => {
     const x = await aufbau(await baueFall());
     await x.erledige(x.m1);
     await x.weiter('MASSNAHMEN_OFFEN');
@@ -223,7 +223,7 @@ describe.skipIf(!AKTIV)('Nachkontrolle: maßgeblicher Stand', () => {
     await expect(x.weiter('NACHKONTROLLE')).resolves.toMatchObject({ status: 'GESCHLOSSEN' });
   });
 
-  it('Nachkontrolle vor der Erledigung der einzigen Maßnahme zählt nicht (Befund 10)', async () => {
+  it('Nachkontrolle vor der Erledigung der einzigen Maßnahme zählt nicht', async () => {
     const x = await aufbau(await baueFall());
     const nk = await x.neueNachkontrolle();
     await x.fuehreDurch(nk.durchfuehrungId, 'OHNE_BEFUND');
@@ -240,7 +240,7 @@ describe.skipIf(!AKTIV)('Nachkontrolle: maßgeblicher Stand', () => {
     });
   });
 
-  it('Nachtrag „mit Befund“: Detail zeigt ihn, eine neue Nachkontrolle ist möglich (Befunde 11, 20)', async () => {
+  it('Nachtrag „mit Befund“: Detail zeigt ihn, eine neue Nachkontrolle ist möglich', async () => {
     const x = await aufbau(await baueFall());
     await x.erledige(x.m1);
     await x.weiter('MASSNAHMEN_OFFEN');
@@ -284,7 +284,7 @@ describe.skipIf(!AKTIV)('Nachkontrolle: maßgeblicher Stand', () => {
     await expect(x.weiter('NACHKONTROLLE')).resolves.toMatchObject({ status: 'GESCHLOSSEN' });
   });
 
-  it('Nachtrag „ohne Befund“ zu einer Nachkontrolle mit Befund: Detail und Schließen stimmen überein (Befund 20)', async () => {
+  it('Nachtrag „ohne Befund“ zu einer Nachkontrolle mit Befund: Detail und Schließen stimmen überein', async () => {
     const x = await aufbau(await baueFall());
     await x.erledige(x.m1);
     await x.weiter('MASSNAHMEN_OFFEN');
@@ -327,7 +327,7 @@ describe.skipIf(!AKTIV)('Nachkontrolle: maßgeblicher Stand', () => {
     expect(d.status).toBe('GESCHLOSSEN');
   });
 
-  it('Portal nennt die Nummer der (vertraulichen) Feststellung nicht, auch nicht bei älteren Einträgen (Befund 41)', async () => {
+  it('Portal nennt die Nummer der (vertraulichen) Feststellung nicht, auch nicht bei älteren Einträgen', async () => {
     const f = await baueFall();
     const A = akteure(f);
     const x = await aufbau(f);
@@ -364,7 +364,7 @@ describe.skipIf(!AKTIV)('Nachkontrolle: maßgeblicher Stand', () => {
     expect(kanzlei.anlass).toBe(`Nachkontrolle ${nummer}`);
   });
 
-  it('Kanzlei: Arbeitskorb, Portfolio und frühere Durchführungen nennen die Nummer weiter (Befund 41)', async () => {
+  it('Kanzlei: Arbeitskorb, Portfolio und frühere Durchführungen nennen die Nummer weiter', async () => {
     const f = await baueFall();
     const A = akteure(f);
     const x = await aufbau(f);
@@ -407,7 +407,7 @@ describe.skipIf(!AKTIV)('Nachkontrolle: maßgeblicher Stand', () => {
     expect((await x.detail()).durchfuehrung?.periodeLabel).toBe(label);
   });
 
-  it('Portal: Nachtrag zu einem älteren Eintrag nennt die Nummer weder selbst noch im Original (Befund 41)', async () => {
+  it('Portal: Nachtrag zu einem älteren Eintrag nennt die Nummer weder selbst noch im Original', async () => {
     const f = await baueFall();
     const A = akteure(f);
     const x = await aufbau(f);

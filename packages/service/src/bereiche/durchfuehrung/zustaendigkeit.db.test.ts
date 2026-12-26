@@ -4,10 +4,10 @@
 // Zuständigkeitswechsel darf die abgelöste Person nicht mehr, die neue schon –
 // Kennzeichen (Detail, Portal-Aufgabe, Kontext) und Operation rechnen mit
 // demselben Stand; abgeschlossene Durchführungen behalten den Stand ihrer
-// Durchführung. Dazu: Gegenzeichnung beim Mandanten folgt der Vertretung
-// (Befund 38), Rollen erst unter `halteRollenFest` nach der Zeilensperre
-// (Befunde 97/107) und die Sperrreihenfolge Programm → Risiko → Kontrolle →
-// Durchführung beim Gegenzeichnen mit Befund und beim Nachtrag (Befund 29).
+// Durchführung. Dazu: Gegenzeichnung beim Mandanten folgt der Vertretung,
+// Rollen erst unter `halteRollenFest` nach der Zeilensperre
+// und die Sperrreihenfolge Programm → Risiko → Kontrolle →
+// Durchführung beim Gegenzeichnen mit Befund und beim Nachtrag.
 // =============================================================================
 
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -221,7 +221,7 @@ describe.skipIf(!AKTIV)('Durchführung: Zuständigkeit aus dem aktuellen Kontrol
     });
   });
 
-  it('Gegenzeichnung beim Mandanten: die Gegenzeichnung folgt der neuen Vertretung; die ersetzte Person verliert Lese- und Bestätigungsrecht (Befund 38)', async () => {
+  it('Gegenzeichnung beim Mandanten: die Gegenzeichnung folgt der neuen Vertretung; die ersetzte Person verliert Lese- und Bestätigungsrecht', async () => {
     // Ausgangslage wie die Vorbelegung: Vertretung = Gegenzeichnung beim Mandanten (ma2).
     await f.tx((tx) =>
       tx.kontrolleStand.updateMany({
@@ -257,7 +257,7 @@ describe.skipIf(!AKTIV)('Durchführung: Zuständigkeit aus dem aktuellen Kontrol
     });
   });
 
-  it('Rollen gelten erst nach der Zeilensperre: in der Wartezeit entzogene Rolle → NICHT_GEFUNDEN (Befunde 97/107)', async () => {
+  it('Rollen gelten erst nach der Zeilensperre: in der Wartezeit entzogene Rolle → NICHT_GEFUNDEN', async () => {
     const did = await f.durchfuehrung('k2');
     const ma = f.kontakt(f.p.ma3);
     await wechsle('k2', {
@@ -351,7 +351,7 @@ describe.skipIf(!AKTIV)('Durchführung: Zuständigkeit aus dem aktuellen Kontrol
     }
   }
 
-  it('Gegenzeichnen mit Befund sperrt Programm und Risiken vor der Durchführung: keine Verklemmung mit einer Neuplanung (Befund 29 a)', async () => {
+  it('Gegenzeichnen mit Befund sperrt Programm und Risiken vor der Durchführung: keine Verklemmung mit einer Neuplanung', async () => {
     const did = await eingereicht('k1', a.bearbeiter, 'MIT_BEFUND');
     const r = await ohneVerklemmung(
       (tx) => tx.$queryRaw`SELECT id FROM "Risiko" WHERE id = ${f.risiko} FOR UPDATE`,
@@ -373,7 +373,7 @@ describe.skipIf(!AKTIV)('Durchführung: Zuständigkeit aus dem aktuellen Kontrol
     expect(r).toMatchObject({ status: 'MIT_BEFUND' });
   });
 
-  it('Gegenzeichnen mit Befund: auch gegen eine Programmsperre ohne Verklemmung (Befund 29 c)', async () => {
+  it('Gegenzeichnen mit Befund: auch gegen eine Programmsperre ohne Verklemmung', async () => {
     const did = await eingereicht('k1', a.bearbeiter, 'MIT_BEFUND');
     const r = await ohneVerklemmung(
       (tx) => tx.$queryRaw`SELECT id FROM "TcmsProgramm" WHERE id = ${f.programm} FOR UPDATE`,
@@ -395,7 +395,7 @@ describe.skipIf(!AKTIV)('Durchführung: Zuständigkeit aus dem aktuellen Kontrol
     expect(r).toMatchObject({ status: 'MIT_BEFUND' });
   });
 
-  it('Nachtrag sperrt die Kontrolle vor der Durchführung: keine Verklemmung mit Abweichung/Neuplanung (Befund 29 b)', async () => {
+  it('Nachtrag sperrt die Kontrolle vor der Durchführung: keine Verklemmung mit Abweichung/Neuplanung', async () => {
     const did = await eingereicht('k1', a.bearbeiter);
     await f.dienst(a.pruefer, (ctx) => zeichneGegen(ctx, ziel(did)));
     const r = await ohneVerklemmung(

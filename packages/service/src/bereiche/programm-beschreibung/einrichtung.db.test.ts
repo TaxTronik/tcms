@@ -639,7 +639,7 @@ describe.skipIf(!AKTIV)('Einrichtungsassistent (Service, PostgreSQL)', () => {
   });
 
   // ---------------------------------------------------------------------------
-  // Zuständigkeiten (Befunde 9/10/41/117): eine Regel mit Verantwortliche ändern
+  // Zuständigkeiten: eine Regel mit Verantwortliche ändern
   // ---------------------------------------------------------------------------
 
   /** Mandant mit GV, TCB und Mitarbeit, Schritte 1–4 fertig; Plan aus dem Lesen. */

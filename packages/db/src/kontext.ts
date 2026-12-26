@@ -509,7 +509,7 @@ const positiveMs = (wert: number | undefined, standard: number): number => {
 };
 
 /**
- * Zeitlimits einer Transaktion (Befund 33, ADR 0001 §4). Das Prisma-Limit
+ * Zeitlimits einer Transaktion (ADR 0001 §4). Das Prisma-Limit
  * (`timeoutMs`) bricht eine Anweisung, die in der Datenbank wartet, nicht ab:
  * Prisma stellt sein ROLLBACK nur hinter die wartende Anweisung, und die
  * Poolverbindung bleibt belegt, bis der Sperrinhaber endet. Deshalb setzt

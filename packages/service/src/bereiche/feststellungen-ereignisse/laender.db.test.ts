@@ -200,7 +200,7 @@ describe.skipIf(!AKTIV)('Länder-Monitor gegen PostgreSQL', () => {
     expect(typen.map((t) => t.typ)).toContain('T-04');
   });
 
-  it('Lieferschwelle genau 10.000,00 €: auf den Cent summiert, nicht überschritten (Befund 83)', async () => {
+  it('Lieferschwelle genau 10.000,00 €: auf den Cent summiert, nicht überschritten', async () => {
     // Eigene Welt: nur diese drei EU-Länder. Als Gleitkommasumme 10000.000000000002.
     const v = await baueWelt();
     const B = akteure(v);
@@ -256,7 +256,7 @@ describe.skipIf(!AKTIV)('Länder-Monitor gegen PostgreSQL', () => {
     expect(k?.schwelle.status).toBe('WARNUNG');
   });
 
-  it('Jahreswechsel: Summen, Schwelle und T-04 beziehen sich auf das Kalenderjahr des Stichtags (Befund 1)', async () => {
+  it('Jahreswechsel: Summen, Schwelle und T-04 beziehen sich auf das Kalenderjahr des Stichtags', async () => {
     const am = <T>(v: Welt, tag: string, fn: (ctx: DienstKontext) => Promise<T>) =>
       imDienst(
         akteure(v).hb,
@@ -385,7 +385,7 @@ describe.skipIf(!AKTIV)('Länder-Monitor gegen PostgreSQL', () => {
     expect(alt.historisch).toBe(true);
   });
 
-  it('Altbestand mit ausgeschriebenem Land zählt zum Ländercode, „Deutschland“ nie als Ausland (Befund 40)', async () => {
+  it('Altbestand mit ausgeschriebenem Land zählt zum Ländercode, „Deutschland“ nie als Ausland', async () => {
     const f = await neueFeststellung(w);
     // Frühere Erklärungen: Freitext, vom Dienst groß geschrieben gespeichert.
     await inTenant(w, (tx) =>

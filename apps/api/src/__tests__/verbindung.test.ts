@@ -1,4 +1,4 @@
-// Langsame Clients (Befund 43): Node prüft `headersTimeout`/`requestTimeout` nur
+// Langsame Clients: Node prüft `headersTimeout`/`requestTimeout` nur
 // im Raster von `connectionsCheckingInterval` (Standard 30 s). Der Test startet
 // den Adapter mit den Optionen des Dienstes und nur verkürzten Fristen (das
 // Raster bleibt das des Dienstes): Unvollständige Header müssen kurz nach der

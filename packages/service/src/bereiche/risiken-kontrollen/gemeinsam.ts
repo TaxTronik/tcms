@@ -177,7 +177,7 @@ export async function sperreDurchfuehrungen(tx: Tx, kontrolleId: string): Promis
 }
 
 // -----------------------------------------------------------------------------
-// Datenbankfehler → KONFLIKT: die eine Abbildung aus dem Kern (Befund 92).
+// Datenbankfehler → KONFLIKT: die eine Abbildung aus dem Kern.
 // -----------------------------------------------------------------------------
 
 export { konfliktSicher } from '../../kern/konflikt';

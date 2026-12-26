@@ -1,4 +1,4 @@
-// Demo-Ablage (`@tcms/db/demo-ablage`, Befunde 50 und 73): atomares Schreiben,
+// Demo-Ablage (`@tcms/db/demo-ablage`): atomares Schreiben,
 // Fragmente früherer Läufe werden ersetzt, gleichzeitiges Speichern desselben
 // Inhalts gelingt. Ohne Datenbank, in einem eigenen temporären Verzeichnis.
 

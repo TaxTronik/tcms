@@ -1,6 +1,6 @@
 // =============================================================================
 // Vertrag „risiken-kontrollen“: Inventar freigeben mit gesehenem Stand
-// (Befund 20) und Übersteuerung aufheben (Befund 4) – Eingaben strikt,
+// und Übersteuerung aufheben – Eingaben strikt,
 // Begründung ≥ 30 Zeichen; Antworten mit Aufhebung und Kennzeichen „überholt“;
 // Registereinträge.
 // =============================================================================
@@ -26,7 +26,7 @@ import {
 const BEGRUENDUNG = 'Begründung mit ausreichend vielen Zeichen für die Prüfung.';
 const MANDANT = '0b5f0c1e-8f9a-4a39-9d0e-6d3c3c1f2a10';
 
-describe('Inventar freigeben mit gesehenem Stand (Befund 20)', () => {
+describe('Inventar freigeben mit gesehenem Stand', () => {
   it('je Risiko risikoId und standId, ohne Dubletten; Einreichen bleibt bei risikoIds', () => {
     const ok = {
       risiken: [
@@ -57,7 +57,7 @@ describe('Inventar freigeben mit gesehenem Stand (Befund 20)', () => {
   });
 });
 
-describe('Über eine Frequenzabweichung entscheiden (Befund 18)', () => {
+describe('Über eine Frequenzabweichung entscheiden', () => {
   it('nennt Kontrollstand und gesehene Mindestfrequenz', () => {
     const body = {
       standId: 's1',
@@ -195,7 +195,7 @@ describe('Ablehnung braucht eine sichtbare Begründung', () => {
   });
 });
 
-describe('Wirksamkeitszeitraum fortsetzen (Befund 19)', () => {
+describe('Wirksamkeitszeitraum fortsetzen', () => {
   it('nur mit gesehenem und neuem Ende als Kalendertag', () => {
     const ok = { bisher: '2027-03-31', wirksamBis: '2027-09-30' };
     const body = (x: unknown) => WirksamkeitszeitraumFortsetzenBodySchema.safeParse(x).success;
@@ -218,7 +218,7 @@ describe('Wirksamkeitszeitraum fortsetzen (Befund 19)', () => {
   });
 });
 
-describe('Vorschlag nach Version 1 ablehnen (Befund 21)', () => {
+describe('Vorschlag nach Version 1 ablehnen', () => {
   it('nur mit gesehenem Profilstand, Katalogcode und Begründung', () => {
     const ok = { profilStandId: 'p1', code: 'EC-UST-14', begruendung: BEGRUENDUNG };
     const body = (x: unknown) => RisikoAblehnenBodySchema.safeParse(x).success;

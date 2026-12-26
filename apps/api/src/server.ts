@@ -55,7 +55,7 @@ async function starte() {
     idleTimeoutMillis: 30_000,
     // Kurze Abfragen (jti, Ping): Eine an der Datenbank hängende Abfrage gibt
     // ihre Verbindung nach 10 s zurück, statt `pool.end()` beim Beenden
-    // unbegrenzt aufzuhalten (Befund 44; das Beenden hat zusätzlich eine Frist).
+    // unbegrenzt aufzuhalten (das Beenden hat zusätzlich eine Frist).
     query_timeout: 10_000,
     // Tote Verbindungen erkennen, bevor eine Anfrage sie bekommt (wie @tcms/db).
     keepAlive: true,

@@ -525,7 +525,7 @@ describe.skipIf(!AKTIV)('CMS-Beschreibung (Service, PostgreSQL)', () => {
   });
 
   // ---------------------------------------------------------------------------
-  // Prüfung vom 17.11.2026 (Befunde 15, 19/58, 59, 60, 100)
+  // Prüfung vom 17.11.2026
   // ---------------------------------------------------------------------------
 
   /** Eigener Mandant mit eingerichtetem Programm (unabhängig von den Versionen oben). */
@@ -542,7 +542,7 @@ describe.skipIf(!AKTIV)('CMS-Beschreibung (Service, PostgreSQL)', () => {
       fn,
     );
 
-  it('Vier-Augen: keine bearbeitende Person schließt ab, auch nach einem Fremd-Edit (Befund 100)', async () => {
+  it('Vier-Augen: keine bearbeitende Person schließt ab, auch nach einem Fremd-Edit', async () => {
     const m = await eigenerMandant();
     const n = await im(m.hb, (ctx) => legeBeschreibungsversionAn(ctx, { mandantId: m.mandantId }));
     const ab = (t: string, a: Parameters<typeof im>[0]) =>
@@ -578,7 +578,7 @@ describe.skipIf(!AKTIV)('CMS-Beschreibung (Service, PostgreSQL)', () => {
     });
   });
 
-  it('Review-Abschluss gilt nur dem gesehenen Text (Befund 15)', async () => {
+  it('Review-Abschluss gilt nur dem gesehenen Text', async () => {
     const m = await eigenerMandant();
     const n = await im(m.hb, (ctx) => legeBeschreibungsversionAn(ctx, { mandantId: m.mandantId }));
     const id = vom(m.mandantId, n.versionId);
@@ -688,7 +688,7 @@ describe.skipIf(!AKTIV)('CMS-Beschreibung (Service, PostgreSQL)', () => {
     expect(r.fehlerCode).toBe('KONFLIKT');
   });
 
-  it('neue Version und Freigabe nur für ein eingerichtetes Programm (Befund 59)', async () => {
+  it('neue Version und Freigabe nur für ein eingerichtetes Programm', async () => {
     const m = await neuerMandant(w);
     const a = btFuer(w, m.mandantId);
     await im(a, (ctx) =>
@@ -712,7 +712,7 @@ describe.skipIf(!AKTIV)('CMS-Beschreibung (Service, PostgreSQL)', () => {
     ).toBe(0);
   });
 
-  it('Freigeben (GV) und neue Anforderung gleichzeitig: kein falsches Zurückziehen, keine Verklemmung (Befunde 19/58)', async () => {
+  it('Freigeben (GV) und neue Anforderung gleichzeitig: kein falsches Zurückziehen, keine Verklemmung', async () => {
     const m = await eigenerMandant();
     // V1 beim Mandanten (Code angefordert), V2 mit abgeschlossener Review.
     const bis = async () => {
@@ -779,7 +779,7 @@ describe.skipIf(!AKTIV)('CMS-Beschreibung (Service, PostgreSQL)', () => {
     expect(audit.map((x) => x.aktion)).not.toContain('tcms.beschreibung.freigabe_zurueckgezogen');
   });
 
-  it('Stichtag: Snapshot erst ab Anforderung, Bearbeitende bis zum Stichtag, Empfänger zum Stichtag (Befund 60)', async () => {
+  it('Stichtag: Snapshot erst ab Anforderung, Bearbeitende bis zum Stichtag, Empfänger zum Stichtag', async () => {
     const m = await neuerMandant(w);
     const gv2 = randomUUID();
     await inWelt(w, (tx) =>

@@ -1,4 +1,4 @@
-// Offene Risikovorschläge (Befund 21): Kontext, Phase 2, Risikoliste und Profil
+// Offene Risikovorschläge: Kontext, Phase 2, Risikoliste und Profil
 // leiten sie aus dem gültigen Profil gegen das Inventar ab, auch im Rückblick;
 // nach Version 1 lässt sich ein Vorschlag aufnehmen oder begründet ablehnen.
 import type { Akteur } from '@tcms/contract';

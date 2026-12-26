@@ -138,7 +138,7 @@ describe('geordnetBeenden', () => {
     expect(a.log.map((z) => z.ereignis)).toEqual(['beende', 'beende_erzwungen']);
   });
 
-  // Befund 44: Ein Pool, dessen Verbindung an der Datenbank hängt, löst
+  // Ein Pool, dessen Verbindung an der Datenbank hängt, löst
   // `pool.end()` nie auf; früher löschte `server.close` die Frist und der
   // Prozess endete erst durch SIGKILL.
   it('hängendes Aufräumen im Normalpfad: Exit 1 nach Frist und Aufräumfrist', async () => {

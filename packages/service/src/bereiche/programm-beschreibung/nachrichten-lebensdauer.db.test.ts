@@ -528,7 +528,7 @@ describe.skipIf(!AKTIV)('Lebensdauer der Code-Nachrichten (Service, PostgreSQL)'
     for (const c of codes) expect(audit).not.toContain(c);
   });
 
-  it('GV-Rolle entzogen (weitere GV besteht): ihre Code-Nachricht wird nicht mehr ausgeliefert (Befund 105)', async () => {
+  it('GV-Rolle entzogen (weitere GV besteht): ihre Code-Nachricht wird nicht mehr ausgeliefert', async () => {
     const f = await freigabe(w.gv);
     const n = await codeAnfordern(f, w.gv);
     const rollen = (r: ('GESETZLICHER_VERTRETER' | 'MITARBEITER')[]) =>

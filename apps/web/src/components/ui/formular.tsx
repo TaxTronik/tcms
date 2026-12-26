@@ -19,7 +19,7 @@ import type { Ergebnis } from '@/server/ergebnis';
 
 // =============================================================================
 // Formulare mit Server Actions: der eine Weg, ein Formular mit `Ergebnis`
-// abzusenden (Befunde 32, 34, 35).
+// abzusenden.
 //
 // React 19 setzt ein Formular mit `action={…}` nach jeder Action zurück, auch
 // nach einer Ablehnung. Unkontrollierte Felder verlören ihre Eingabe,

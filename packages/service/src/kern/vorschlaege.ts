@@ -1,5 +1,5 @@
 // =============================================================================
-// Risikovorschläge aus dem Geschäftsprofil gegen das Inventar (Befund 21): eine
+// Risikovorschläge aus dem Geschäftsprofil gegen das Inventar: eine
 // Ableitung für Kontext, Phase 2, Risikoliste, Profil und Profiländerung. Ein
 // Vorschlag ohne Risikozeile ist offen; Zeilen entstehen erst mit der
 // Entscheidung (Version 1, Aufnahme oder Ablehnung).

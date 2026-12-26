@@ -111,7 +111,7 @@ describe('normalisiereAkteur', () => {
     ['System: ID keine UUID', { ...SYSTEM, id: 'worker' }],
     ['System: Tenant keine UUID', { ...SYSTEM, tenantId: 'x' }],
     ['System: Name leer', { ...SYSTEM, name: ' ' }],
-    // Dieselbe Zeichenregel wie der Claim `nam` (Befunde 12, 57, 89).
+    // Dieselbe Zeichenregel wie der Claim `nam`.
     ['Name mit einzelnem Surrogat', { ...AKTEUR, name: 'Anna \ud83d' }],
     ['Name mit RLO', { ...AKTEUR, name: 'Jana \u202e LEIPSIEB' }],
     ['Name mit Zeilenumbruch', { ...AKTEUR, name: 'Jana\nBcc: x' }],
@@ -302,7 +302,7 @@ describe('mitAudit', () => {
     const name = (aufrufe.schreibeAudit[2]![1] as { actorName: string }).actorName;
     expect(name.startsWith('System: ')).toBe(true);
     expect(name).toHaveLength(200);
-    // Befund 99: Zeichen außerhalb der BMP genau an der Grenze – nie ein
+    // Zeichen außerhalb der BMP genau an der Grenze – nie ein
     // einzelnes Surrogat (der Treiber speicherte U+FFFD, die Kette bräche).
     for (const vorher of [190, 191, 192]) {
       const emoji = {

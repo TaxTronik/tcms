@@ -47,7 +47,7 @@ export function wuerdigungMerkmal(f: {
 
 /**
  * Unique-Verletzung, Serialisierungsfehler oder Verklemmung der Datenbank?
- * Die eine Abbildung aus dem Kern (`kern/konflikt.ts`, Befund 92).
+ * Die eine Abbildung aus dem Kern (`kern/konflikt.ts`).
  */
 export function istSchreibkonflikt(e: unknown): boolean {
   return istDbKonflikt(e);

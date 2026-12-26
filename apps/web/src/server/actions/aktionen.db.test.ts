@@ -241,7 +241,7 @@ describe.skipIf(!AKTIV)('Demo-Actions gegen PostgreSQL', () => {
       fehler: 'Dieser Schritt ist Berufsträger:innen vorbehalten.',
     });
     als(DEMO_IDS.anna);
-    // Ein Datum zu einer Entscheidung ohne Frist wird nicht still verworfen (Befund 62).
+    // Ein Datum zu einer Entscheidung ohne Frist wird nicht still verworfen.
     const ohneFrist = form({ ...felder, entscheidung: 'UEBERGABE' });
     expect(await entscheideP153(null, ohneFrist)).toMatchObject({
       fehler: expect.stringContaining('Eine Frist gibt es nur'),

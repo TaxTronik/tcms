@@ -552,7 +552,7 @@ describe.skipIf(!AKTIV)('Risiken: Fachoperationen', () => {
       );
     }
 
-    it('geänderter berechneter Wert: Freigabe → KONFLIKT, freigegebene Übersteuerung überholt (Befund 4)', async () => {
+    it('geänderter berechneter Wert: Freigabe → KONFLIKT, freigegebene Übersteuerung überholt', async () => {
       const id = risiko([...a.risiken.keys()][4]);
       // Antrag, danach Neubewertung: Die Begründung bezog sich auf einen anderen Wert.
       const alt = await beantrage(id);
@@ -611,7 +611,7 @@ describe.skipIf(!AKTIV)('Risiken: Fachoperationen', () => {
       ).toMatchObject({ status: 'FREIGEGEBEN', ueberholt: true });
     });
 
-    it('eine neue Freigabe löst die ältere ab; nach dem Aufheben gilt der berechnete Wert (Befund 17)', async () => {
+    it('eine neue Freigabe löst die ältere ab; nach dem Aufheben gilt der berechnete Wert', async () => {
       const id = risiko([...a.risiken.keys()][6]);
       const freigeben = async (u: { uebersteuerungId: string }) => {
         await rufe(akt.bt, (ctx) =>
@@ -673,7 +673,7 @@ describe.skipIf(!AKTIV)('Risiken: Fachoperationen', () => {
       expect(await audit(id, 'tcms.risiko.uebersteuerung_aufgehoben')).toHaveLength(4);
     });
 
-    it('aufheben: freigegebene Übersteuerung endet, berechneter Wert gilt, Protokoll (Befund 4)', async () => {
+    it('aufheben: freigegebene Übersteuerung endet, berechneter Wert gilt, Protokoll', async () => {
       const id = risiko([...a.risiken.keys()][5]);
       const u = await beantrage(id);
       // Nur eine freigegebene Übersteuerung lässt sich aufheben.
@@ -818,7 +818,7 @@ describe.skipIf(!AKTIV)('Risiken: Fachoperationen', () => {
       ).toBe('FREIGEGEBEN');
     });
 
-    it('die beantragende Person zieht ihren Antrag zurück, freigeben darf sie nicht (Befund 104)', async () => {
+    it('die beantragende Person zieht ihren Antrag zurück, freigeben darf sie nicht', async () => {
       const id = risiko([...a.risiken.keys()][6]);
       const u = await beantrage(id);
       const r = await rufe(akt.hb, (ctx) =>
@@ -948,7 +948,7 @@ describe.skipIf(!AKTIV)('Risiken: Fachoperationen', () => {
       expect(await audit(id, 'tcms.risiko.freigegeben')).toHaveLength(1);
     });
 
-    it('freigeben nur auf dem gesehenen Stand; Audit nennt den Stand (Befund 20)', async () => {
+    it('freigeben nur auf dem gesehenen Stand; Audit nennt den Stand', async () => {
       const codes = [...a.risiken.keys()];
       const id = await bewertet(codes[8] ?? codes[0]!);
       await rufe(akt.hb, (ctx) =>
@@ -1087,7 +1087,7 @@ describe.skipIf(!AKTIV)('Risiken: Fachoperationen', () => {
       expect(JSON.stringify(ev[0]!.detail)).not.toContain('Person ');
     });
 
-    it('Neubewertung zieht eine offene Akzeptanz zurück, eine erteilte gilt danach als überholt (Befund 61)', async () => {
+    it('Neubewertung zieht eine offene Akzeptanz zurück, eine erteilte gilt danach als überholt', async () => {
       const id = await ueberAppetit();
       const anf = await rufe(akt.hb, (ctx) =>
         risikoakzeptanzAnfordern(ctx, {

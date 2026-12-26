@@ -1,4 +1,4 @@
-// Tor vor den mandantenübergreifenden Listen (tor.ts, Befund 4): Zahl der laufenden und
+// Tor vor den mandantenübergreifenden Listen (tor.ts): Zahl der laufenden und
 // wartenden Anfragen, Reihenfolge, Wartezeit und Abbruch – ohne Zeitmessung und ohne
 // Datenbank; der Dienst mit Transaktionen steht in tor.db.test.ts.
 

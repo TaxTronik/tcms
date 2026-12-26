@@ -158,7 +158,7 @@ export const FeststellungWeiterSchema = FeststellungWeiterBodySchema.extend(fest
 export function p153HatFrist(entscheidung: z.infer<typeof P153EntscheidungSchema>): boolean {
   return entscheidung === 'BERICHTIGUNG' || entscheidung === 'WEITERE_KLAERUNG';
 }
-/** Eine Frist ohne Wirkung wird abgewiesen, nicht still verworfen (Befund 62). */
+/** Eine Frist ohne Wirkung wird abgewiesen, nicht still verworfen. */
 function fristNurMitWirkung(
   e: { entscheidung: z.infer<typeof P153EntscheidungSchema>; frist?: string | undefined },
   ctx: z.RefinementCtx,

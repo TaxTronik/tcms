@@ -1,5 +1,5 @@
 // =============================================================================
-// Datenbankfehler wegen ungültiger Eingaben (RT4-T-08, Befund 50). PostgreSQL
+// Datenbankfehler wegen ungültiger Eingaben (RT4-T-08). PostgreSQL
 // weist ab, was keine gültige Zeichenkette bzw. kein Kalendertag ist:
 //
 //   22021  character_not_in_repertoire   NUL in TEXT („invalid byte sequence 0x00")
@@ -30,7 +30,7 @@ export const EINGABE_MELDUNG: Readonly<Record<EingabeFehlercode, string>> = {
 };
 
 /**
- * Zeitlimits der Transaktion (`mitTenant`, Befund 33). SQLSTATE der Datenbank:
+ * Zeitlimits der Transaktion (`mitTenant`). SQLSTATE der Datenbank:
  *
  *   55P03  lock_not_available   `lock_timeout`: zu lange auf eine Sperre gewartet
  *   57014  query_canceled       `statement_timeout`: Anweisung zu lange gelaufen
@@ -92,7 +92,7 @@ export function zeitlimitFehlercode(e: unknown): ZeitlimitFehlercode | null {
 }
 
 // =============================================================================
-// Gleichzeitige Änderungen (TS-05, Befund 92). Die Datenbank weist ab, wenn
+// Gleichzeitige Änderungen (TS-05). Die Datenbank weist ab, wenn
 // zwei Transaktionen sich in die Quere kommen:
 //
 //   23505  unique_violation        eindeutiger Schlüssel (Prisma: P2002)

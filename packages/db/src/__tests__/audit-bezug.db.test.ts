@@ -1,6 +1,6 @@
 // =============================================================================
-// Durchführungs- und Mandantenbezug der Audit-Einträge (DB_TESTS=1, Befunde 98,
-// 110): Verlauf und Beteiligte einer Durchführung und die Audit-Liste eines
+// Durchführungs- und Mandantenbezug der Audit-Einträge (DB_TESTS=1):
+// Verlauf und Beteiligte einer Durchführung und die Audit-Liste eines
 // Mandanten finden Einträge, die sie im Detail nennen, über einen Index je
 // Tenant – nicht über einen Scan des ganzen Tenant-Audits.
 //

@@ -1,5 +1,5 @@
 // Gemeinsame Zuständigkeitsregel (rein): Partei und Personenkreise, Gegenzeichnung beim
-// Mandanten nur bei Kontrollen des Mandanten, Kanzleipersonen fail closed (Befunde 9/10/117).
+// Mandanten nur bei Kontrollen des Mandanten, Kanzleipersonen fail closed.
 import { describe, expect, it } from 'vitest';
 import { pruefeZustaendigkeit, type ZustaendigkeitsPools } from './zustaendigkeit-pruefung';
 import type { VorbelegteZustaendigkeit } from './kontroll-vorlage';

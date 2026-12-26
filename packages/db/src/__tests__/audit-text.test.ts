@@ -1,5 +1,5 @@
 // =============================================================================
-// Audit-Kette: Texte nur wohlgeformt (Befunde 12 und 99, Prüfung 17.11.2026).
+// Audit-Kette: Texte nur wohlgeformt (Prüfung 17.11.2026).
 //
 // Ein einzelnes Surrogat in `actorName` (oder einem anderen Textfeld) hasht als
 // JSON-Escape `\udXXX`, der Treiber schreibt aber U+FFFD in die TEXT-Spalte:

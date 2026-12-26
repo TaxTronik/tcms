@@ -15,7 +15,7 @@
 // ersetzt, gesperrt oder neu adressiert), liefert der nächste Abruf die
 // Nachricht nicht mehr aus und leert sie (`verworfenAm`) – ebenso, wenn der
 // Empfänger beim Mandanten keine aktive gesetzliche Vertretung mehr ist (nur
-// sie erteilt die Freigabe; Befund 105). Nachrichten ohne Code prüft der
+// sie erteilt die Freigabe). Nachrichten ohne Code prüft der
 // Abruf nicht gegen ihre Freigabe (wie im ADR 0001 beschrieben; sie tragen
 // nur Titel und IDs).
 //

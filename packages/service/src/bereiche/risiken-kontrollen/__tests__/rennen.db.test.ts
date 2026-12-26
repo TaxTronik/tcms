@@ -1,4 +1,4 @@
-// Gleichzeitige Änderungen an Risiken derselben Kontrolle (Befund 16): Der Plan
+// Gleichzeitige Änderungen an Risiken derselben Kontrolle: Der Plan
 // folgt immer den festgeschriebenen Ständen, egal wer zuerst wartet.
 import { afterAll, describe, expect, it } from 'vitest';
 import type { PrismaClient } from '@tcms/db';

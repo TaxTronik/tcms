@@ -1,7 +1,7 @@
 // =============================================================================
 // Freigabe der Compliance-Ziele durch die gesetzliche Vertretung: Anlegen der
 // Freigabe (gemeinsam für Version 1 und die spätere Anforderung) und die
-// eigene, auditierte Operation „Ziele-Freigabe anfordern" (Befund 11): Wer bei
+// eigene, auditierte Operation „Ziele-Freigabe anfordern": Wer bei
 // der Einrichtung keine Freigabe angefordert hat (etwa weil noch keine
 // gesetzliche Vertretung erfasst war), fordert sie danach an.
 //

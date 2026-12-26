@@ -3,7 +3,7 @@
 import { useRef, useState, type CSSProperties, type DragEvent } from 'react';
 
 // =============================================================================
-// Ablagefläche eines Dateifelds (Befund 59): Ohne eigene Behandlung öffnet der
+// Ablagefläche eines Dateifelds: Ohne eigene Behandlung öffnet der
 // Browser eine abgelegte Datei und verlässt das Formular. Die Dateien landen im
 // Dateifeld selbst, damit sie wie ausgewählte übermittelt werden.
 // =============================================================================

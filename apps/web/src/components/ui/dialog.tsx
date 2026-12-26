@@ -17,7 +17,7 @@ import { textLage, zaehlerText } from './text';
 import { ZaehlerFeld } from './textfeld';
 
 // =============================================================================
-// Modale Ebenen (Befund 67): Drawer und Dialoge sind <dialog>-Elemente mit
+// Modale Ebenen: Drawer und Dialoge sind <dialog>-Elemente mit
 // `showModal`. Der Browser stapelt sie, macht alles darunter unbedienbar, hält
 // den Fokus darin, gibt ihn beim Schließen an den Auslöser zurück und schickt
 // Escape nur an die oberste Ebene. Kein eigener Tastatur-Listener.
@@ -97,7 +97,7 @@ function SchliessenKnopf({ onClick }: { onClick: () => void }) {
 /**
  * Dialogkarte. Hängt per Portal am <body>, damit der Auslöser auch innerhalb
  * eines anderen Formulars stehen darf; nur rendern, solange sie offen ist – so
- * verfallen Eingaben mit dem Schließen (Befund 55).
+ * verfallen Eingaben mit dem Schließen.
  */
 export function Modal({
   titel,

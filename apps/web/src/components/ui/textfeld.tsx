@@ -14,7 +14,7 @@ import { grenzenText, textLage, zaehlerText } from './text';
 /**
  * Mehrzeiliges Textfeld mit Zähler. Ein zu langer Text bleibt vollständig
  * stehen, wird am Zähler gemeldet und lässt sich nicht absenden; ein
- * `maxLength` am Feld kürzte eingefügten Text ohne Hinweis (Befund 58). Sperrt
+ * `maxLength` am Feld kürzte eingefügten Text ohne Hinweis. Sperrt
  * der Aufrufer den Absendeknopf, dann mit derselben Regel (`textLage`).
  */
 export function ZaehlerFeld({
