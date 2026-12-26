@@ -20,18 +20,18 @@ import {
   risikoVon,
   type Ablauf,
 } from './ablauf';
-import { BEGRUENDUNG } from './fixture';
+import { BEGRUENDUNG, fehlerVon } from './fixture';
 
 const AKTIV = process.env['DB_TESTS'] === '1';
 
 describe.skipIf(!AKTIV)('Risikoakzeptanz und ihr Risikostand', () => {
-  const verbindungen = AKTIV ? [zweiteVerbindung(), zweiteVerbindung()] : [];
+  const verbindungen = AKTIV ? Array.from({ length: 3 }, () => zweiteVerbindung()) : [];
   afterAll(async () => {
     for (const c of verbindungen) await c.$disconnect();
   });
 
-  /** Fordert die Akzeptanz des ersten Risikos über dem Risikoappetit samt Code an. */
-  async function angefordert() {
+  /** Programm und das erste Risiko über dem Risikoappetit. */
+  async function lage() {
     const w = await richteEin({
       am: '2026-01-10',
       stichtag: '2026-01-31',
@@ -39,14 +39,27 @@ describe.skipIf(!AKTIV)('Risikoakzeptanz und ihr Risikostand', () => {
       bis: '2026-12-31',
     });
     const r = (await kontext(w)).risiken.find((x) => x.ueberAppetit && x.w !== 'HAEUFIG')!;
-    const { freigabeId } = await im(w, hbVon(w), (ctx) =>
-      risikoakzeptanzAnfordern(ctx, {
-        mandantId: w.mandant,
-        risikoId: r.id,
-        empfaengerId: w.gv,
-        begruendung: BEGRUENDUNG,
-      }),
-    );
+    const fordereAn = (client?: PrismaClient) =>
+      im(
+        w,
+        hbVon(w),
+        (ctx) =>
+          risikoakzeptanzAnfordern(ctx, {
+            mandantId: w.mandant,
+            risikoId: r.id,
+            empfaengerId: w.gv,
+            begruendung: BEGRUENDUNG,
+          }),
+        client,
+      );
+    const hoeher = () => bewerteNeu(w, r.code, { s: 'H', w: 'HAEUFIG', r: 3, gt: r.gt });
+    return { w, r, fordereAn, hoeher };
+  }
+
+  /** Fordert die Akzeptanz samt Code an. */
+  async function angefordert() {
+    const { w, r, fordereAn, hoeher } = await lage();
+    const { freigabeId } = await fordereAn();
     const ziel = { mandantId: w.mandant, freigabeId };
     const erteile = async (client?: PrismaClient) => {
       const n = await lies(w, (tx) =>
@@ -70,7 +83,6 @@ describe.skipIf(!AKTIV)('Risikoakzeptanz und ihr Risikostand', () => {
       const a = d.risiko.akzeptanzen.find((x) => x.id === freigabeId)!;
       return [a.status, a.ueberholt];
     };
-    const hoeher = () => bewerteNeu(w, r.code, { s: 'H', w: 'HAEUFIG', r: 3, gt: r.gt });
     const bestaetige = async () => {
       const { staende } = await risikoVon(w, r.code);
       return im(w, hbVon(w), (ctx) =>
@@ -106,6 +118,47 @@ describe.skipIf(!AKTIV)('Risikoakzeptanz und ihr Risikostand', () => {
     }
     await Promise.all([erteilt, neubewertet]);
     expect(await x.akzeptanz()).toEqual(['FREIGEGEBEN', true]);
+  }, 60_000);
+
+  it('entsteht die Anforderung, während eine Neubewertung wartet, endet diese sofort', async () => {
+    const { w, r, fordereAn, hoeher } = await lage();
+    // Die Anforderung hält das Risiko und wartet an der Mandantenzeile, die Neubewertung
+    // wartet am Risiko – sie hat die noch nicht festgeschriebene Anforderung nicht gesperrt.
+    const losMandant = await mandantHalten(w);
+    const losKontrolle = await halte(
+      w,
+      verbindungen[2]!,
+      (tx) =>
+        tx.$queryRaw`SELECT id FROM "Kontrolle" WHERE id = ${r.kontrollIds[0]!} FOR NO KEY UPDATE`,
+    );
+    try {
+      const anforderung = fordereAn(verbindungen[0]);
+      let erste: ReturnType<typeof fehlerVon>;
+      try {
+        await bisWartend(w.tenantId, 'FOR KEY SHARE');
+        erste = fehlerVon(hoeher());
+        await bisWartend(w.tenantId, 'FROM "Risiko"');
+      } finally {
+        await losMandant();
+      }
+      const { freigabeId } = await anforderung;
+      // Die Kontrolle ist noch gehalten: Mit Risikosperre an ihr zu warten und danach die
+      // Freigabe zu ändern, verklemmte sich mit der nächsten Neubewertung (Freigabe → Risiko).
+      expect(await erste).toMatchObject({
+        code: 'KONFLIKT',
+        message:
+          'Für dieses Risiko wurde gerade eine Risikoakzeptanz angefordert. Bitte neu laden.',
+      });
+      const zweite = hoeher();
+      await bisWartend(w.tenantId, 'FROM "Kontrolle"');
+      await losKontrolle();
+      await zweite;
+      const f = await lies(w, (tx) => tx.freigabe.findUniqueOrThrow({ where: { id: freigabeId } }));
+      expect(f.status).toBe('ABGELEHNT');
+      expect((await risikoVon(w, r.code)).staende[0]!.version).toBe(2);
+    } finally {
+      await losKontrolle();
+    }
   }, 60_000);
 
   it('der akzeptierte Stand entscheidet, nicht der Zeitvergleich', async () => {
