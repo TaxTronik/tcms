@@ -97,4 +97,57 @@ describe.skipIf(!AKTIV)('Umstellung der Tenant-Policies neben dem laufenden Dien
       await Promise.all([dienst.end(), laeufer.end(), beobachter.end()]);
     }
   });
+
+  it('gibt vor deadlock_timeout nach (sonst bräche PostgreSQL eine Anfrage ab), nur jeder fünfte Versuch wartet länger (Autovacuum)', async () => {
+    const [lang, anfrage, laeufer, beobachter] = await Promise.all([
+      verbinde(NAME),
+      verbinde(NAME),
+      verbinde(NAME),
+      verbinde(NAME),
+    ]);
+    try {
+      const pid = async (c: pg.Client) =>
+        (await c.query<{ pid: number }>('SELECT pg_backend_pid() AS pid')).rows[0]!.pid;
+      const warteAuf = async (p: number) => {
+        for (;;) {
+          const r = await beobachter.query<{ wartet: boolean }>(
+            `SELECT wait_event_type IS NOT DISTINCT FROM 'Lock' AS wartet
+               FROM pg_stat_activity WHERE pid = $1`,
+            [p],
+          );
+          if (r.rows[0]!.wartet) return;
+          await new Promise((f) => setTimeout(f, 5));
+        }
+      };
+      const [pidAnfrage, pidLaeufer] = [await pid(anfrage), await pid(laeufer)];
+
+      // Die Anfrage hält "Ereignis" und stellt sich an der ersten Tabelle hinter die
+      // Migration; danach bekommt die Migration diese Tabelle und wartet auf die Anfrage.
+      await lang.query('BEGIN; SELECT count(*) FROM "TcmsProgramm"');
+      await anfrage.query('BEGIN; SELECT count(*) FROM "Ereignis"');
+      const migration = laeufer
+        .query(`BEGIN; ${readFileSync(MIGRATION, 'utf8')}; COMMIT`)
+        .then(() => 'angewandt', String);
+      await warteAuf(pidLaeufer);
+      const lesen = anfrage.query('SELECT count(*) FROM "TcmsProgramm"').then(() => 'ok', String);
+      await warteAuf(pidAnfrage);
+      await lang.query('ROLLBACK');
+      const ergebnis = await lesen;
+      await anfrage.query('ROLLBACK');
+      expect({ migration: await migration, lesen: ergebnis }).toEqual({
+        migration: 'angewandt',
+        lesen: 'ok',
+      });
+
+      const { rows } = await beobachter.query<{ ms: number }>(
+        "SELECT setting::int AS ms FROM pg_settings WHERE name = 'deadlock_timeout'",
+      );
+      const fristen = [...readFileSync(MIGRATION, 'utf8').matchAll(/'([0-9]+)ms'/g)].map((x) =>
+        Number(x[1]),
+      );
+      expect(fristen.map((ms) => ms > rows[0]!.ms)).toEqual([true, false]);
+    } finally {
+      await Promise.all([lang.end(), anfrage.end(), laeufer.end(), beobachter.end()]);
+    }
+  });
 });
