@@ -13,6 +13,7 @@ import {
   type SystemAkteur,
 } from '@tcms/contract';
 import type { CodeSchluessel } from './bereiche/programm-beschreibung/code';
+import { alsKonflikt } from './kern/konflikt';
 import {
   EINGABE_MELDUNG,
   eingabeFehlercode,
@@ -229,8 +230,8 @@ export function alsZeitlimit(e: unknown): unknown {
   return zeitlimitFehlercode(e) ? new DienstFehler('ZEITLIMIT', ZEITLIMIT_MELDUNG) : e;
 }
 
-/** Datenbankfehler, die der Dienstkern selbst abbildet (Eingabe, Zeitlimit). */
-const alsDienstfehler = (e: unknown): unknown => alsZeitlimit(alsEingabefehler(e));
+/** Datenbankfehler, die der Dienstkern selbst abbildet (Eingabe, Zeitlimit, Konflikt). */
+const alsDienstfehler = (e: unknown): unknown => alsKonflikt(alsZeitlimit(alsEingabefehler(e)));
 
 const NIL_UUID = '00000000-0000-0000-0000-000000000000';
 

@@ -1,7 +1,8 @@
 # Lokale Entwicklungsdatenbank für das Tax-CMS (nur Entwicklung, TS-11).
 # Start: docker compose up -d
-# - Dasselbe PostgreSQL 18 wie CI und Betrieb (Image per Digest gepinnt, wie
-#   POSTGRES_IMAGE im Dockerfile und der Service in .forgejo/workflows/ci.yml).
+# - Dasselbe Image wie CI (per Digest gepinnt, wie POSTGRES_IMAGE im Dockerfile und
+#   der Service in .forgejo/workflows/ci.yml). Der Betrieb nutzt ebenfalls
+#   PostgreSQL 18, das Image pinnt dort die kanzleikonsole (eigener Tag und Digest).
 # - Port nur an 127.0.0.1 gebunden (nie auf allen Schnittstellen).
 # - Das Init-Skript legt die Rollen tcms_owner und tcms_app an (Passwörter nur für
 #   Entwicklung, siehe packages/db/prisma/init/01_bootstrap.sql); es läuft nur beim

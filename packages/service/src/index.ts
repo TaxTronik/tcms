@@ -34,6 +34,7 @@ export {
 export { pruefeVerweis, verweisAblage, VERWEIS_GRENZEN } from './ablage';
 export { AUDIT_SYSTEM_PRAEFIX, mitAudit, type AuditKontext, type Protokoll } from './audit';
 export { ladeKontaktRollen } from './rollen';
+export { alsEndpunktKonflikt } from './kern/konflikt';
 export {
   aktiveRollen,
   auswirkungBeimAnlegen,

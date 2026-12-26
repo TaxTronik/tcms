@@ -948,13 +948,14 @@ export async function beantrageEreignisVerwerfen(
     const e = await ladeGesperrt(ctx, mandantId, x.ereignisId);
     const hindernis = hindernisEreignis('verwerfenBeantragen', ctx.akteur, mandantId, e);
     if (hindernis) throw hindernis;
+    // Neue Kennung je Antrag: Die Bestätigung bindet sich an den gesehenen Antrag.
+    const antragId = randomUUID();
     await tx.ereignis.update({
       where: { id: e.id },
       data: {
         verwerfenBegruendung: x.begruendung,
         verwerfenBeantragtVon: ctx.akteur.id,
-        // Neue Kennung je Antrag: Die Bestätigung bindet sich an den gesehenen Antrag.
-        verwerfenAntragId: randomUUID(),
+        verwerfenAntragId: antragId,
       },
     });
     return {
@@ -964,7 +965,7 @@ export async function beantrageEreignisVerwerfen(
         objektTyp: 'Ereignis',
         objektId: e.id,
         programmId: e.programmId,
-        detail: { nummer: e.nummer, begruendung: x.begruendung },
+        detail: { nummer: e.nummer, begruendung: x.begruendung, antragId },
       },
     };
   });
@@ -1030,6 +1031,7 @@ export async function bestaetigeEreignisVerwerfen(
           nummer: e.nummer,
           beantragtVon: von,
           begruendung: e.verwerfenBegruendung,
+          antragId: e.verwerfenAntragId,
           folgenVerworfen: offene.length,
           // Status je Folge davor, für frühere Stichtage (kern/rueckrechnung.ts).
           folgen: offene.map((f) => ({ id: f.id, vorher: f.status })),
@@ -1066,6 +1068,7 @@ export async function lehneEreignisVerwerfenAb(
           nummer: e.nummer,
           beantragtVon: von,
           begruendung: e.verwerfenBegruendung,
+          antragId: e.verwerfenAntragId,
           zurueckgezogen,
         },
       },

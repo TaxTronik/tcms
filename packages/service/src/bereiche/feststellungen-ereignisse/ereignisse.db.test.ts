@@ -36,6 +36,7 @@ import { risikoBewertungBestaetigen } from '../risiken-kontrollen/risiken';
 import { ladePortalMeldungen, meldeEreignis } from './portal';
 import {
   akteure,
+  antraegeImAudit,
   aufwaermen,
   auditZahl,
   baueWelt,
@@ -916,6 +917,33 @@ describe.skipIf(!AKTIV)('Ereignisse gegen PostgreSQL', () => {
       actorId: w.p.zbt,
       detail: expect.objectContaining({ beantragtVon: w.p.hb, begruendung: BEGRUENDUNG }),
     });
+  });
+
+  it('Verwerfen: Antrag, Ablehnung und Bestätigung nennen im Audit die Kennung ihres Antrags', async () => {
+    const e = await neuesEreignis();
+    const beantrage = () =>
+      im(A.hb, (ctx) =>
+        beantrageEreignisVerwerfen(ctx, {
+          mandantId: w.mandant,
+          ereignisId: e.id,
+          begruendung: BEGRUENDUNG,
+        }),
+      );
+    await beantrage();
+    const erster = await antragVon(e.id);
+    await im(A.zbt, (ctx) =>
+      lehneEreignisVerwerfenAb(ctx, { mandantId: w.mandant, ereignisId: e.id }),
+    );
+    await beantrage();
+    const zweiter = await antragVon(e.id);
+    await bestaetige(A.zbt, e.id);
+    expect(zweiter).not.toBe(erster);
+    expect(await antraegeImAudit(w, e.id)).toEqual([
+      ['tcms.ereignis.verwerfen_beantragt', erster],
+      ['tcms.ereignis.verwerfen_abgelehnt', erster],
+      ['tcms.ereignis.verwerfen_beantragt', zweiter],
+      ['tcms.ereignis.verwerfen_bestaetigt', zweiter],
+    ]);
   });
 
   it('Verwerfen: Bestätigung nur für den gesehenen Antrag (zurückgezogen und neu gestellt → KONFLIKT)', async () => {

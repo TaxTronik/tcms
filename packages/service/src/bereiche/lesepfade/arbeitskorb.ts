@@ -7,7 +7,8 @@
 // vorgemerkt und danach in je einer Abfrage ergänzt, nur für Programme der
 // geladenen Mandanten. Kein Kontext bleibt im Speicher. Rechte wie die
 // Operationen: Gegenzeichnung über `durchfuehrungsRechte`, Frequenzabweichung
-// über `antragDerAbweichung`. Zuständigkeit: eigene Zuweisung an Objekten oder
+// über `antragDerAbweichung`, Verwerfen eines Ereignisses über
+// `hindernisEreignis`. Zuständigkeit: eigene Zuweisung an Objekten oder
 // `bt`/`hb` aus der Liste. Keine Leistungsvergleiche – nur die eigenen
 // Aufgaben; Personen nur als IDs.
 // =============================================================================
@@ -44,6 +45,7 @@ import {
 } from '../../rechte';
 import { ladeBeteiligteJe } from '../durchfuehrung/lage';
 import { durchfuehrungsRechte } from '../durchfuehrung/rechte';
+import { folgenMitWirkung, hindernisEreignis } from '../feststellungen-ereignisse/ereignisse';
 import { langeAntwortNach } from './hilfen';
 import { zugaengeAusListe } from './zugang';
 
@@ -336,6 +338,40 @@ function merkeVor(c: AufgabenKontext, nutzer: Kanzleiperson, programmId: string)
   };
 }
 
+/** Offene Ereignisse mit Antrag auf Verwerfen, Folgen mit `wirkung` (zwei Abfragen für alle). */
+async function verwerfbareEreignisse(ctx: DienstKontext, programmIds: readonly string[]) {
+  if (programmIds.length === 0) return [];
+  const liste = await ctx.tx.ereignis.findMany({
+    where: {
+      programmId: { in: [...programmIds] },
+      verwerfenBegruendung: { not: null },
+      status: { notIn: ['ERLEDIGT', 'VERWORFEN'] },
+    },
+    select: {
+      id: true,
+      programmId: true,
+      nummer: true,
+      titel: true,
+      status: true,
+      verwerfenBegruendung: true,
+      verwerfenBeantragtVon: true,
+      folgen: {
+        select: { ereignisId: true, art: true, status: true, objektId: true },
+        orderBy: { id: 'asc' },
+      },
+    },
+    orderBy: [{ nummer: 'asc' }, { id: 'asc' }],
+  });
+  const folgenJe = gruppiere(
+    await folgenMitWirkung(
+      ctx.tx,
+      liste.flatMap((e) => e.folgen),
+    ),
+    (f) => f.ereignisId,
+  );
+  return liste.map((e) => ({ ...e, folgen: folgenJe.get(e.id) ?? [] }));
+}
+
 /** Vier-Augen-Bestätigungen (zweite Person) je Mandant in der Reihenfolge der Mandanten. */
 async function ergaenzeVierAugen(
   ctx: DienstKontext,
@@ -384,6 +420,7 @@ async function ergaenzeVierAugen(
         orderBy: [{ nummer: 'asc' }, { id: 'asc' }],
       })
     : [];
+  const ereignisse = await verwerfbareEreignisse(ctx, programmIds);
   // Offene Entfallen-Anträge (Freigabe durch eine zweite Person mit
   // Würdigungsrecht); nur offene Durchführungen – eingereichte sind erst nach
   // der Zurückweisung entscheidbar.
@@ -408,6 +445,7 @@ async function ergaenzeVierAugen(
     : [];
   const staendeJe = gruppiere(abweichungsStaende, (s) => s.kontrolleId);
   const verwerfenJe = gruppiere(verwerfen, (f) => f.programmId);
+  const ereignisseJe = gruppiere(ereignisse, (e) => e.programmId);
   const entfallenJe = gruppiere(entfallen, (d) => d.kontrolle.programmId);
 
   // Titel und Begründung vertraulicher Feststellungen in Verwerfen-Anträgen nur
@@ -461,6 +499,24 @@ async function ergaenzeVierAugen(
         detail: 'Feststellung verwerfen',
         begruendung: ohneInhalt ? null : f.verwerfenBegruendung,
         beantragtVon: f.verwerfenBeantragtVon ? [f.verwerfenBeantragtVon] : [],
+        beantragtAm: null,
+      });
+    }
+    for (const e of ereignisseJe.get(programmId) ?? []) {
+      // Nur, was die Person jetzt bestätigen könnte: dieselbe Regel wie die Operation.
+      if (hindernisEreignis('verwerfenBestaetigen', nutzer, mandant.id, e)) continue;
+      korb.vierAugen.push({
+        mandant,
+        art: 'EREIGNIS_VERWERFEN',
+        key: e.id,
+        objektId: e.id,
+        // Ereignisse haben keine vertrauliche Variante: Titel und Begründung sieht jede
+        // Person mit Zugang zum Mandanten. Ein Ereignis mit angelegter Feststellung
+        // lässt sich nicht verwerfen und steht deshalb nie hier.
+        titel: `${e.nummer} · ${e.titel}`,
+        detail: 'Ereignis verwerfen',
+        begruendung: e.verwerfenBegruendung,
+        beantragtVon: e.verwerfenBeantragtVon ? [e.verwerfenBeantragtVon] : [],
         beantragtAm: null,
       });
     }

@@ -16,7 +16,7 @@ Freigabe per E-Mail-Code und ein Mandantenportal.
 
 - Node.js 24 (`.nvmrc`; mindestens 24.11)
 - pnpm 12.14.0 – `corepack enable` oder `npm install -g pnpm@12.14.0`
-- Docker Desktop (für PostgreSQL 18, dasselbe Image per Digest wie CI und Betrieb)
+- Docker Desktop (für PostgreSQL 18, dasselbe Image per Digest wie CI; der Betrieb pinnt sein eigenes)
 
 ## Schnellstart (Windows, PowerShell)
 
@@ -377,6 +377,11 @@ und Zuständigkeit ergänzt die kanzleikonsole):
 | PUT     | `/v1/mandanten/:mandantId/kontakte`                          | `kannBearbeiten`; Rollen eines Kontakts setzen/deaktivieren, auditiert                               |
 | GET     | `/v1/audit?programmId=&mandantId=&aktion=&nach=&vor=&limit=` | Admin/Partner; höchstens 500 je Seite; Cursor = Position `pos`; Vertrauliches lesbar (§ 5, tcms-s12) |
 | POST    | `/v1/audit/pruefen`                                          | Admin/Partner; Kette seitenweise, Zeitbudget 20 s, Fortsetzung `ab`                                  |
+
+Im Arbeitskorb nennt `vierAugen` das Verwerfen eines Ereignisses (`EREIGNIS_VERWERFEN`) nur, wenn die
+Person es jetzt bestätigen kann. Das Verwerfen einer Feststellung (`VERWERFEN`) steht dort für jede zweite
+zuständige Person mit Bearbeitungsrecht, auch wenn die Bestätigung zusätzlich `kannWuerdigen` verlangt
+(Auswirkung nicht „NEIN“) und der Dienst sie dann mit `403 WUERDIGEN` ablehnt.
 
 Der Filter `mandantId` des Audits nimmt alle Einträge des Mandanten auf, auch solche ohne Programm: zum
 Mandantenanker, mit `detail.mandantId` (z. B. Kontaktrollen vor dem Einrichten) und zu Nachrichten an den

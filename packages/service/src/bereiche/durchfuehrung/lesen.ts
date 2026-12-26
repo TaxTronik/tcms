@@ -30,6 +30,7 @@ import {
   type NachweiseJeDokument,
   type NachweiseJeDokumentEingabe,
 } from '@tcms/contract';
+import type { Prisma } from '@tcms/db';
 import { addTage, fmtDatum, isoDatum, statusAm, type AnzeigeStatus } from '@tcms/domain';
 import { periodeFuerKanzlei, periodeFuerPortal } from '../../kern/nachkontrolle-label';
 import { zaehleNachweise } from '../../kern/nachweis-zahl';
@@ -42,7 +43,11 @@ import {
   wuerdigungZumStand,
 } from '../../kern/rueckrechnung';
 import { pruefrundenZumStand, pruefrundeZumStand } from '../../kern/rueckrechnung-durchfuehrung';
-import { planZumStand, vorhandenZumStand } from '../../kern/rueckrechnung-plan';
+import {
+  planZumStand,
+  vorhandenZumStand,
+  type EntferntePeriode,
+} from '../../kern/rueckrechnung-plan';
 import { entscheidungZumStand } from '../../kern/vorschlaege';
 import type { DienstKontext } from '../../kontext';
 import { beteiligteVon, gleicheId, kannVertraulichLesen } from '../../rechte';
@@ -161,6 +166,8 @@ interface Gemeinsam {
   ende: Date;
   /** Durchführung derselben Kontrolle, die es zum Stichtag schon gab (Regel wie im Plan). */
   gabEs: (d: Parameters<typeof vorhandenZumStand>[0]) => boolean;
+  /** Zum Stichtag geplante, seither durch eine Neuplanung entfernte Durchführungen der Kontrolle. */
+  entfernte: Kurzzeile[];
   personen: Set<string>;
   /** Entfallen-Antrag bzw. -Freigabe zum Stichtag (antragstellende Person); Kanzlei-Sicht. */
   entfallenVon: string | null;
@@ -224,10 +231,13 @@ async function gemeinsam(
     { historisch, auditEnde: auditGrenze(stand, heute) },
     { typ: 'Kontrolle', ids: [d.kontrolleId] },
   );
-  const { spaeterAngelegt } = planZumStand(spaetereDerKontrolle.get(d.kontrolleId) ?? []);
-  const kontrolleGalt = !!gueltigerKontrollStand(d.kontrolle.staende, stand, heute);
+  const plan = planZumStand(spaetereDerKontrolle.get(d.kontrolleId) ?? []);
+  const gueltiger = gueltigerKontrollStand(d.kontrolle.staende, stand, heute);
   const gabEs: Gemeinsam['gabEs'] = (x) =>
-    kontrolleGalt && vorhandenZumStand(x, ende, spaeterAngelegt);
+    !!gueltiger && vorhandenZumStand(x, ende, plan.spaeterAngelegt);
+  const entfernte = gueltiger
+    ? plan.entfernt.map((p) => entfernteZeile(d.kontrolleId, gueltiger, p))
+    : [];
   const letztes = (aktion: string) => imStand.find((e) => e.aktion === aktion) ?? null;
   // Einreichung und Zurückweisung setzen die Mandantenbestätigung zurück.
   // Nur eine Bestätigung aus der zum Stichtag laufenden Prüfrunde anzeigen.
@@ -388,6 +398,7 @@ async function gemeinsam(
     audit: imStand,
     ende,
     gabEs,
+    entfernte,
     personen,
     entfallenVon: entfallen.von,
     zustaendig: zk,
@@ -418,6 +429,7 @@ const KURZFELDER = {
   id: true,
   periodeLabel: true,
   anlass: true,
+  periodeVon: true,
   periodeBis: true,
   faelligAm: true,
   status: true,
@@ -431,6 +443,37 @@ const KURZFELDER = {
   mandantBestaetigtVon: true,
   createdAt: true,
 } as const;
+type Kurzzeile = Prisma.DurchfuehrungGetPayload<{ select: typeof KURZFELDER }>;
+
+/**
+ * Entfernte Durchführung wie im Kontext: Sie war unberührt geplant, Periode und Fälligkeit
+ * stehen im Audit der Neuplanung (Altbestand ohne Fälligkeit: aus dem Kontrollstand). Die `id`
+ * ist keine Durchführungs-ID.
+ */
+function entfernteZeile(
+  kontrolleId: string,
+  stand: { gueltigAb: Date; faelligNachTagen: number },
+  p: EntferntePeriode,
+): Kurzzeile {
+  return {
+    id: `${kontrolleId}:${p.label}`,
+    periodeLabel: p.label,
+    anlass: null,
+    periodeVon: p.von,
+    periodeBis: p.bis,
+    faelligAm: p.faelligAm ?? addTage(p.bis, stand.faelligNachTagen),
+    status: 'GEPLANT',
+    ausserplanmaessig: false,
+    begonnenAm: null,
+    eingereichtAm: null,
+    zurueckgewiesenAm: null,
+    abgeschlossenAm: null,
+    entfallenAm: null,
+    durchgefuehrtVon: null,
+    mandantBestaetigtVon: null,
+    createdAt: stand.gueltigAb,
+  };
+}
 
 /**
  * Kontrolldurchführung in der Kanzlei (S8): Detail inkl. Nachweise, Verlauf
@@ -525,15 +568,17 @@ export async function ladeDurchfuehrung(
     },
     select: KURZFELDER,
     orderBy: [{ periodeVon: 'desc' }, { id: 'desc' }],
-    // Historisch erst nach dem Ausblenden später angelegter begrenzen.
+    // Historisch erst begrenzen, wenn später angelegte ausgeblendet und entfernte ergänzt sind.
     take: historisch ? undefined : 3,
   });
+  const entfernt = g.entfernte.filter((x) => x.periodeVon.getTime() < d.periodeVon.getTime());
+  const entfernteIds = new Set(entfernt.map((x) => x.id));
   const nachtraegeRoh = await ctx.tx.durchfuehrung.findMany({
     where: { nachtragZuId: d.id, kontrolleId: d.kontrolleId },
     select: KURZFELDER,
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
   });
-  const kurz = (x: (typeof letzteRoh)[number]) => ({
+  const kurz = (x: Kurzzeile) => ({
     id: x.id,
     periodeLabel: periodeFuerKanzlei(x),
     anzeige: statusAm(x, stand) as AnzeigeStatus,
@@ -596,10 +641,13 @@ export async function ladeDurchfuehrung(
   }
   const namen = await namenAufloesen(ctx, personen);
 
-  const kurzliste = async (liste: typeof letzteRoh, hoechstens?: number) => {
-    const damals = liste.filter(g.gabEs).slice(0, hoechstens);
-    return (await pruefrundenZumStand(ctx.tx, damals, { historisch, ende: g.ende })).map(kurz);
-  };
+  const kurzliste = async (liste: Kurzzeile[]) =>
+    (await pruefrundenZumStand(ctx.tx, liste, { historisch, ende: g.ende })).map(kurz);
+  const letzte = await kurzliste(
+    [...letzteRoh.filter(g.gabEs), ...entfernt]
+      .sort((a, b) => b.periodeVon.getTime() - a.periodeVon.getTime())
+      .slice(0, 3),
+  );
 
   return {
     ...g.felder,
@@ -621,8 +669,8 @@ export async function ladeDurchfuehrung(
     nachtragZuId: d.nachtragZuId,
     feststellungen,
     risiken,
-    letzte: await kurzliste(letzteRoh, 3),
-    nachtraege: await kurzliste(nachtraegeRoh),
+    letzte: letzte.map((x) => ({ ...x, entfernt: entfernteIds.has(x.id) })),
+    nachtraege: await kurzliste(nachtraegeRoh.filter(g.gabEs)),
     verlauf,
     beteiligte: lage.beteiligte,
     rechte: rechteZumStand(lage, historisch, namen.name),

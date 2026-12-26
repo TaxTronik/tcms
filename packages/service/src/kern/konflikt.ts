@@ -12,12 +12,18 @@
 // Sperrreihenfolge, die solche Verklemmungen vermeidet: AGENTS.md (TS-05) und
 // der Kopf von `bereiche/risiken-kontrollen/gemeinsam.ts`.
 //
+// Keine Operation muss daran denken: Was sie nicht selbst (mit eigener Meldung)
+// übersetzt, bilden die Grenzen der Transaktion ab – `imDienst` und
+// `imSystemdienst` mit `alsKonflikt`, der HTTP-Dienst mit `alsEndpunktKonflikt`.
+// So sind auch Sperren vor dem eigentlichen Schreiben erfasst.
+//
 // In Abläufen, deren Endpunkt im Register `konflikte` nennt (Code anfordern,
 // Freigeben, Portal-Meldung), braucht ein 409 einen Grund: dort
-// `istDbKonflikt` mit `konfliktMitGrund` aus `@tcms/contract` verwenden.
+// `istDbKonflikt` mit `konfliktMitGrund` aus `@tcms/contract` verwenden oder die
+// Abbildung dem HTTP-Dienst überlassen.
 // =============================================================================
 
-import { DienstFehler } from '@tcms/contract';
+import { DienstFehler, konfliktMitGrund, type KonfliktGrund } from '@tcms/contract';
 import { konfliktFehlercode } from '@tcms/db';
 
 /** Standardmeldung eines Datenbankkonflikts (ohne interne Details). */
@@ -31,6 +37,18 @@ export function istDbKonflikt(e: unknown): boolean {
 /** Datenbankkonflikt als `KONFLIKT` mit `meldung`; alle anderen Fehler unverändert. */
 export function alsKonflikt(e: unknown, meldung: string = STAND_GEAENDERT): unknown {
   return istDbKonflikt(e) ? new DienstFehler('KONFLIKT', meldung) : e;
+}
+
+/**
+ * Datenbankkonflikt eines Endpunkts als `KONFLIKT`: mit Grund, wenn sein
+ * Registereintrag `konflikte` nennt (dort trägt jedes 409 einen), sonst ohne;
+ * alle anderen Fehler unverändert.
+ */
+export function alsEndpunktKonflikt(e: unknown, konflikte: readonly KonfliktGrund[]): unknown {
+  if (!istDbKonflikt(e)) return e;
+  return konflikte.length > 0
+    ? konfliktMitGrund('ZWISCHENZEITLICH_GEAENDERT', STAND_GEAENDERT)
+    : alsKonflikt(e);
 }
 
 /** Führt `fn` aus und übersetzt einen Datenbankkonflikt in `KONFLIKT` (sonst unverändert). */

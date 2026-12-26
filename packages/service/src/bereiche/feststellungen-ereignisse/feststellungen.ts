@@ -344,7 +344,13 @@ export async function entscheideP153(
         objektTyp: 'Massnahme',
         objektId: m.id,
         programmId: f.programmId,
-        detail: { nummer: f.nummer, wiedervorlageNr: nr, beschreibung, frist: isoTag(frist) },
+        detail: {
+          nummer: f.nummer,
+          wiedervorlageNr: nr,
+          beschreibung,
+          verantwortlich: ctx.akteur.id,
+          frist: isoTag(frist),
+        },
       });
     }
     return {
@@ -667,14 +673,15 @@ export async function beantrageFeststellungVerwerfen(
     if (f.massnahmen.some((m) => m.status === 'OFFEN')) {
       throw new DienstFehler('KONFLIKT', MASSNAHMEN_OFFEN_VERWERFEN);
     }
+    // Neue Kennung je Antrag: Die Bestätigung bindet sich an den gesehenen Antrag.
+    const antragId = randomUUID();
     await tx.feststellung.update({
       where: { id: f.id },
       data: {
         verwerfenBegruendung: e.begruendung,
         verwerfenBeantragtVon: ctx.akteur.id,
         verwerfenBestaetigtVon: null,
-        // Neue Kennung je Antrag: Die Bestätigung bindet sich an den gesehenen Antrag.
-        verwerfenAntragId: randomUUID(),
+        verwerfenAntragId: antragId,
       },
     });
     return {
@@ -684,7 +691,7 @@ export async function beantrageFeststellungVerwerfen(
         objektTyp: 'Feststellung',
         objektId: f.id,
         programmId: f.programmId,
-        detail: { nummer: f.nummer, begruendung: e.begruendung },
+        detail: { nummer: f.nummer, begruendung: e.begruendung, antragId },
       },
     };
   });
@@ -744,6 +751,7 @@ export async function bestaetigeFeststellungVerwerfen(
           nach: 'VERWORFEN',
           beantragtVon: f.verwerfenBeantragtVon,
           begruendung: f.verwerfenBegruendung,
+          antragId: f.verwerfenAntragId,
           auswirkung: f.auswirkung,
         },
       },

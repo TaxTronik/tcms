@@ -97,7 +97,10 @@ für KI-Werkzeuge.
   Serialisierungsfehler (40001) oder Eindeutigkeitsverletzung (23505) ergibt
   `KONFLIKT` nur über die eine Abbildung `kern/konflikt.ts`
   (`konfliktSicher`/`alsKonflikt`, SQLSTATE über `konfliktFehlercode` aus
-  `@tcms/db`); kein Bereich prüft Fehlercodes selbst.
+  `@tcms/db`); kein Bereich prüft Fehlercodes selbst. Was eine Operation nicht mit
+  eigener Meldung übersetzt, bilden die Grenzen der Transaktion ab: `imDienst` und
+  `imSystemdienst`, im HTTP-Dienst `alsEndpunktKonflikt` (an Endpunkten mit
+  `konflikte` mit dem Grund `ZWISCHENZEITLICH_GEAENDERT`).
   Reihenfolge: Jede Listenabfrage (`findMany`), jedes `findFirst` ohne
   eindeutiges `where` (Schlüssel mit festen Werten) und jede Listenrelation in
   `include`/`select` trägt ein `orderBy` (fachlich, z. B. Code, Version,
@@ -122,6 +125,9 @@ für KI-Werkzeuge.
   übernimmt sie als vendorte Kopie; sie importieren deshalb aus diesem Paket nur
   `./json` (`akteur-jws.ts`) und `./basis` (`zeichen.ts`);
   `__tests__/akteur-jws.test.ts` prüft das.
+  Dienst und Dienstkern prüfen Eingaben mit der Fehlerkarte `eingabeMeldung` (`meldung.ts`, je Prüfung
+  mitgegeben, nie als globale Sprache von zod): `felder` einer Antwort sind deutsch, eigene
+  Meldungen am Schema haben Vorrang; `eingabemeldungen.test.ts` prüft jedes Feld des Registers.
   `src/basis.ts` (Subpfad `@tcms/contract/basis`) enthält Regeln ohne jeden Import
   (`sichtbareLaenge`, `FRUEHESTER_TAG`, `FRUEHESTER_MONAT`) und ist das Einzige,
   was Client-Komponenten aus dem Vertrag laden.
@@ -348,6 +354,7 @@ für KI-Werkzeuge.
   ebenso eine Nachricht, deren gespeicherte Vorlagendaten den Vertrag verletzen (Grund
   `DATEN_UNGUELTIG`, etwa Titel aus der Zeit vor RT4-T-03).
   Abholen, Zustellung und Unzustellbarkeit melden darf ausschließlich der Systemakteur (Stufe 4).
+  Abrufe eines Tenants laufen nacheinander (Sperre `postausgang-abruf`, vor jeder Nachrichtenzeile).
   Der Abruf liefert Codes zuerst, dann die übrigen Nachrichten, jeweils älteste zuerst; `nach` (ID der
   letzten gelesenen Nachricht) setzt dahinter fort. Jede dauerhaft gescheiterte Nachricht ist als
   unzustellbar zu melden, sonst bleibt sie offen (ADR 0001 §7).

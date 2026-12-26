@@ -47,6 +47,7 @@ export type VierAugenArt =
   | 'UEBERSTEUERUNG'
   | 'FREQUENZ'
   | 'VERWERFEN'
+  | 'EREIGNIS_VERWERFEN'
   | 'RISIKOFREIGABE'
   | 'ENTFALLEN';
 
@@ -110,7 +111,11 @@ export interface Arbeitskorb {
 
 const name = (id: string | null | undefined) => (id ? (demoPersonen.person(id)?.name ?? '—') : '—');
 
-function vierAugenHref(v: ArbeitskorbAntwort['vierAugen'][number], basis: string): string {
+/** Seite der Demo, auf der die zweite Person den Vorgang bestätigt oder ablehnt. */
+export function vierAugenHref(
+  v: Pick<ArbeitskorbAntwort['vierAugen'][number], 'art' | 'objektId'>,
+  basis: string,
+): string {
   switch (v.art) {
     case 'UEBERSTEUERUNG':
       return `${basis}/risiken?risiko=${v.objektId}`;
@@ -118,6 +123,8 @@ function vierAugenHref(v: ArbeitskorbAntwort['vierAugen'][number], basis: string
       return `${basis}/kontrollen?kontrolle=${v.objektId}`;
     case 'VERWERFEN':
       return `${basis}/feststellungen/${v.objektId}`;
+    case 'EREIGNIS_VERWERFEN':
+      return `${basis}/ereignisse?e=${v.objektId}`;
     case 'RISIKOFREIGABE':
       return `${basis}/risiken`;
     case 'ENTFALLEN':

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DF_MAX_NACHWEIS_BYTES,
   DurchfuehrungBegruendungBodySchema,
+  DurchfuehrungDetailSchema,
   DurchfuehrungEinreichenBodySchema,
   DurchfuehrungEinreichenEingabeSchema,
   DurchfuehrungLesenEingabeSchema,
@@ -305,5 +306,19 @@ describe('Vertrag durchfuehrung: Rechte-Flag', () => {
       ['interne Art', { erlaubt: false, grund: 'x', verweigerung: null, art: 'STATUS' }],
     ];
     for (const [name, r] of falsch) expect(ok(DurchfuehrungRechtSchema, r), name).toBe(false);
+  });
+});
+
+describe('Vertrag durchfuehrung: frühere Perioden im Detail', () => {
+  it('jeder Eintrag sagt, ob es die Durchführung noch gibt', () => {
+    const zeile = { id: DID, periodeLabel: 'Oktober 2026', anzeige: 'GEPLANT' };
+    const { letzte, nachtraege } = DurchfuehrungDetailSchema.shape;
+    expect(ok(letzte, [{ ...zeile, entfernt: false }])).toBe(true);
+    expect(ok(letzte, [{ ...zeile, id: `${DID}:Oktober 2026`, entfernt: true }])).toBe(true);
+    for (const falsch of [zeile, { ...zeile, entfernt: null }, { ...zeile, entfernt: 'ja' }])
+      expect(ok(letzte, [falsch]), JSON.stringify(falsch)).toBe(false);
+    // Nachträge entfernt keine Neuplanung.
+    expect(ok(nachtraege, [zeile])).toBe(true);
+    expect(ok(nachtraege, [{ ...zeile, entfernt: false }])).toBe(false);
   });
 });
