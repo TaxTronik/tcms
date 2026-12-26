@@ -142,7 +142,7 @@ export async function ladeRohdaten(
                      'gegenzeichnungMandant', json_agg(s."gegenzeichnungMandant"),
                      'nachweis', json_agg(left(s.nachweis, 1)),
                      'mindestNachweise', json_agg(s."mindestNachweise"),
-                     'ohneSchritte', json_agg(s.schritte = '[]'::jsonb),
+                     'ohneSchritte', json_agg(s.schritte IN ('[]'::jsonb, 'null'::jsonb)),
                      'faelligNachTagen', json_agg(s."faelligNachTagen"),
                      'design', json_agg(s.design),
                      'gueltigAb', json_agg(date_part('epoch', s."gueltigAb") * 1000),

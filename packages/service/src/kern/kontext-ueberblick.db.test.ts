@@ -8,6 +8,7 @@
 import { randomUUID } from 'node:crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Akteur, MandantenListe } from '@tcms/contract';
+import { mitTenant, Prisma } from '@tcms/db';
 import { tageZwischen } from '@tcms/domain';
 import { DEMO_IDS, DEMO_MANDANTEN } from '@tcms/db/demo';
 import { ladeArbeitskorb } from '../bereiche/lesepfade/arbeitskorb';
@@ -252,6 +253,26 @@ describe.skipIf(!AKTIV)('Kontexte der mandantenübergreifenden Listen', () => {
       ).toEqual(
         NACHKONTROLL_LAGEN.map(({ lage, ueberAppetit }) => ({ lage, ueber: [ueberAppetit] })),
       );
+    },
+    FRIST_MS,
+  );
+
+  it(
+    'Kontrollen ohne Schritte sind eine Lücke, gespeichert als leere Liste oder als JSON-null',
+    async () => {
+      const { tenant, mandanten } = await legeMandantenAn(12, 3);
+      const wer = { tenantId: tenant, admin: true };
+      const ich = randomUUID();
+      const zugaenge = mandanten.map((id) => ({ mandantId: id, akteur: kanzlei(ich, id, wer) }));
+      const nachPhase3 = async () =>
+        (await vergleiche(kanzlei(ich, null, wer), zugaenge)).filter(
+          (k) => k.kontrollen.length > 0 && k.aktivePhase > 3,
+        ).length;
+      expect(await nachPhase3()).toBeGreaterThan(0);
+      for (const schritte of [[], Prisma.JsonNull]) {
+        await mitTenant(tenant, (tx) => tx.kontrolleStand.updateMany({ data: { schritte } }));
+        expect(await nachPhase3()).toBe(0);
+      }
     },
     FRIST_MS,
   );
