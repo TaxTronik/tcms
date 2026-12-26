@@ -45,6 +45,10 @@ const { aktualisiereWuerdigung, entscheideP153, erfasseFeststellung } = await im
 );
 const { ladeFeststellungDetail } = await import('../feststellungen-daten');
 const { brauchtPortal } = await import('../sitzung');
+// „Heute" der Demo-Uhr (TCMS_DEMO_TODAY oder echtes Datum): Stichtag der Lader.
+const { heute } = await import('../zeit');
+const tagIn = (tage: number) =>
+  new Date(heute().getTime() + tage * 86_400_000).toISOString().slice(0, 10);
 
 const als = (personId: string) => {
   sitzung = erzeugeCookie(personId);
@@ -225,7 +229,7 @@ describe.skipIf(!AKTIV)('Demo-Actions gegen PostgreSQL', () => {
       bisher: '',
       entscheidung: 'WEITERE_KLAERUNG',
       begruendung: 'Sachverhalt mit dem Mandanten klären, Unterlagen zur Lieferschwelle anfordern.',
-      frist: '2026-12-31',
+      frist: tagIn(60),
     };
     const eingabe = form(felder);
     als(DEMO_IDS.thomas);
@@ -252,7 +256,7 @@ describe.skipIf(!AKTIV)('Demo-Actions gegen PostgreSQL', () => {
   it('Würdigungsangaben: das Formular sendet den gesehenen Stand mit, ein veraltetes ergibt einen Konflikt', async () => {
     als(DEMO_IDS.anna);
     // Merkmal der geladenen Seite (verstecktes Feld).
-    const seite = await ladeFeststellungDetail(DEMO_IDS.outdoor, p153Feststellung, '2026-10-16');
+    const seite = await ladeFeststellungDetail(DEMO_IDS.outdoor, p153Feststellung, tagIn(0));
     const stand = !seite || seite.maskiert ? null : seite.wuerdigungMerkmal;
     const speichern = (schwere: string, ursache: string, bisher?: string | null) =>
       aktualisiereWuerdigung(

@@ -49,6 +49,9 @@ const beschreibung = await import('./beschreibung');
 const freigaben = await import('./freigaben');
 const { ladeEinrichtung } = await import('../setup-daten');
 const { ladeBeschreibungsDaten } = await import('../beschreibung-daten');
+// Stichtag der Lader: „Heute" der Demo-Uhr, wie auf den Seiten.
+const { heute } = await import('../zeit');
+const stichtag = () => heute().toISOString().slice(0, 10);
 const { default: Beschreibungsseite } = await import(
   '../../app/staff/clients/[id]/tcms/beschreibung/page'
 );
@@ -185,10 +188,9 @@ describe.skipIf(!AKTIV)('Demo-Actions Einrichtung, Beschreibung, Freigaben', () 
     const versionId = new URL(ziel, 'http://x').searchParams.get('version')!;
     const struktur = JSON.stringify([{ typ: 'text' }, { typ: 'baustein', art: 'ZIELE' }]);
     // Wie die Seite: Merkmal des geladenen Abschnitts als verstecktes Feld (TS-05).
-    const geladen = (await ladeBeschreibungsDaten(
-      M,
-      new Date().toISOString().slice(0, 10),
-    ))!.versionen.find((x) => x.id === versionId)!;
+    const geladen = (await ladeBeschreibungsDaten(M, stichtag()))!.versionen.find(
+      (x) => x.id === versionId,
+    )!;
     const felder = {
       mandantId: M,
       versionId,
@@ -218,8 +220,7 @@ describe.skipIf(!AKTIV)('Demo-Actions Einrichtung, Beschreibung, Freigaben', () 
       ok: 'v1.0 liegt zur Kanzlei-Review vor.',
     });
     // Wie die Seite: der gesehene Text (SHA-256 der Abschnitte) aus dem Lesen.
-    const heute = new Date().toISOString().slice(0, 10);
-    const gesehen = (await ladeBeschreibungsDaten(M, heute))!.versionen.find(
+    const gesehen = (await ladeBeschreibungsDaten(M, stichtag()))!.versionen.find(
       (x) => x.id === versionId,
     )!.abschnitteSha256!;
     const abschluss = { ...ids, abschnitteSha256: gesehen };
@@ -259,7 +260,7 @@ describe.skipIf(!AKTIV)('Demo-Actions Einrichtung, Beschreibung, Freigaben', () 
       }),
     );
     expect(anforderung.empfaengerId).toBe(DEMO_IDS.lea);
-    const daten = await ladeBeschreibungsDaten(M, new Date().toISOString().slice(0, 10));
+    const daten = await ladeBeschreibungsDaten(M, stichtag());
     const v = daten!.versionen.find((x) => x.id === versionId)!;
     expect(v).toMatchObject({
       status: 'BEIM_MANDANTEN',

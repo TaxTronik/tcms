@@ -14,5 +14,8 @@ export default defineConfig({
     // DB-Tests, siehe packages/service/vitest.config.ts.
     testTimeout: 30_000,
     hookTimeout: 60_000,
+    // Demotag wie im Seed der CI: Der feste Demobestand passt zu diesem „Heute", nicht zum
+    // Datum des Laufs (seine Termine und Fristen liefen sonst irgendwann ab).
+    env: { TCMS_DEMO_TODAY: process.env['TCMS_DEMO_TODAY'] ?? '2026-10-16' },
   },
 });
