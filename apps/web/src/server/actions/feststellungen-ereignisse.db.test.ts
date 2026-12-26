@@ -58,6 +58,9 @@ const { ladeFeststellungDetail } = await import('../feststellungen-daten');
 const { default: Feststellungsliste } = await import(
   '@/app/staff/clients/[id]/tcms/feststellungen/page'
 );
+const { default: Feststellungsdetail } = await import(
+  '@/app/staff/clients/[id]/tcms/feststellungen/[fid]/page'
+);
 const { GET: anlageHolen } = await import('@/app/staff/clients/[id]/tcms/ereignisse/anlage/route');
 
 const als = (personId: string) => {
@@ -65,6 +68,24 @@ const als = (personId: string) => {
 };
 const imDemo = <T>(fn: Parameters<typeof mitTenant<T>>[1]) => mitTenant(DEMO_TENANT_ID, fn);
 const T = DEMO_IDS.outdoor;
+
+const vertraulichIn = (html: string) =>
+  [
+    ...html.matchAll(
+      /<span class="badge-gray"[^>]*>(?:<svg(?:(?!<\/svg>).)*<\/svg>)? ?([^<]*)<\/span>/g,
+    ),
+  ]
+    .map((m) => m[1]!)
+    .filter((text) => text.includes('vertraulich'));
+
+/** Detailseite einer Feststellung (ohne Kopf), heute oder zu einem Stichtag. */
+const detailseite = async (fid: string, stand?: string, mandantId: string = T) =>
+  renderToStaticMarkup(
+    await Feststellungsdetail({
+      params: Promise.resolve({ id: mandantId, fid }),
+      searchParams: Promise.resolve(stand ? { stand } : {}),
+    }),
+  );
 
 /** Kennzeichen „vertraulich" einer Feststellung in der gerenderten Liste. */
 async function kennzeichen(nummer: string, stand?: string): Promise<string[]> {
@@ -75,9 +96,7 @@ async function kennzeichen(nummer: string, stand?: string): Promise<string[]> {
     }),
   );
   const zeile = html.split('<tr').find((z) => z.includes(`>${nummer}</a>`)) ?? '';
-  return [...zeile.matchAll(/<span class="badge-gray"[^>]*>(?:<svg.*?<\/svg>)? ?([^<]*)<\/span>/g)]
-    .map((m) => m[1]!)
-    .filter((text) => text.includes('vertraulich'));
+  return vertraulichIn(zeile);
 }
 
 async function umleitungVon(p: Promise<unknown>): Promise<string> {
@@ -321,8 +340,11 @@ describe.skipIf(!AKTIV)('Demo feststellungen-ereignisse gegen PostgreSQL', () =>
     als(DEMO_IDS.anna);
     expect(await kennzeichen('F-2026-004')).toEqual(['vertraulich']);
     expect(await kennzeichen('F-2026-004', '2026-10-15')).toEqual(['heute: vertraulich']);
+    expect(vertraulichIn(await detailseite(f.id))).toEqual(['vertraulich']);
+    expect(vertraulichIn(await detailseite(f.id, '2026-10-15'))).toEqual(['heute: vertraulich']);
     fd.set('wert', '0');
     expect((await setzeVertraulich(null, fd))?.ok).toMatch(/aufgehoben/);
     expect(await kennzeichen('F-2026-004', '2026-10-15')).toEqual([]);
+    expect(vertraulichIn(await detailseite(f.id, '2026-10-15'))).toEqual([]);
   });
 });

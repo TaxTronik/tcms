@@ -29,7 +29,7 @@ import { AktionsForm, SubmitButton } from '@/components/ui/client';
 import { Freitextfeld } from '@/components/ui/textfeld';
 import { Leerzustand } from '@/components/ui/leer';
 import { TcmsKopf } from '@/components/tcms/kopf';
-import { FeststellungStatusBadge, VertraulichBadge } from '@/components/feststellungen/badges';
+import { FeststellungStatusBadge, VertraulichStand } from '@/components/feststellungen/badges';
 import { FormDialog, Gesperrt } from '@/components/feststellungen/dialog';
 import { P153Block } from '@/components/feststellungen/p153-block';
 import { VertraulichSchalter } from '@/components/feststellungen/vertraulich';
@@ -195,7 +195,7 @@ export default async function FeststellungDetailSeite({
               {f.nummer} · {f.titel}
             </h2>
             <KlasseBadge klasse={f.schwere} title="Schwere" />
-            {f.vertraulich ? <VertraulichBadge /> : null}
+            <VertraulichStand vertraulich={f.vertraulich} aktuell={f.vertraulichAktuell} />
           </div>
           <div className="row-s" style={{ flexWrap: 'wrap' }}>
             <span className={AUSWIRKUNG_BADGE[f.auswirkung]}>
