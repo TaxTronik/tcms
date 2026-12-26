@@ -74,6 +74,7 @@ export function VorschlagZeile({
         value={f.id}
         defaultChecked={vorbelegt}
         disabled={gesperrt}
+        title={sperrGrund ?? undefined}
         style={{ marginTop: 3 }}
         aria-label={`${f.artLabel} ${f.ziel ?? ''} auswählen`}
       />
@@ -98,7 +99,7 @@ export function VorschlagZeile({
             style={KLEIN}
             defaultValue={standardZustaendig}
             disabled={gesperrt}
-            title="Zuständigkeit"
+            title={sperrGrund ?? 'Zuständigkeit'}
           >
             <option value="">nicht festgelegt</option>
             {personen.map((p) => (
@@ -119,9 +120,10 @@ export function VorschlagZeile({
             min={heuteIso}
             disabled={gesperrt}
             title={
-              f.art === 'KONTROLLE_AUSSERPLANMAESSIG'
+              sperrGrund ??
+              (f.art === 'KONTROLLE_AUSSERPLANMAESSIG'
                 ? 'Fälligkeit der außerplanmäßigen Durchführung (Pflicht)'
-                : 'Frist'
+                : 'Frist')
             }
           />
         </span>
@@ -134,6 +136,7 @@ export function VorschlagZeile({
               defaultValue={ereignisTitel}
               placeholder="Titel der Feststellung"
               disabled={gesperrt}
+              title={sperrGrund ?? undefined}
               aria-label="Titel der Feststellung"
             />
             <span className="row-s" style={{ flexWrap: 'wrap' }}>
@@ -143,6 +146,7 @@ export function VorschlagZeile({
                 style={KLEIN}
                 defaultValue=""
                 disabled={gesperrt}
+                title={sperrGrund ?? undefined}
                 aria-label="Klasse"
               >
                 <option value="">Klasse …</option>
@@ -158,6 +162,7 @@ export function VorschlagZeile({
                 style={KLEIN}
                 defaultValue=""
                 disabled={gesperrt}
+                title={sperrGrund ?? undefined}
                 aria-label="Schwere"
               >
                 <option value="">Schwere …</option>
@@ -173,6 +178,7 @@ export function VorschlagZeile({
                 style={KLEIN}
                 defaultValue=""
                 disabled={gesperrt}
+                title={sperrGrund ?? undefined}
                 aria-label="Steuerliche Auswirkung"
               >
                 <option value="">Auswirkung …</option>

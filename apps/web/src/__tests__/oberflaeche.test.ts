@@ -9,6 +9,7 @@
 //                  Importe).
 //   Formulare      Absenden, Dialoge, Betrags- und Datumsfelder nur über die
 //                  gemeinsamen Bausteine (`components/ui`).
+//   Sperren        Ein gesperrtes Bedienelement nennt den Grund als Tooltip (Regel 4).
 //   Farben         Textfarben und helle Flächen nur über Token mit dunkler Variante
 //                  (app.css), nie fest im Bauteil.
 //   Actions        Jede exportierte Server Action ('use server') bildet zuerst
@@ -656,6 +657,72 @@ describe('Formulare und Detailansichten', () => {
     expect(auswahlOhneKey(probe('<><ADrawer /><BPanel key={x} /><CPanel>1</CPanel></>'))).toEqual([
       'ADrawer',
       'CPanel',
+    ]);
+  });
+});
+
+// -----------------------------------------------------------------------------
+// Gesperrte Bedienelemente nennen den Grund (Regel 4)
+// -----------------------------------------------------------------------------
+
+/**
+ * Elemente mit `disabled` ohne Grund im Tooltip. Er steht am Element (`title`, `disabledGrund`)
+ * oder an einem umschließenden (`Gesperrt`, `title`). Ein fester Text begründet nur eine feste
+ * Sperre: Bei einer bedingten beschreibt er das Element, nicht den Grund.
+ */
+function sperrenOhneGrund(pfad: string, q: ts.SourceFile): string[] {
+  const out: string[] = [];
+  const nennt = (k: JsxKopf, name: string, fest = false) => {
+    const i = attribut(k, name)?.initializer;
+    return !!i && (fest || (ts.isJsxExpression(i) && !ts.isStringLiteralLike(i.expression!)));
+  };
+  for (const k of jsxKoepfe(q)) {
+    const sperre = attribut(k, 'disabled');
+    const name = k.tagName.getText(q);
+    // Platzhalter einer Pflichtauswahl; während des Absendens zeigt der Knopf `aria-busy`.
+    if (!sperre || name === 'option' || wert(sperre, q) === 'pending') continue;
+    const immer = !sperre.initializer;
+    let begruendet = nennt(k, 'title', immer) || nennt(k, 'disabledGrund', immer);
+    for (let n: ts.Node = k.parent; !begruendet && n && !ts.isFunctionLike(n); n = n.parent)
+      if (ts.isJsxElement(n) && n.openingElement !== k)
+        begruendet = nennt(n.openingElement, 'title') || nennt(n.openingElement, 'grund');
+    if (!begruendet)
+      out.push(`${pfad}:${q.getLineAndCharacterOfPosition(k.getStart(q)).line + 1} <${name}>`);
+  }
+  return out;
+}
+
+describe('Gesperrte Bedienelemente (Regel 4)', () => {
+  it('jedes nennt den Grund als Tooltip', () => {
+    expect(QUELLEN.flatMap((d) => sperrenOhneGrund(d.pfad, d.quelle))).toEqual([]);
+  });
+
+  it('der Wächter erkennt fehlende Gründe (Selbsttest)', () => {
+    const probe = ts.createSourceFile(
+      'probe.tsx',
+      `const a = (
+        <div title="Karte">
+          {x.map((y) => <button disabled>1</button>)}
+          <button disabled={x} title={g}>2</button>
+          <select disabled={x} title="Zuständigkeit" />
+          <button disabled title="Folgt in Ausbaustufe B" />
+          <span title={g}><input disabled={x} /></span>
+          <Gesperrt grund={g}><SubmitButton disabled={x}>3</SubmitButton></Gesperrt>
+          <FormDialog disabled={x} disabledGrund={g}><select disabled={y} /></FormDialog>
+          <button disabled={pending}>4</button>
+          <select><option value="" disabled>5</option></select>
+        </div>
+      );
+      const b = <SubmitButton disabled={x || pending}>6</SubmitButton>;`,
+      ts.ScriptTarget.Latest,
+      true,
+      ts.ScriptKind.TSX,
+    );
+    expect(sperrenOhneGrund('probe.tsx', probe)).toEqual([
+      'probe.tsx:3 <button>',
+      'probe.tsx:5 <select>',
+      'probe.tsx:9 <select>',
+      'probe.tsx:14 <SubmitButton>',
     ]);
   });
 });

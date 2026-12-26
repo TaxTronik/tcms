@@ -338,6 +338,11 @@ export default async function FeststellungDetailSeite({
                         style={{ width: '100%' }}
                         defaultValue={f.auswirkung}
                         disabled={!!f.p153}
+                        title={
+                          f.p153
+                            ? 'Nach dokumentierter Würdigung ist die Auswirkung nicht mehr änderbar'
+                            : undefined
+                        }
                       >
                         {(['JA', 'NEIN', 'UNKLAR'] as const).map((k) => (
                           <option key={k} value={k}>

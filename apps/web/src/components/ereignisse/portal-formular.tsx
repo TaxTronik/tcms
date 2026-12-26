@@ -78,6 +78,7 @@ export function PortalEreignisFormular({
     <form {...formular} className="col" style={{ gap: 16 }}>
       <fieldset
         disabled={!darf || pending}
+        title={darf ? undefined : (sperrHinweis ?? undefined)}
         style={{ border: 0, padding: 0, margin: 0, minWidth: 0, gap: 16 }}
         className="col"
       >

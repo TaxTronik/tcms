@@ -97,7 +97,7 @@ export function Seiten({
           <Icon name="ArrowLeft" className="tx-icon-xs" /> zurück
         </Link>
       ) : (
-        <button type="button" className="btn-secondary btn-tiny" disabled>
+        <button type="button" className="btn-secondary btn-tiny" disabled title="Erste Seite">
           <Icon name="ArrowLeft" className="tx-icon-xs" /> zurück
         </button>
       )}
@@ -109,7 +109,7 @@ export function Seiten({
           weiter <Icon name="ChevronRight" className="tx-icon-xs" />
         </Link>
       ) : (
-        <button type="button" className="btn-secondary btn-tiny" disabled>
+        <button type="button" className="btn-secondary btn-tiny" disabled title="Letzte Seite">
           weiter <Icon name="ChevronRight" className="tx-icon-xs" />
         </button>
       )}

@@ -575,6 +575,7 @@ export function KontrolleDrawer({
                 <VerdeckteFelder felder={{ ...felder, partei: k.partei }} />
                 <fieldset
                   disabled={!!sperre}
+                  title={sperre ?? undefined}
                   style={{ border: 0, padding: 0, margin: 0 }}
                   className="col"
                 >

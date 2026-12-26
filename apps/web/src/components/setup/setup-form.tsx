@@ -58,6 +58,7 @@ export function SetupForm({
         value={letzter ? 'speichern' : 'weiter'}
         className="sr-only"
         disabled={!darf}
+        title={sperre}
         unsichtbar
       >
         {letzter ? 'Entwurf speichern' : 'Weiter'}
@@ -66,7 +67,11 @@ export function SetupForm({
       <input type="hidden" name="schritt" value={schritt} />
       <input type="hidden" name="gesehen" value={gesehen} />
       <input type="hidden" name="daten" value={JSON.stringify(daten)} />
-      <fieldset disabled={!darf} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+      <fieldset
+        disabled={!darf}
+        title={sperre}
+        style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}
+      >
         {children}
       </fieldset>
       <div style={{ padding: '0 18px' }}>

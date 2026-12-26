@@ -13,7 +13,7 @@ import { createPortal } from 'react-dom';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { X } from 'lucide-react';
 import { AktionsForm, SubmitButton, VerdeckteFelder, type Aktion } from './formular';
-import { textLage } from './text';
+import { textLage, zaehlerText } from './text';
 import { ZaehlerFeld } from './textfeld';
 
 // =============================================================================
@@ -179,7 +179,11 @@ export function DialogFormular({
   const [text, setText] = useState('');
   // Verdeckte Felder wie beim Öffnen: Ein später geladener Stand gehört nicht zu diesen Eingaben (TS-05).
   const [verdeckt] = useState(felder);
-  const gesperrt = !!begruendung && !textLage(text, begruendung.min, begruendung.max).ok;
+  const lage = begruendung ? textLage(text, begruendung.min, begruendung.max) : null;
+  const sperre =
+    begruendung && lage && !lage.ok
+      ? `Begründung: ${zaehlerText(lage, begruendung.min, begruendung.max)}`
+      : undefined;
   return (
     <Modal titel={titel} hinweis={hinweis} breite={breite} onSchliessen={onSchliessen}>
       <AktionsForm action={action} className="p-4 col" onErfolg={onSchliessen}>
@@ -200,7 +204,7 @@ export function DialogFormular({
           <button type="button" className="btn-secondary" onClick={onSchliessen}>
             Abbrechen
           </button>
-          <SubmitButton className={bestaetigenClass} disabled={gesperrt}>
+          <SubmitButton className={bestaetigenClass} disabled={!!sperre} title={sperre}>
             {bestaetigen}
           </SubmitButton>
         </div>

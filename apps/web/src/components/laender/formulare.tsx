@@ -377,7 +377,10 @@ export function LandHinzufuegenForm({
         </div>
         <Felder w={LEER} heute={heute} ip="neu" />
         <div className="form-actions">
-          <SubmitButton disabled={!frei.length}>
+          <SubmitButton
+            disabled={!frei.length}
+            title={frei.length ? undefined : 'Alle EU-Länder sind bereits im Monitor'}
+          >
             <Icon name="Plus" className="tx-icon-xs" /> Land aufnehmen
           </SubmitButton>
         </div>
