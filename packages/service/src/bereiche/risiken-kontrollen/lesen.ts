@@ -221,9 +221,9 @@ async function akzeptanzen(
   for (const f of liste) {
     // Zum Stichtag noch nicht entschiedene Akzeptanzen gelten als offen.
     const status = f.erledigtAm && f.erledigtAm.getTime() > ende.getTime() ? 'OFFEN' : f.status;
-    // Die Akzeptanz gilt laut Text nur bis zur nächsten Neubewertung (Befund 61):
-    // überholt, sobald zum Stichtag ein anderer als der akzeptierte Stand gilt
-    // (Befund 14). Altbestand ohne Stand: erteilt vor der gültigen Bewertung.
+    // Die Akzeptanz gilt laut Text nur bis zur nächsten Neubewertung:
+    // überholt, sobald zum Stichtag ein anderer als der akzeptierte Stand gilt.
+    // Altbestand ohne Stand: erteilt vor der gültigen Bewertung.
     const gueltig = staende.get(f.refId);
     const ueberholt =
       status === 'FREIGEGEBEN' &&

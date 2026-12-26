@@ -1,5 +1,5 @@
 // Die zweite Person gibt eine Frequenzabweichung nur zu der Mindestfrequenz
-// frei, die sie gesehen hat (Befund 18).
+// frei, die sie gesehen hat.
 import { frequenzLabel } from '@tcms/domain';
 import { describe, expect, it } from 'vitest';
 import { frequenzAbweichungBeantragen, frequenzAbweichungEntscheiden } from '../kontrollen';

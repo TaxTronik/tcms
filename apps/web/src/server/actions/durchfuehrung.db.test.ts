@@ -145,7 +145,7 @@ describe.skipIf(!AKTIV)('Demo der Kontrolldurchführung gegen PostgreSQL', () =>
     expect(d.werte).toMatchObject({ fernverkaeufe_lfd: { wert: 8500 } });
   });
 
-  it('zu lange Texte werden gemeldet, nie gekürzt gespeichert (Befund 58)', async () => {
+  it('zu lange Texte werden gemeldet, nie gekürzt gespeichert', async () => {
     als(DEMO_IDS.leon);
     const protokoll = () => imDemo((tx) => tx.auditEvent.count({ where: { objektId: did } }));
     const vorher = await protokoll();

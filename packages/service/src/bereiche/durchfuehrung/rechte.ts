@@ -304,7 +304,10 @@ export function durchfuehrungsRechte(l: RechteLage): HandlungsRechte {
   const mandantBestaetigen = ((): Recht => {
     if (l.historisch) return status(NUR_AKTUELL);
     if (!gzm) return status('Für diese Kontrolle ist keine Bestätigung beim Mandanten vorgesehen');
-    if (s !== 'ZUR_GEGENZEICHNUNG') return status('Nur für übermittelte Aufgaben');
+    if (s !== 'ZUR_GEGENZEICHNUNG')
+      return status(
+        'Nur für übermittelte Aufgaben. Bitte neu laden, falls die Aufgabe eben zurückgegeben wurde.',
+      );
     if (l.mandantBestaetigtVon) {
       const n = l.name?.(l.mandantBestaetigtVon) ?? null;
       return status(n ? `Bereits bestätigt durch ${n}` : 'Bereits bestätigt');

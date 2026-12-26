@@ -246,7 +246,7 @@ export async function frequenzAbweichungBeantragen(
  * künftige Durchführungen neu; Ablehnung braucht eine Begründung. Die
  * beantragende Person zieht ihren Antrag über „Ablehnen“ zurück. Genau eine
  * von gleichzeitigen Entscheidungen wirkt. Freigegeben wird nur zu der
- * gesehenen Mindestfrequenz (Befund 18): Nach der Freigabe hebt eine strengere
+ * gesehenen Mindestfrequenz: Nach der Freigabe hebt eine strengere
  * Mindestfrequenz die Abweichung auf, davor darf sie nicht unbemerkt bleiben.
  */
 export async function frequenzAbweichungEntscheiden(
@@ -273,7 +273,7 @@ export async function frequenzAbweichungEntscheiden(
       });
       const antrag = antragDerAbweichung(staende, alt);
       // Die beantragende Person zieht ihren Antrag über „Ablehnen“ zurück (wie bei
-      // Entfallen und Verwerfen, Befund 104); freigeben darf nur eine zweite Person.
+      // Entfallen und Verwerfen); freigeben darf nur eine zweite Person.
       const zurueckgezogen =
         e.entscheidung === 'ABLEHNEN' && antrag.von != null && gleicheId(ctx.akteur.id, antrag.von);
       if (!zurueckgezogen && !zweitePerson(ctx.akteur, antrag.von)) {

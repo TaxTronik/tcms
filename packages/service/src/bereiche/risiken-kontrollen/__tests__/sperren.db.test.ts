@@ -1,5 +1,5 @@
 // =============================================================================
-// Sperrordnung (TS-05, AGENTS.md; Befunde 27, 31, 62, 68, 133) gegen
+// Sperrordnung (TS-05, AGENTS.md) gegen
 // PostgreSQL mit zwei Verbindungen:
 //   - Programm, Risiko und Kontrolle sind FOR NO KEY UPDATE gesperrt: Das
 //     Anlegen einer Kindzeile (FK-Prüfung FOR KEY SHARE) wartet nicht – so
@@ -99,7 +99,7 @@ describe.skipIf(!AKTIV)('Sperrordnung (TS-05)', () => {
       }),
     );
 
-  it('Programmsperre: Ereignis und Freigabe lassen sich anlegen, Änderungen warten (Befunde 27, 31)', async () => {
+  it('Programmsperre: Ereignis und Freigabe lassen sich anlegen, Änderungen warten', async () => {
     expect(await waehrendGesperrt((tx) => sperreProgramm(tx, a.mandantId), ereignisAnlegen)).toBe(
       'fertig',
     );
@@ -193,7 +193,7 @@ describe.skipIf(!AKTIV)('Sperrordnung (TS-05)', () => {
     ).toBe('fertig');
   });
 
-  it('profilAendern liest „neu bewerten“ erst unter der Risikosperre (Befund 62)', async () => {
+  it('profilAendern liest „neu bewerten“ erst unter der Risikosperre', async () => {
     const id = risiko();
     // Bereits markiert: ohne Sperre läse profilAendern `true` und liefe durch.
     await lies((tx) => tx.risiko.update({ where: { id }, data: { neuBewerten: true } }));
@@ -234,7 +234,7 @@ describe.skipIf(!AKTIV)('Sperrordnung (TS-05)', () => {
     expect((await lauf).version).toBe(st.version + 1);
   });
 
-  it('Neubewertung sperrt betroffene Ereignisse vor dem Risiko (Befunde 28, 68)', async () => {
+  it('Neubewertung sperrt betroffene Ereignisse vor dem Risiko', async () => {
     const id = risiko();
     const code = [...a.risiken.entries()].find(([, v]) => v === id)![0];
     const ev = await lies((tx) =>
@@ -310,7 +310,7 @@ describe.skipIf(!AKTIV)('Sperrordnung (TS-05)', () => {
     expect(nachher.status).toBe('IN_TRIAGE');
   });
 
-  it('automatischer Abschluss leert einen offenen Verwerfen-Antrag (Befund 68)', async () => {
+  it('automatischer Abschluss leert einen offenen Verwerfen-Antrag', async () => {
     const id = [...a.risiken.values()][1]!;
     const code = [...a.risiken.entries()].find(([, v]) => v === id)![0];
     const ev = await lies((tx) =>

@@ -106,7 +106,7 @@ describe.skipIf(!AKTIV)('API Länder-Monitor gegen PostgreSQL', () => {
     expect(JSON.stringify(l)).not.toContain('Selbstanzeige');
   });
 
-  it('Jahr 0000 und Tippfehler wie 0202: 400 mit Feld statt 500, nichts gespeichert (Befund 50)', async () => {
+  it('Jahr 0000 und Tippfehler wie 0202: 400 mit Feld statt 500, nichts gespeichert', async () => {
     for (const p of [
       'kontext',
       'feststellungen',

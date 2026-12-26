@@ -1,7 +1,7 @@
 // =============================================================================
 // Historischer Stichtag gegen PostgreSQL (DB_TESTS=1, eigener Tenant): Kontext,
 // Feststellungsliste und Ereignisliste rechnen Maßnahmen, Status, §-153,
-// Ereignisse und Folgen gleich zurück (kern/rueckrechnung.ts, Befunde 52/67).
+// Ereignisse und Folgen gleich zurück (kern/rueckrechnung.ts).
 // Uhr der Tests: heute 16.10.2026, Stichtag 15.10.2026, die späteren Schritte am
 // 16.10.2026 (heute sichtbar, zum Stichtag nicht); Audit-Einträge der
 // Tests tragen die echte Zeit und liegen damit nach dem Stichtag.

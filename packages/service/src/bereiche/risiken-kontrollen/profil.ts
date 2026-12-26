@@ -173,7 +173,8 @@ export async function profilAendern(
       );
       const letzter = await offenerProfilStand(tx, programm.id);
       // TS-05: nur auf dem Stand, den die Person bearbeitet hat.
-      if (letzter.id !== e.profilStandId) throw konflikt('Das Profil wurde inzwischen geändert.');
+      if (letzter.id !== e.profilStandId)
+        throw konflikt('Das Profil wurde inzwischen geändert. Bitte neu laden.');
       const alt = letzter.antworten as unknown as Geschaeftsprofil;
       if (gleichesProfil(alt, profil)) {
         throw new DienstFehler('UNGUELTIG', 'Keine Änderung gegenüber dem letzten Profilstand.');
@@ -191,7 +192,7 @@ export async function profilAendern(
         where: { id: letzter.id, gueltigBis: null },
         data: { gueltigBis: ab },
       });
-      if (zu.count !== 1) throw konflikt('Das Profil wurde inzwischen geändert.');
+      if (zu.count !== 1) throw konflikt('Das Profil wurde inzwischen geändert. Bitte neu laden.');
       const stand = await tx.profilStand.create({
         data: {
           programmId: programm.id,
@@ -440,7 +441,7 @@ export async function vorgeschlagenesRisikoAufnehmen(
       );
       // Alle Sperren zuerst (Programm → Risiko → Kontrollen), dann Zeitpunkt und
       // Stände lesen: Eine gleichzeitige Neubewertung derselben Kontrollen ist damit
-      // entweder festgeschrieben und zählt oder wartet auf uns (Befund 16).
+      // entweder festgeschrieben und zählt oder wartet auf uns.
       const vorhandenRef = await tx.risiko.findFirst({
         where: { programmId: programm.id, code: e.code },
         select: { id: true },
@@ -467,7 +468,7 @@ export async function vorgeschlagenesRisikoAufnehmen(
       ]);
       // Nur deterministische Vorschläge (mit Grund): des offenen Profilstands (auch
       // eines im Voraus erfassten, wie die Profilseite der Demo) oder des heute
-      // gültigen Stands, den der Lesepfad `ladeProfil.vorschlaege` nennt (Befund 14).
+      // gültigen Stands, den der Lesepfad `ladeProfil.vorschlaege` nennt.
       const vorschlag = (await vorschlagStaende(tx, programm.id, zeitpunkt))
         .map((s) => vorschlagAus(s, e.code))
         .find((v) => v !== undefined);
@@ -515,7 +516,7 @@ export async function vorgeschlagenesRisikoAufnehmen(
             aktivAb: zeitpunkt,
           },
         });
-        if (z.count !== 1) throw konflikt('Das Risiko wurde inzwischen geändert.');
+        if (z.count !== 1) throw konflikt('Das Risiko wurde inzwischen geändert. Bitte neu laden.');
         if (!offenerStand(vorhanden.staende)) {
           const version = Math.max(0, ...vorhanden.staende.map((x) => x.version)) + 1;
           await tx.risikoStand.create({ data: { risikoId: vorhanden.id, version, ...standDaten } });
@@ -538,7 +539,7 @@ export async function vorgeschlagenesRisikoAufnehmen(
         });
         risikoId = neu.id;
       }
-      // Das Detail nennt am Ende auch die verknüpften und neuen Kontrollen (Befund 35).
+      // Das Detail nennt am Ende auch die verknüpften und neuen Kontrollen.
       const aufgenommen: Protokoll = {
         aktion: 'tcms.risiko.aufgenommen',
         objektTyp: 'Risiko',
@@ -631,7 +632,7 @@ export async function vorgeschlagenesRisikoAufnehmen(
             zeitpunkt,
             personId: ctx.akteur.id,
           });
-          // Befund 35: Verknüpfung und Frequenzänderung stehen in der Spur der Kontrolle.
+          // Verknüpfung und Frequenzänderung stehen in der Spur der Kontrolle.
           if (neuVerknuepft) {
             protokolle.push({
               aktion: 'tcms.kontrolle.risiko_verknuepft',
@@ -748,7 +749,7 @@ export async function vorgeschlagenesRisikoAufnehmen(
 // -----------------------------------------------------------------------------
 
 /**
- * Lehnt einen offenen Vorschlag nach Version 1 begründet ab (Befund 21): Die
+ * Lehnt einen offenen Vorschlag nach Version 1 begründet ab: Die
  * Risikozeile entsteht mit der Entscheidung `ABGELEHNT` wie in der Einrichtung,
  * ohne Risikostand; `aktivAb` ist der Zeitpunkt der Entscheidung. Aufnehmen
  * lässt sich das Risiko weiterhin (`vorgeschlagenesRisikoAufnehmen`).
@@ -786,7 +787,7 @@ export async function vorgeschlagenesRisikoAblehnen(
       const stand = (await vorschlagStaende(tx, programm.id, zeitpunkt)).find(
         (s) => s.id === e.profilStandId,
       );
-      if (!stand) throw konflikt('Das Profil wurde inzwischen geändert.');
+      if (!stand) throw konflikt('Das Profil wurde inzwischen geändert. Bitte neu laden.');
       const vorhanden = ref
         ? await tx.risiko.findUniqueOrThrow({
             where: { id: ref.id },

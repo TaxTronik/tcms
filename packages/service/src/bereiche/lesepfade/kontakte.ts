@@ -128,7 +128,7 @@ export async function setzeKontaktRollen(
     if (weitereGv === 0) {
       // Ohne gesetzliche Vertretung kann keine offene Freigabe mit Code mehr erteilt werden –
       // auch keine, die an eine frühere GV adressiert ist (zwei Schritte: erst X entfernen,
-      // solange Y GV ist, dann Y; Befund 105). Ebenso bleibt die Regel für an diesen
+      // solange Y GV ist, dann Y). Ebenso bleibt die Regel für an diesen
       // Kontakt adressierte Kenntnisnahmen.
       const offen = await tx.freigabe.count({
         where: {

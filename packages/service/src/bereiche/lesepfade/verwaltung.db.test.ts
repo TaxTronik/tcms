@@ -246,7 +246,7 @@ describe.skipIf(!AKTIV)('Mandantenanker und Kontaktrollen gegen PostgreSQL', () 
       expect((await rollen(mA, gv, ['MITARBEITER'])).geaendert).toBe(true);
     });
 
-    it('zwei Schritte: ohne Ersatz-GV bleibt keine offene Code-Freigabe an einer früheren GV zurück (Befund 105)', async () => {
+    it('zwei Schritte: ohne Ersatz-GV bleibt keine offene Code-Freigabe an einer früheren GV zurück', async () => {
       const [x, y] = [randomUUID(), randomUUID()];
       await mitTenant(tenant, (tx) =>
         tx.mandantKontaktRolle.updateMany({

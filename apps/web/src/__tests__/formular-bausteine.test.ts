@@ -32,7 +32,7 @@ vi.stubGlobal('document', {});
 const html = (knoten: ReactNode) => renderToStaticMarkup(knoten);
 const ZWSP = '\u200b';
 
-describe('sendeFormular: absenden ohne Zurücksetzen (Befunde 32, 34, 35)', () => {
+describe('sendeFormular: absenden ohne Zurücksetzen', () => {
   function ereignis(o: { ziel?: object; absender?: object } = {}) {
     const formular = {};
     const preventDefault = vi.fn();
@@ -113,7 +113,7 @@ describe('Geladener Stand: Felder und Merkmal gemeinsam (TS-05)', () => {
   });
 });
 
-describe('Zeichenzähler (Befund 58)', () => {
+describe('Zeichenzähler', () => {
   it('zählt zur Mindestlänge nur sichtbare Zeichen', () => {
     expect(textLage('a'.repeat(30), 30, 4000).ok).toBe(true);
     for (const text of [
@@ -153,7 +153,7 @@ describe('Zeichenzähler (Befund 58)', () => {
   });
 });
 
-describe('Ablagefläche (Befund 59)', () => {
+describe('Ablagefläche', () => {
   const dateien = (...namen: string[]) =>
     Object.assign(namen.map((n) => new File(['x'], n))) as unknown as FileList;
 
@@ -184,7 +184,7 @@ describe('Ablagefläche (Befund 59)', () => {
   });
 });
 
-describe('Einrichtungsassistent: Eingabetaste (Befund 56)', () => {
+describe('Einrichtungsassistent: Eingabetaste', () => {
   const absendeknoepfe = (schritt: number, darf = true) =>
     [
       ...html(
@@ -213,7 +213,7 @@ describe('Einrichtungsassistent: Eingabetaste (Befund 56)', () => {
   });
 });
 
-describe('Dialogebene (Befund 67)', () => {
+describe('Dialogebene', () => {
   it('der Drawer ist ein <dialog> mit Namen und steht schon im Servermarkup', () => {
     const markup = html(
       createElement(DetailDrawer, {

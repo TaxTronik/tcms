@@ -1,5 +1,5 @@
 // =============================================================================
-// Zeitlimits der Datenbank über den Dienst (DB_TESTS=1, Befund 33): Bricht
+// Zeitlimits der Datenbank über den Dienst (DB_TESTS=1): Bricht
 // PostgreSQL eine Route nach `lock_timeout` (55P03) bzw. `statement_timeout`
 // (57014) ab – beide setzt `mitTenant` für jede Transaktion –, antwortet der
 // Dienst `503 ZEITLIMIT` mit fester Meldung statt `500 INTERN`. Ebenso, wenn
@@ -16,7 +16,7 @@ import { aufbau, bestaetigtSenden, json } from './hilfen';
 const AKTIV = process.env['DB_TESTS'] === '1';
 const MELDUNG = 'Die Anfrage konnte nicht rechtzeitig bearbeitet werden. Bitte erneut versuchen.';
 
-describe.skipIf(!AKTIV)('Befund 33: Zeitlimits der Datenbank → 503 ZEITLIMIT', () => {
+describe.skipIf(!AKTIV)('Zeitlimits der Datenbank → 503 ZEITLIMIT', () => {
   const tenant = randomUUID();
   const mandant = randomUUID();
   const schluessel = sperrSchluessel('zeitlimit-api', tenant);

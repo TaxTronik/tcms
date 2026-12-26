@@ -1237,7 +1237,7 @@ describe.skipIf(!AKTIV)('Durchführung: Operationen gegen PostgreSQL', () => {
       expect(ev[0]!.detail).toMatchObject({ nachtragZuId: did });
     });
 
-    it('Betriebsstand der Kontrolle: der Nachtrag derselben Periode geht dem Original vor (Befund 6)', async () => {
+    it('Betriebsstand der Kontrolle: der Nachtrag derselben Periode geht dem Original vor', async () => {
       // Eigener Fall: nur die Durchführungen dieses Tests an K1.
       const g = await baueFall();
       const b = akteure(g);

@@ -388,7 +388,7 @@ function fehlerAntwort(
     felder.fehler = 'UNGUELTIG';
     return fehler(400, { code: 'UNGUELTIG', felder: felderAusZod(e) }, requestId, zusatz);
   }
-  // RT4-T-08, Befund 50: Text, den die Datenbank nicht speichern kann (NUL, einzelnes
+  // RT4-T-08: Text, den die Datenbank nicht speichern kann (NUL, einzelnes
   // Surrogat, ungültige Darstellung), und unmögliche Kalendertage sind Eingabefehler. Ins
   // Log nur der feste Code – Meldung, Details und Stack enthalten Eingabewerte.
   const dbCode = eingabeFehlercode(e);
@@ -397,7 +397,7 @@ function fehlerAntwort(
     felder.dbFehler = dbCode;
     return fehler(400, { code: 'UNGUELTIG', meldung: EINGABE_MELDUNG[dbCode] }, requestId, zusatz);
   }
-  // Befund 33: Die Datenbank hat nach lock_timeout (55P03) bzw. statement_timeout
+  // Die Datenbank hat nach lock_timeout (55P03) bzw. statement_timeout
   // (57014) abgebrochen, keine Poolverbindung wurde frei (POOL_WARTEZEIT) oder das
   // Transaktionslimit lief ab (TRANSAKTION_ABGELAUFEN); `mitTenant` hat nichts
   // geändert. Wiederholbar; ins Log nur der feste Code, keine Meldung und kein SQL.

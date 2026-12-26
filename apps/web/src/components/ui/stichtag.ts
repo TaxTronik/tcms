@@ -1,7 +1,7 @@
 import { FRUEHESTER_TAG } from '@tcms/contract/basis';
 
 /**
- * Wohin führt eine Eingabe im Stichtag-Selektor (Befund 65)? `null`: nirgendwohin
+ * Wohin führt eine Eingabe im Stichtag-Selektor? `null`: nirgendwohin
  * – unvollständig, vor dem frühesten Tag (beim Tippen der Jahreszahl entsteht
  * z. B. 0006-10-16) oder schon angezeigt. `''`: zum aktuellen Stand.
  */

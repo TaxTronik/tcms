@@ -1,4 +1,4 @@
-// Betriebsstand über echte Operationen (Befund 2): Zusatz- und Nachkontrollen
+// Betriebsstand über echte Operationen: Zusatz- und Nachkontrollen
 // verdecken keine überfällige oder beanstandete planmäßige Durchführung.
 import { beforeEach, describe, expect, it } from 'vitest';
 import * as D from '../../durchfuehrung/operationen';

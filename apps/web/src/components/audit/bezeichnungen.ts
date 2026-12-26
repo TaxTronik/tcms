@@ -118,7 +118,7 @@ export const FRUEHERE_AKTIONEN: Readonly<Record<string, string>> = {
   'tcms.kontrollen.design': 'Designbeurteilungen erfasst',
   'tcms.laender.erfasst': 'Länderstände erfasst',
   'tcms.risiken.freigegeben': 'Bewertungen freigegeben',
-  // Hieß bis Befund 8 so, auch wenn nur die Markierung aufgehoben wurde.
+  // Hieß früher auch dann so, wenn nur die Markierung aufgehoben wurde.
   'tcms.risiko.neubewertung_erledigt': 'Folge „Risiko neu bewerten“ erledigt',
   'tcms.risiko.uebernommen': 'Risiko übernommen',
 };

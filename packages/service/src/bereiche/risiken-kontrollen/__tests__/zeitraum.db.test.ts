@@ -1,4 +1,4 @@
-// Ende und Fortsetzung des Wirksamkeitszeitraums (Befund 19): Ohne weitere
+// Ende und Fortsetzung des Wirksamkeitszeitraums: Ohne weitere
 // Planung trägt ein früheres „ohne Befund“ nicht unbegrenzt; die Fortsetzung
 // plant lückenlos weiter, und historische Stände zeigen das damalige Ende.
 import { isoDatum } from '@tcms/domain';

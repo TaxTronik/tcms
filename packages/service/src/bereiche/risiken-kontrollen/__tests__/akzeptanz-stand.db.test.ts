@@ -1,5 +1,5 @@
 // Eine Risikoakzeptanz gilt für den Risikostand, den die gesetzliche Vertretung
-// akzeptiert hat, nicht für einen Zeitpunkt (Befund 14).
+// akzeptiert hat, nicht für einen Zeitpunkt.
 import { afterAll, describe, expect, it } from 'vitest';
 import type { PrismaClient } from '@tcms/db';
 import { dbAbgewiesen, regel } from '@tcms/db/testhilfe';

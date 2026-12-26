@@ -487,7 +487,7 @@ export function pruefeLaeufer(o: LaeuferPruefung): void {
       );
       chmodSync(join(ordner, 'psql'), 0o755);
       const FREMD = `${U}_TEST_FREMD`;
-      // Befund 79: Namen, die kein Shell-Bezeichner sind, kann bash nicht
+      // Namen, die kein Shell-Bezeichner sind, kann bash nicht
       // löschen; gleichnamige Variablen zu den Arrays des Läufers (SU, OW, CONF)
       // und seinen lokalen Namen (v, extra, V_SU, PRAEFIX) dürfen ihn nicht stören.
       const fremde = ['A.B', 'x-y', 'SU', 'OW', 'CONF', 'v', 'extra', 'V_SU', 'PRAEFIX'];
@@ -528,7 +528,7 @@ export function pruefeLaeufer(o: LaeuferPruefung): void {
             expect(a.namen).not.toContain(name);
           }
         }
-        // TLS (Befund 77): sslmode und die CA-Datei erreichen jede Verbindung.
+        // TLS: sslmode und die CA-Datei erreichen jede Verbindung.
         for (const a of verbindungen) {
           expect(a.namen).toEqual(expect.arrayContaining(['PGSSLMODE', 'PGSSLROOTCERT']));
         }
@@ -563,7 +563,7 @@ export function pruefeLaeufer(o: LaeuferPruefung): void {
       }
     });
 
-    it('weist eigene Transaktionssteuerung und offene Literale vor jeder Verbindung ab (Befund 47)', async () => {
+    it('weist eigene Transaktionssteuerung und offene Literale vor jeder Verbindung ab', async () => {
       for (const [inhalt, meldung] of [
         ['CREATE TABLE a (x int);\nCOMMIT;\n', 'steuert Transaktionen selbst (COMMIT)'],
         ['CREATE TABLE a (x int); END; CREATE TABLE b (x int);\n', '(END)'],
@@ -618,7 +618,7 @@ export function pruefeLaeufer(o: LaeuferPruefung): void {
       }
     });
 
-    it('Rückhalt: verlässt eine Migration doch ihre Transaktion, schreibt danach nichts mehr und bucht nichts (Befund 47)', async () => {
+    it('Rückhalt: verlässt eine Migration doch ihre Transaktion, schreibt danach nichts mehr und bucht nichts', async () => {
       // Läufer ohne die statische Prüfung: nur der Rückhalt in der Datenbank wirkt.
       const ohnePruefung = (text: string) => {
         const aufruf = 'pruefe_transaktionssteuerung "$name" "$tx"';
@@ -655,7 +655,7 @@ export function pruefeLaeufer(o: LaeuferPruefung): void {
       }
     });
 
-    it('liest jede Migration genau einmal: geprüft, gehasht und ausgeführt wird derselbe Inhalt (Befund 46)', async () => {
+    it('liest jede Migration genau einmal: geprüft, gehasht und ausgeführt wird derselbe Inhalt', async () => {
       // Ein psql-Stellvertreter ändert die Migration beim Bootstrap (nach dem
       // Lesen, vor der Ausführung) und hängt einen Backslash-Metabefehl an.
       const z = await neueDb();
@@ -743,7 +743,7 @@ export function pruefeLaeufer(o: LaeuferPruefung): void {
       const marke = randomBytes(12).toString('hex');
       const pw = { owner: `owner-${marke}`, app: `app-${marke}` };
       // Diese Datenbank protokolliert jede Anweisung (wie ein falsch konfigurierter Server),
-      // auch über die Stichproben je Anweisung und je Transaktion (Befund 17).
+      // auch über die Stichproben je Anweisung und je Transaktion.
       await abfrage(SUPER!, `ALTER DATABASE "${z.name}" SET log_statement = 'all'`);
       await abfrage(SUPER!, `ALTER DATABASE "${z.name}" SET log_min_duration_sample = 0`);
       await abfrage(SUPER!, `ALTER DATABASE "${z.name}" SET log_statement_sample_rate = 1`);
@@ -827,7 +827,7 @@ export function pruefeLaeufer(o: LaeuferPruefung): void {
       expect(p.stderr).toContain(`Tabelle ${t} ohne genau die erwartete Policy ${POLICY}`);
     });
 
-    it('Prüfung erkennt reine Spaltenrechte und CONNECT für PUBLIC (Befunde 78, 126)', async () => {
+    it('Prüfung erkennt reine Spaltenrechte und CONNECT für PUBLIC', async () => {
       const z = await neueDb();
       expect((await migriere(z)).code).toBe(0);
       const [db] = await abfrage<{ public: boolean; app: boolean }>(
@@ -897,7 +897,7 @@ export function pruefeLaeufer(o: LaeuferPruefung): void {
         [{ [OW_URL]: mitDb(z.ownerUrl(), 'andere') }, /dieselbe Datenbank/],
         [{ [SU_URL]: `${z.superUrl}?options=-c%20x` }, /nur der Parameter sslmode/],
         [{ [OW_PW]: 'zeile\numbruch' }, /Steuerzeichen/],
-        // TLS (Befund 77): verify-* nur mit Zertifikatsquelle, sslrootcert nie in der URL.
+        // TLS: verify-* nur mit Zertifikatsquelle, sslrootcert nie in der URL.
         [
           {
             [SU_URL]: `${z.superUrl}?sslmode=verify-full`,
@@ -987,7 +987,7 @@ export function pruefeLaeufer(o: LaeuferPruefung): void {
       expect(zeilen.map((l) => l.migration_name)).toEqual(migrationen().map((m) => m.name));
     });
 
-    it('gleichzeitige Läufe gegen verschiedene Datenbanken des Clusters: Bootstrap nacheinander (Befund 49)', async () => {
+    it('gleichzeitige Läufe gegen verschiedene Datenbanken des Clusters: Bootstrap nacheinander', async () => {
       // Rollen sind clusterweit; eine datenbanklokale Sperre ließe beide Läufe
       // gleichzeitig ALTER ROLE ausführen ("tuple concurrently updated", Exit 2).
       for (let runde = 0; runde < 3; runde++) {

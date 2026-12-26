@@ -4,7 +4,7 @@ import { NACHKONTROLLE_LABEL, periodeFuerKanzlei, periodeFuerPortal } from './na
 const ANLASS = 'Nachkontrolle F-2026-001';
 const ALT = 'außerplanmäßig (Nachkontrolle F-2026-001)';
 
-describe('Periodenbezeichnung der Nachkontrolle (Befund 41)', () => {
+describe('Periodenbezeichnung der Nachkontrolle', () => {
   it('Portal: ohne Nummer, auch bei älteren Einträgen und ihren Nachträgen; andere unverändert', () => {
     expect(periodeFuerPortal(NACHKONTROLLE_LABEL)).toBe(NACHKONTROLLE_LABEL);
     expect(periodeFuerPortal(ALT)).toBe(NACHKONTROLLE_LABEL);

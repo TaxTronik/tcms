@@ -1,5 +1,5 @@
 // =============================================================================
-// Datenbankkonflikt → KONFLIKT (TS-05, Befund 92). Einzige Abbildung für alle
+// Datenbankkonflikt → KONFLIKT (TS-05). Einzige Abbildung für alle
 // Bereiche: Weist die Datenbank eine Änderung wegen einer gleichzeitigen
 // Änderung ab – eindeutiger Schlüssel (23505, Prisma P2002), Serialisierung
 // (40001, P2034) oder Verklemmung (40P01) –, antwortet der Dienst `409

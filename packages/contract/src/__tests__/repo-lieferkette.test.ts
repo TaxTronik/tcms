@@ -1,6 +1,6 @@
 // =============================================================================
 // scripts/pruefe-lieferkette.sh: „Neue Abhängigkeiten nur mit exakter Version“
-// als Positivliste (Befund 75). Das Skript läuft gegen eine Kopie des Repos mit
+// als Positivliste. Das Skript läuft gegen eine Kopie des Repos mit
 // veränderten package.json bzw. pnpm-workspace.yaml; jede Bereichs-, Tag-,
 // Alias- und Fremdquellen-Angabe muss scheitern, exakte Versionen und
 // `workspace:*` bestehen.

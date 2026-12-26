@@ -191,7 +191,7 @@ describe.skipIf(!AKTIV)('Geschäftsprofil: Fachoperationen', () => {
       expect(staende.map((s) => s.version).sort()).toEqual([1, 2]);
     });
 
-    it('Vergleich auf Werten: Cent-Änderung über die Lieferschwelle ist eine Änderung, Umsortieren nicht (Befund 25)', async () => {
+    it('Vergleich auf Werten: Cent-Änderung über die Lieferschwelle ist eine Änderung, Umsortieren nicht', async () => {
       const d = await legeProgrammAn(tenant);
       const akteureD = akteureVon(d);
       const aendern = async (fn: (p: typeof d.profil) => void, ereignisseAnlegen = true) => {
@@ -260,7 +260,7 @@ describe.skipIf(!AKTIV)('Geschäftsprofil: Fachoperationen', () => {
     });
   });
 
-  describe('Markierung „neu bewerten“ aus einer Profiländerung (Befund 9)', () => {
+  describe('Markierung „neu bewerten“ aus einer Profiländerung', () => {
     const lage = async (p: Programm, code: string) => {
       const risikoId = p.risiken.get(code)!;
       const d = await rufe(akteureVon(p).hb, (ctx) =>
@@ -523,7 +523,7 @@ describe.skipIf(!AKTIV)('Geschäftsprofil: Fachoperationen', () => {
       return { x, r, code, kontrolleId, ev, stand, geplant };
     }
 
-    it('bestehende Kontrolle mit freigegebener Abweichung unter der neuen Mindestfrequenz: aufgehoben, neu geplant, protokolliert (Befunde 3, 35)', async () => {
+    it('bestehende Kontrolle mit freigegebener Abweichung unter der neuen Mindestfrequenz: aufgehoben, neu geplant, protokolliert', async () => {
       const { x, r, code, kontrolleId, ev, stand, geplant } = await mitBestehenderKontrolle(true);
       expect(r.verknuepft).toContain(code);
       expect(r.neuGeplant).toContainEqual(
@@ -552,7 +552,7 @@ describe.skipIf(!AKTIV)('Geschäftsprofil: Fachoperationen', () => {
       expect(d.audit.map((z) => z.aktion)).toContain('tcms.kontrolle.risiko_verknuepft');
     }, 60_000);
 
-    it('bestehende Kontrolle mit offener Abweichung: Planung folgt der abgeleiteten Frequenz, Antrag bleibt (Befund 3)', async () => {
+    it('bestehende Kontrolle mit offener Abweichung: Planung folgt der abgeleiteten Frequenz, Antrag bleibt', async () => {
       const { r, code, ev, stand, geplant } = await mitBestehenderKontrolle(false);
       expect(r.neuGeplant).toContainEqual(
         expect.objectContaining({ code, vorher: 'KEIN', nachher: 'MONATLICH' }),
@@ -563,7 +563,7 @@ describe.skipIf(!AKTIV)('Geschäftsprofil: Fachoperationen', () => {
       expect(await ev('tcms.kontrolle.frequenz_geaendert')).toHaveLength(1);
     }, 60_000);
 
-    it('Vorab-Stand: ein heute gültiger Vorschlag (Lesepfad) lässt sich weiter aufnehmen (Befund 14)', async () => {
+    it('Vorab-Stand: ein heute gültiger Vorschlag (Lesepfad) lässt sich weiter aufnehmen', async () => {
       const x = await legeProgrammAn(tenant);
       const ax = akteureVon(x);
       const st = await offenerStand(x);

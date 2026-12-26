@@ -46,7 +46,7 @@ import { pruefrundenZumStand, pruefrundeZumStand } from '../../kern/rueckrechnun
 import {
   planZumStand,
   vorhandenZumStand,
-  type EntferntePeriode,
+  entfernteDurchfuehrung,
 } from '../../kern/rueckrechnung-plan';
 import { entscheidungZumStand } from '../../kern/vorschlaege';
 import type { DienstKontext } from '../../kontext';
@@ -236,7 +236,7 @@ async function gemeinsam(
   const gabEs: Gemeinsam['gabEs'] = (x) =>
     !!gueltiger && vorhandenZumStand(x, ende, plan.spaeterAngelegt);
   const entfernte = gueltiger
-    ? plan.entfernt.map((p) => entfernteZeile(d.kontrolleId, gueltiger, p))
+    ? plan.entfernt.map((p) => entfernteDurchfuehrung(d.kontrolleId, gueltiger, p))
     : [];
   const letztes = (aktion: string) => imStand.find((e) => e.aktion === aktion) ?? null;
   // Einreichung und Zurückweisung setzen die Mandantenbestätigung zurück.
@@ -444,37 +444,6 @@ const KURZFELDER = {
   createdAt: true,
 } as const;
 type Kurzzeile = Prisma.DurchfuehrungGetPayload<{ select: typeof KURZFELDER }>;
-
-/**
- * Entfernte Durchführung wie im Kontext: Sie war unberührt geplant, Periode und Fälligkeit
- * stehen im Audit der Neuplanung (Altbestand ohne Fälligkeit: aus dem Kontrollstand). Die `id`
- * ist keine Durchführungs-ID.
- */
-function entfernteZeile(
-  kontrolleId: string,
-  stand: { gueltigAb: Date; faelligNachTagen: number },
-  p: EntferntePeriode,
-): Kurzzeile {
-  return {
-    id: `${kontrolleId}:${p.label}`,
-    periodeLabel: p.label,
-    anlass: null,
-    periodeVon: p.von,
-    periodeBis: p.bis,
-    faelligAm: p.faelligAm ?? addTage(p.bis, stand.faelligNachTagen),
-    status: 'GEPLANT',
-    ausserplanmaessig: false,
-    begonnenAm: null,
-    eingereichtAm: null,
-    zurueckgewiesenAm: null,
-    abgeschlossenAm: null,
-    entfallenAm: null,
-    durchgefuehrtVon: null,
-    mandantBestaetigtVon: null,
-    createdAt: stand.gueltigAb,
-  };
-}
-
 /**
  * Kontrolldurchführung in der Kanzlei (S8): Detail inkl. Nachweise, Verlauf
  * (Audit), verknüpfter Feststellungen und Risiken, Rechte des Akteurs als

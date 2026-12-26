@@ -216,7 +216,7 @@ describe('Client-Grenze', () => {
 });
 
 // -----------------------------------------------------------------------------
-// Formularbausteine (Befunde 32–35, 57, 58, 65, 67)
+// Formularbausteine
 // -----------------------------------------------------------------------------
 
 /** Verstöße gegen die Bausteinregeln in einer Datei, je „Zeile Regel“. */
@@ -654,7 +654,7 @@ describe('Formulare und Detailansichten', () => {
     ).toEqual(['<span> a']);
   });
 
-  it('das Formularfeld „stand“ trägt überall standFeld (#60)', () => {
+  it('das Formularfeld „stand“ trägt überall standFeld', () => {
     const felder = QUELLEN.flatMap(({ pfad, quelle }) =>
       standFelder(quelle).map((w) => ({ pfad, w })),
     );
@@ -671,7 +671,7 @@ describe('Formulare und Detailansichten', () => {
     ).toEqual(['s.standIso', 'seite.standIso']);
   });
 
-  it('Seiten geben Detailansichten einer Auswahl einen Schlüssel (#55)', () => {
+  it('Seiten geben Detailansichten einer Auswahl einen Schlüssel', () => {
     const seiten = QUELLEN.filter((d) => d.pfad.startsWith('app/') && d.pfad.endsWith('page.tsx'));
     expect(
       seiten.flatMap(({ pfad, quelle }) => auswahlOhneKey(quelle).map((k) => `${pfad}: ${k}`)),

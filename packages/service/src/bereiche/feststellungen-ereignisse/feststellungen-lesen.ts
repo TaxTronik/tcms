@@ -441,7 +441,7 @@ export async function ladeFeststellung(
     .filter((m): m is MassnahmeZeile => !!m);
   // Historischer Stand ohne protokollierte Statuswechsel (z. B. Seed-Daten): Status
   // auf das begrenzen, was die Fakten zum Stichtag zulassen. Ein Wechsel oder Schließen
-  // bis zum Stichtag belegt den Status, wie ihn Liste und Kontext zeigen (Befund 26).
+  // bis zum Stichtag belegt den Status, wie ihn Liste und Kontext zeigen.
   const belegt =
     audits.some((a) => a.aktion === 'tcms.feststellung.status' && bisStand(a)) ||
     (f.geschlossenAm != null && f.geschlossenAm.getTime() <= ende.getTime());

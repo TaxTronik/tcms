@@ -27,7 +27,7 @@ describe('Planungsbeginn', () => {
 });
 
 describe('Abgleich mit dem bestehenden Plan', () => {
-  it('engerer Turnus: auch der verstrichene Teil der laufenden Periode wird geplant (Befund 3)', () => {
+  it('engerer Turnus: auch der verstrichene Teil der laufenden Periode wird geplant', () => {
     const basis = {
       wirksamAb: tag('2026-02-01'),
       bis: tag('2026-12-31'),
@@ -51,7 +51,7 @@ describe('Abgleich mit dem bestehenden Plan', () => {
     expect(jahr.neu[0]!.label).toBe('Januar 2026');
   });
 
-  it('vor Beginn des Wirksamkeitszeitraums: nichts davor (Befund 15)', () => {
+  it('vor Beginn des Wirksamkeitszeitraums: nichts davor', () => {
     const basis = {
       wirksamAb: tag('2027-01-01'),
       bis: tag('2027-06-30'),

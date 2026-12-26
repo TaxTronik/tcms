@@ -1,5 +1,5 @@
 // =============================================================================
-// Datenbankkonflikt → KONFLIKT (Befund 92) ohne Datenbank: die Fehlerformen von
+// Datenbankkonflikt → KONFLIKT ohne Datenbank: die Fehlerformen von
 // Prisma 7 mit adapter-pg (wie in packages/db/src/__tests__/fehler.test.ts) und
 // die statische Regel „genau eine Abbildung“.
 // =============================================================================

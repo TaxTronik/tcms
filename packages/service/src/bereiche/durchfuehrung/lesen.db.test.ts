@@ -200,7 +200,7 @@ describe.skipIf(!AKTIV)('Durchführung: Lader gegen PostgreSQL', () => {
       expect(alsPruefer.rechte.bearbeiten.erlaubt).toBe(false);
     });
 
-    it('historischer Status nach Zurückweisung: Zeitpunkt gespeichert, Tage nach Berliner Kalender (Befunde 84, 85)', async () => {
+    it('historischer Status nach Zurückweisung: Zeitpunkt gespeichert, Tage nach Berliner Kalender', async () => {
       // Jede Handlung mit eigener fachlicher Uhr; „heute" ist ihr Berliner Kalendertag.
       const am = <T>(iso: string, wer: Akteur, fn: (ctx: DienstKontext) => Promise<T>) =>
         imDienst(
@@ -285,7 +285,7 @@ describe.skipIf(!AKTIV)('Durchführung: Lader gegen PostgreSQL', () => {
       expect(d.nachweiseAusgeblendet).toBe(1);
       expect(d.abgeschlossenAm).toBeNull();
       expect(d.feststellungen).toHaveLength(0);
-      // Nichts aus der Zeit nach dem Stichtag (Befund 63): weder Inhalte vor dem
+      // Nichts aus der Zeit nach dem Stichtag: weder Inhalte vor dem
       // Beginn noch spätere Personen oder eine spätere Zurückweisung.
       expect(d.begonnenAm).toBeNull();
       expect(d.schritte.every((s) => !s.erledigt && s.kommentar === '')).toBe(true);

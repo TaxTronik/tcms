@@ -617,7 +617,7 @@ describe.skipIf(!AKTIV)('Feststellungen gegen PostgreSQL', () => {
     }
   });
 
-  it('§ 153: eine Frist ohne Wirkung wird abgewiesen, nicht still verworfen (Befund 62)', async () => {
+  it('§ 153: eine Frist ohne Wirkung wird abgewiesen, nicht still verworfen', async () => {
     const f = await neueFeststellung(w);
     for (const entscheidung of ['KEINE_PFLICHT', 'UEBERGABE'] as const) {
       const e = await fehlerVon(
@@ -790,7 +790,7 @@ describe.skipIf(!AKTIV)('Feststellungen gegen PostgreSQL', () => {
     expect(e.message).toMatch(/nicht mehr änderbar/);
   });
 
-  it('Würdigung: ein veraltetes Formular setzt die spätere Einstufung nicht zurück (Befund 12)', async () => {
+  it('Würdigung: ein veraltetes Formular setzt die spätere Einstufung nicht zurück', async () => {
     const f = await neueFeststellung(w, { auswirkung: 'UNKLAR' });
     const alt = await wuerdigungBisher(f.id);
     await wuerdige(A.zbt, f.id, {
@@ -873,7 +873,7 @@ describe.skipIf(!AKTIV)('Feststellungen gegen PostgreSQL', () => {
       { steuerart: 'USt\u0000' },
       { zeitraum: 'Q3\ud800' },
       { land: 'x'.repeat(41) },
-      // Nur Ländercodes (Auswahl): Ausgeschriebenes landete nicht beim Land (Befund 40).
+      // Nur Ländercodes (Auswahl): Ausgeschriebenes landete nicht beim Land.
       { land: 'Österreich' },
       { land: 'D' },
       // Einzeilig (tcms-s10): Zeilenumbruch, TAB, Richtungs- und unsichtbare Zeichen.
@@ -936,7 +936,7 @@ describe.skipIf(!AKTIV)('Feststellungen gegen PostgreSQL', () => {
     expect((await fehlerVon(lege({ id: w.p.hb, art: 'KANZLEI' }, '2026-10-15'))).code).toBe(
       'UNGUELTIG',
     );
-    // Ein Kontakt des Mandanten (aktiv oder ausgeschieden) ist nie Kanzleiperson (Befund 39).
+    // Ein Kontakt des Mandanten (aktiv oder ausgeschieden) ist nie Kanzleiperson.
     for (const id of [w.p.ohneRolle, w.p.ma, w.p.ma.toUpperCase()]) {
       expect(await fehlerVon(lege({ id, art: 'KANZLEI' }))).toMatchObject({
         code: 'UNGUELTIG',

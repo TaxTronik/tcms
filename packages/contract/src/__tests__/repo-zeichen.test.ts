@@ -126,7 +126,7 @@ export function binaerEndungen(gitattributes: string): Set<string> {
 
 /**
  * Endungen, die `.gitattributes` als `binary` erklären darf, je mit den Magic
- * Bytes, mit denen jede solche Datei beginnt (Befund 88). Eine neue Endung
+ * Bytes, mit denen jede solche Datei beginnt. Eine neue Endung
  * gehört bewusst hierher.
  */
 const BINAER_ENDUNGEN: Readonly<Record<string, Buffer>> = {

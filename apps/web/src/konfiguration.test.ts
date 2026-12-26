@@ -6,9 +6,9 @@ import { MAX_DATEI_BYTES } from './components/durchfuehrung/werte';
 import { DOWNLOAD_KOPF } from './server/dateien';
 import { ANLAGEN_GRENZEN } from './server/ereignisse-daten';
 
-// Konfiguration der Demo: Bindung nur an 127.0.0.1 (passwortlose Anmeldung,
-// Befund 21), Sicherheitskopfzeilen und CSP (Befund 122), Body-Limit der Server
-// Actions passend zu den Dateigrenzen (Befund 72).
+// Konfiguration der Demo: Bindung nur an 127.0.0.1 (passwortlose Anmeldung),
+// Sicherheitskopfzeilen und CSP, Body-Limit der Server
+// Actions passend zu den Dateigrenzen.
 
 const paket = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
   scripts: Record<string, string>;

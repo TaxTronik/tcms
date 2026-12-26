@@ -337,13 +337,14 @@ async function bewerte(
       links.map((l) => l.kontrolleId),
     );
     // Fachlicher Zeitpunkt erst nach den Sperren: Der neue Stand gilt nach allem,
-    // was eine gleichzeitige Operation bis dahin festgeschrieben hat (Befunde 14, 16).
+    // was eine gleichzeitige Operation bis dahin festgeschrieben hat.
     const zeitpunkt = ctx.uhr.jetzt();
     pruefeAktiv(risiko, zeitpunkt);
     const alt = risiko.staende[0];
     if (!alt) throw konflikt('Kein gültiger Risikostand vorhanden.');
     // TS-05: nur auf dem Stand, den die Person gesehen hat.
-    if (alt.id !== standId) throw konflikt('Das Risiko wurde inzwischen neu bewertet.');
+    if (alt.id !== standId)
+      throw konflikt('Das Risiko wurde inzwischen neu bewertet. Bitte neu laden.');
     const { s, w, r, gt }: Werte =
       werteNeu === 'BESTAETIGEN'
         ? { s: alt.s, w: alt.w, r: alt.r as 1 | 2 | 3, gt: alt.gt }
@@ -388,7 +389,8 @@ async function bewerte(
       where: { id: alt.id, gueltigBis: null },
       data: { gueltigBis: zeitpunkt },
     });
-    if (zu.count !== 1) throw konflikt('Das Risiko wurde inzwischen neu bewertet.');
+    if (zu.count !== 1)
+      throw konflikt('Das Risiko wurde inzwischen neu bewertet. Bitte neu laden.');
     const neu = await tx.risikoStand.create({
       data: {
         risikoId,
@@ -444,7 +446,7 @@ async function bewerte(
         ereignisIds,
       )),
     );
-    // Befund 61: Eine offene Risikoakzeptanz nennt die bisherige Bewertung im
+    // Eine offene Risikoakzeptanz nennt die bisherige Bewertung im
     // eingefrorenen Text („in der genannten Höhe bis zur nächsten Neubewertung“).
     // Ändert sich die Bewertung, ist sie überholt und wird wie eine abgelöste
     // Beschreibungsfreigabe zurückgezogen (Code gelöscht); eine neue Anforderung
@@ -692,7 +694,7 @@ async function uebersteuerungUnterSperre(tx: Tx, mandantId: string, uebersteueru
 /**
  * Beendet unter der Risikosperre alle anderen freigegebenen Übersteuerungen
  * derselben Sicht und protokolliert jede: Je Risiko und Sicht gilt höchstens
- * eine, eine ältere lebt nie wieder auf (Befund 17; vor dieser Regel konnten
+ * eine, eine ältere lebt nie wieder auf (vor dieser Regel konnten
  * mehrere freigegeben bleiben).
  */
 async function beendeAndereFreigegebene(
@@ -710,7 +712,8 @@ async function beendeAndereFreigegebene(
     where: { id: { in: andere.map((x) => x.id) }, status: 'FREIGEGEBEN' },
     data: { status: 'AUFGEHOBEN', aufgehobenVon: von.personId, aufgehobenAm: von.zeitpunkt },
   });
-  if (z.count !== andere.length) throw konflikt('Die Übersteuerung wurde inzwischen geändert.');
+  if (z.count !== andere.length)
+    throw konflikt('Die Übersteuerung wurde inzwischen geändert. Bitte neu laden.');
   return andere.map((x) => ({
     aktion: 'tcms.risiko.uebersteuerung_aufgehoben',
     objektTyp: 'Risiko',
@@ -740,7 +743,7 @@ function berechnetIn(
  * Entscheidet über eine beantragte Übersteuerung. Freigeben nur eine zweite
  * Person (≠ beantragend) und nur, solange der berechnete Wert der Sicht noch
  * dem beim Antrag entspricht (sonst KONFLIKT: Die Begründung bezog sich auf
- * einen anderen Wert, Befund 4). Ablehnen mit Begründung durch eine zweite
+ * einen anderen Wert). Ablehnen mit Begründung durch eine zweite
  * Person; die beantragende Person zieht ihren Antrag auf demselben Weg zurück
  * (wie bei Entfallen und Verwerfen). Genau eine von gleichzeitigen
  * Entscheidungen wirkt, jede weitere erhält KONFLIKT. Eine Freigabe löst die
@@ -824,7 +827,7 @@ export async function uebersteuerungEntscheiden(
  * mit Bearbeitungsrecht, mit Begründung (≥ 30 Zeichen) und Protokoll; eine
  * zweite Person ist nicht nötig, weil der berechnete Wert nie einer Freigabe
  * bedarf (Regel 2/4 verlangen sie nur für die Abweichung davon). Auch eine
- * überholte Übersteuerung (Befund 4) lässt sich so ausdrücklich beenden. Weitere
+ * überholte Übersteuerung lässt sich so ausdrücklich beenden. Weitere
  * noch freigegebene derselben Sicht (Altbestand) enden mit.
  */
 export async function uebersteuerungAufheben(
@@ -853,7 +856,8 @@ export async function uebersteuerungAufheben(
         where: { id: u.id, status: 'FREIGEGEBEN' },
         data: { status: 'AUFGEHOBEN', aufgehobenVon: ctx.akteur.id, aufgehobenAm: zeitpunkt },
       });
-      if (z.count !== 1) throw konflikt('Die Übersteuerung wurde inzwischen geändert.');
+      if (z.count !== 1)
+        throw konflikt('Die Übersteuerung wurde inzwischen geändert. Bitte neu laden.');
       const weitere = await beendeAndereFreigegebene(tx, u, u.risiko, {
         zeitpunkt,
         personId: ctx.akteur.id,
@@ -893,7 +897,7 @@ type Schritt = 'EINREICHEN' | 'FREIGEBEN';
 
 /**
  * Ein Schritt für die Auswahl. `gesehen` (nur Freigeben) nennt je Risiko den
- * Stand, den die freigebende Person gesehen hat (Befund 20).
+ * Stand, den die freigebende Person gesehen hat.
  */
 async function freigabeSchritt(
   ctx: DienstKontext,
@@ -953,7 +957,8 @@ async function freigabeSchritt(
                     freigegebenAm: zeitpunkt,
                   },
           });
-          if (z.count !== 1) throw konflikt('Der Freigabestatus hat sich inzwischen geändert.');
+          if (z.count !== 1)
+            throw konflikt('Der Freigabestatus hat sich inzwischen geändert. Bitte neu laden.');
           bearbeitet.push({ risikoId: r.id, code: r.code });
           protokolle.push({
             aktion:
@@ -990,7 +995,7 @@ export async function risikenZurFreigabe(
 
 /**
  * Gibt eingereichte Risiken frei – nur eine zweite Person (≠ einreichend) und
- * je Risiko nur auf dem gesehenen Stand (`standId`, Befund 20); ein inzwischen
+ * je Risiko nur auf dem gesehenen Stand (`standId`); ein inzwischen
  * neu bewertetes Risiko wird übersprungen.
  */
 export async function risikenFreigeben(
@@ -1028,7 +1033,8 @@ export async function risikoZurueckweisen(
         where: { id: risiko.id, freigabe: 'ZUR_FREIGABE' },
         data: { freigabe: 'BEWERTET', freigabeEingereichtVon: null },
       });
-      if (z.count !== 1) throw konflikt('Der Freigabestatus hat sich inzwischen geändert.');
+      if (z.count !== 1)
+        throw konflikt('Der Freigabestatus hat sich inzwischen geändert. Bitte neu laden.');
       return {
         wert: { risikoId: risiko.id, code: risiko.code, freigabe: 'BEWERTET' as const },
         protokoll: {

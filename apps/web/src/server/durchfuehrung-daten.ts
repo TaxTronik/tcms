@@ -507,7 +507,7 @@ const NICHT_GEFUNDEN_PORTAL = 'Diese Aufgabe wurde nicht gefunden.';
 
 /**
  * Begründung einer Durchführung aus dem Formular (30 bis 4.000 Zeichen, wie der
- * Zähler am Feld). Zu lange Texte werden gemeldet, nie gekürzt (Befund 58).
+ * Zähler am Feld). Zu lange Texte werden gemeldet, nie gekürzt.
  */
 export function leseBegruendung(
   fd: FormData,

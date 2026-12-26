@@ -1,5 +1,5 @@
 // =============================================================================
-// Ziele-Freigabe nach Version 1 anfordern (Befund 11) gegen PostgreSQL
+// Ziele-Freigabe nach Version 1 anfordern gegen PostgreSQL
 // (DB_TESTS=1, DATABASE_URL = tcms_app): Programm ohne Anforderung bei der
 // Einrichtung, Empfänger nur aktive GV des Mandanten (TS-06), Rechte, höchstens
 // eine offene Ziele-Freigabe (auch gleichzeitig, TS-05), danach Freigabe mit

@@ -11,7 +11,7 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
-describe('Stichtag-Selektor (Befund 65)', () => {
+describe('Stichtag-Selektor', () => {
   const HEUTE = '2026-10-16';
 
   it.each([

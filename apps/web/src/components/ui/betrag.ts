@@ -1,7 +1,7 @@
 import { parseDezimal } from '../durchfuehrung/werte';
 
 // =============================================================================
-// Regel des Betragsfelds (Befunde 33, 57): deutsche Schreibweise mit demselben
+// Regel des Betragsfelds: deutsche Schreibweise mit demselben
 // Parser wie die Server Actions (`parseDezimal`). Unlesbares ergibt eine
 // Meldung und `NaN` – nie den letzten lesbaren oder einen umgedeuteten Wert.
 // `NaN` wird als JSON zu `null`; auch der Dienst nähme es nicht an.

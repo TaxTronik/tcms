@@ -476,7 +476,7 @@ describe('pruefeAkteur – Payload und Claims', () => {
     }
   });
 
-  // Befunde 12, 57, 89: `nam` steht als `actorName` in der Audit-Hashkette.
+  // `nam` steht als `actorName` in der Audit-Hashkette.
   // Ein einzelnes Surrogat (per JSON-Escape signiert) speicherte der Treiber
   // als U+FFFD – der Eintrag passte danach nie mehr zu seinem Hash.
   const NAM_UNZULAESSIG: Record<string, string> = {
@@ -515,7 +515,7 @@ describe('pruefeAkteur – Payload und Claims', () => {
     }
   });
 
-  // Befund 45: Die Nil-UUID nimmt der Dienst nie als Tenant an (`mitTenant`);
+  // Die Nil-UUID nimmt der Dienst nie als Tenant an (`mitTenant`);
   // ohne Regel im Vertrag verbrauchte sie die jti und endete als 500 INTERN.
   it('weist die Nil-UUID als tnt ab (CLAIMS) und signiert sie nicht', () => {
     const nil = '00000000-0000-0000-0000-000000000000';

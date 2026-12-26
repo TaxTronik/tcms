@@ -1,13 +1,12 @@
 // =============================================================================
 // Gesehener Stand und Entfallen-Antrag der Durchführung gegen PostgreSQL
-// (DB_TESTS=1): Speichern und Einreichen nur auf dem gesehenen Inhalt (TS-05,
-// Befund 113), eingereichter und gegengezeichneter Inhalt im Audit gebunden
-// (Befund 101), Entfallen-Freigabe nur für den gesehenen Antrag (Befund 16),
+// (DB_TESTS=1): Speichern und Einreichen nur auf dem gesehenen Inhalt (TS-05),
+// eingereichter und gegengezeichneter Inhalt im Audit gebunden,
+// Entfallen-Freigabe nur für den gesehenen Antrag,
 // offener Antrag sperrt das Durchführen und verschwindet nicht in der
-// Neuplanung (Befunde 13, 102, 106), Antragsbegründung nicht im Portal
-// (Befund 109), Antrag nur vollständig (CHECK, Befund 102 d), verworfene
-// Feststellung deckt keinen Befund (Befunde 40, 103), Grenzen für Nachweise
-// (Befund 108).
+// Neuplanung, Antragsbegründung nicht im Portal,
+// Antrag nur vollständig (CHECK), verworfene
+// Feststellung deckt keinen Befund, Grenzen für Nachweise.
 // =============================================================================
 
 import { randomBytes } from 'node:crypto';
@@ -76,7 +75,7 @@ describe.skipIf(!AKTIV)('Durchführung: gesehener Stand und Entfallen-Antrag', (
     a = akteure(f);
   });
 
-  // ------------------------------------------------------------------ Befund 113
+  // ------------------------------------------------------------- Gesehener Stand
   it('Speichern auf veraltetem Stand: 409 statt stillem Überschreiben; Einreichen nur des gesehenen Stands', async () => {
     const did = await f.durchfuehrung('k1');
     const anfang = await merkmal(a.bearbeiter, did);
@@ -107,7 +106,7 @@ describe.skipIf(!AKTIV)('Durchführung: gesehener Stand und Entfallen-Antrag', (
     expect((await zeile(did))!.status).toBe('ZUR_GEGENZEICHNUNG');
   });
 
-  // ------------------------------------------------------------------ Befund 101
+  // ------------------------------------------------------------- Inhalt im Audit
   it('Eingereichter und gegengezeichneter Inhalt stehen im Audit (Merkmal und Inhalt)', async () => {
     const did = await mitNachweis('k1', a.bearbeiter);
     const inhalt = await merkmal(a.bearbeiter, did);
@@ -138,7 +137,7 @@ describe.skipIf(!AKTIV)('Durchführung: gesehener Stand und Entfallen-Antrag', (
     expect(gz!.detail).toMatchObject({ inhalt: neu });
   });
 
-  // ------------------------------------------------------------------ Befund 16
+  // ------------------------------------------------ Entfallen: gesehener Antrag
   it('Entfallen freigeben nur für den gesehenen Antrag: zurückgezogen und neu gestellt → 409', async () => {
     const did = await f.durchfuehrung('k1');
     await f.dienst(a.bearbeiter, (ctx) =>
@@ -163,7 +162,7 @@ describe.skipIf(!AKTIV)('Durchführung: gesehener Stand und Entfallen-Antrag', (
     expect(frei!.detail).toMatchObject({ begruendung: ANDERE, antrag: aktuell });
   });
 
-  // ------------------------------------------------------------- Befunde 102/106
+  // ------------------------------------------------------- Offener Antrag sperrt
   it('Offener Entfallen-Antrag sperrt Speichern, Nachweise und Einreichen (Kennzeichen = Operation)', async () => {
     const did = await mitNachweis('k1', a.bearbeiter);
     await f.dienst(a.bt, (ctx) =>
@@ -198,7 +197,7 @@ describe.skipIf(!AKTIV)('Durchführung: gesehener Stand und Entfallen-Antrag', (
     ]);
   });
 
-  it('Portal: offener Antrag sperrt mit neutralem Grund; Begründung und Kanzlei-Kennzeichen verraten ihn nicht (Befund 109)', async () => {
+  it('Portal: offener Antrag sperrt mit neutralem Grund; Begründung und Kanzlei-Kennzeichen verraten ihn nicht', async () => {
     const did = await f.durchfuehrung('k2');
     await f.dienst(a.ma, (ctx) => beginneDurchfuehrung(ctx, ziel(did)));
     const vorher = await f.dienst(a.ma, (ctx) => ladeKontrollaufgabe(ctx, ziel(did)));
@@ -223,7 +222,7 @@ describe.skipIf(!AKTIV)('Durchführung: gesehener Stand und Entfallen-Antrag', (
     expect([entfallen.status, entfallen.entfallenBegruendung]).toEqual(['ENTFALLEN', BEGRUENDUNG]);
   });
 
-  it('Rest eines Antrags an einer abgeschlossenen Durchführung zählt nicht als offen (Befund 102 a)', async () => {
+  it('Rest eines Antrags an einer abgeschlossenen Durchführung zählt nicht als offen', async () => {
     const did = await mitNachweis('k1', a.bearbeiter);
     await f.dienst(a.bearbeiter, (ctx) => reicheEin(ctx, ziel(did)));
     await f.dienst(a.pruefer, (ctx) => zeichneGegen(ctx, ziel(did)));
@@ -239,7 +238,7 @@ describe.skipIf(!AKTIV)('Durchführung: gesehener Stand und Entfallen-Antrag', (
     expect(d.rechte.entfallenFreigeben.grund).toBe('Kein Antrag offen');
   });
 
-  // --------------------------------------------------------------- Befund 102 d
+  // ----------------------------------------------------- Antrag nur vollständig
   it('CHECK: Begründung des Antrags nur zusammen mit der antragstellenden Person', async () => {
     const did = await f.durchfuehrung('k1');
     await dbAbgewiesen(
@@ -259,7 +258,7 @@ describe.skipIf(!AKTIV)('Durchführung: gesehener Stand und Entfallen-Antrag', (
     );
   });
 
-  // ------------------------------------------------------------------ Befund 13
+  // ------------------------------------------------------ Neuplanung und Antrag
   it('Neuplanung löscht keine geplante Durchführung mit offenem Entfallen-Antrag', async () => {
     await f.tx((tx) =>
       tx.tcmsProgramm.update({
@@ -304,7 +303,7 @@ describe.skipIf(!AKTIV)('Durchführung: gesehener Stand und Entfallen-Antrag', (
     expect([bleibt?.status, bleibt?.entfallenBegruendung]).toEqual(['GEPLANT', BEGRUENDUNG]);
   });
 
-  // ------------------------------------------------------------- Befunde 40/103
+  // ---------------------------------------------------- Verworfene Feststellung
   it('Gegenzeichnung mit Befund: eine verworfene Feststellung deckt keinen Befund ab', async () => {
     const did = await mitNachweis('k1', a.bearbeiter, 'MIT_BEFUND');
     await f.dienst(a.bearbeiter, (ctx) => reicheEin(ctx, ziel(did)));
@@ -351,7 +350,7 @@ describe.skipIf(!AKTIV)('Durchführung: gesehener Stand und Entfallen-Antrag', (
     expect(neu.status).toBe('ERFASST');
   });
 
-  // ------------------------------------------------------------------ Befund 108
+  // ------------------------------------------------------- Grenzen der Nachweise
   it('Portal-Anlagen: Dateityp und Größe wie Portal-Meldungen; Höchstzahlen je Durchführung', async () => {
     const did = await f.durchfuehrung('k2');
     for (const [over, feld] of [

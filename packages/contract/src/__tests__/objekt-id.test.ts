@@ -1,4 +1,4 @@
-// Objekt-IDs des Tax-CMS (Befund 18): Neue Objekte tragen cuid2 (Prisma
+// Objekt-IDs des Tax-CMS: Neue Objekte tragen cuid2 (Prisma
 // `@default(cuid(2))`, 24 Zeichen, Kleinbuchstabe zuerst), Objekte aus der Zeit
 // davor cuid Version 1 (25 Zeichen, beginnt mit `c`). Jeder Pfadparameter und
 // jedes Schema einer Objekt-ID nimmt beide Formen an; UUIDs der kanzleikonsole

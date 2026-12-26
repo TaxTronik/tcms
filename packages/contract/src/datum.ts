@@ -1,5 +1,5 @@
 // =============================================================================
-// Kalendertage und Monate in Eingaben (Befund 50): eine Regel für den ganzen
+// Kalendertage und Monate in Eingaben: eine Regel für den ganzen
 // Vertrag mit fachlicher Untergrenze. PostgreSQL kennt kein Jahr 0000 (22008),
 // und sehr frühe Jahre sind Tippfehler („0202“ statt „2026“). Gespeicherte
 // Angaben in Antworten prüfen nur das Format, damit Altbestand lesbar bleibt.

@@ -3,8 +3,8 @@ import { DF_MAX_BETRAG } from '@tcms/contract';
 import { KENNZAHL_GRENZE, parseDezimal } from '../components/durchfuehrung/werte';
 import { ausHistorischemStand, betrag, betragAbNull, feld, FormularFehler } from './formular';
 
-// Eigene Logik der Demo-Hülle: ein Parser für Beträge (Befund 22) und die
-// Stichtagsprüfung der Formulare über den Tageswechsel (Befund 71).
+// Eigene Logik der Demo-Hülle: ein Parser für Beträge und die
+// Stichtagsprüfung der Formulare über den Tageswechsel.
 
 describe('parseDezimal: Beträge in deutscher Schreibweise', () => {
   it.each([

@@ -5,7 +5,7 @@ import { leseBetrag, zeigeBetrag, type BetragRegel } from './betrag';
 
 /**
  * Eingabe eines Euro-Betrags in deutscher Schreibweise. Ein Textfeld, weil
- * `type="number"` „12.000" als 12 liest (Befund 33). Mit `name` geht der
+ * `type="number"` „12.000" als 12 liest. Mit `name` geht der
  * eingegebene Text an die Action, die ihn mit demselben Parser liest; mit
  * `onWert` erhält der Aufrufer die Zahl (`NaN`, solange die Eingabe nicht
  * annehmbar ist). Beim Verlassen erscheint der gelesene Betrag ausgeschrieben.

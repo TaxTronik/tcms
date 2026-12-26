@@ -106,7 +106,7 @@ describe('Dockerfile und Build-Kontext', () => {
       /Geheimnis in ENV/,
     ],
     ['migrate als root', ersetze('USER 70:70\n', ''), /migrate: USER 70:70 fehlt/],
-    // Befund 23: Digest-Pinning an FROM vorbei.
+    // Digest-Pinning an FROM vorbei.
     [
       'zweite globale ARG (überschreibt den Digest)',
       ersetze('\n\n# ----- Build', '\nARG NODE_IMAGE=node:24-alpine\n\n# ----- Build'),
@@ -168,7 +168,7 @@ describe('Dockerfile und Build-Kontext', () => {
       /api: Werkzeug oder Download/,
     ],
     ['Heredoc', ersetze('WORKDIR /app\n', 'WORKDIR /app\nRUN <<EOF\ntrue\nEOF\n'), /Heredoc/],
-    // Befund 24: Werkzeug-/Download-Regel, USER, CMD, ENTRYPOINT.
+    // Werkzeug-/Download-Regel, USER, CMD, ENTRYPOINT.
     [
       'Download hinter dem Präfix RUN set -eu;',
       ersetze(

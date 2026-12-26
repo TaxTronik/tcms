@@ -1,5 +1,5 @@
 // =============================================================================
-// Last am Tor mit echter Datenbank (DB_TESTS=1, Demo-Seed; Befund 4): zehn
+// Last am Tor mit echter Datenbank (DB_TESTS=1, Demo-Seed): zehn
 // gleichzeitige Portfolio-Anfragen gegen einen Pool mit drei Verbindungen. Der
 // Test hält die laufenden Transaktionen fest und zählt sie, statt Zeiten zu
 // messen: Nur zwei Portfolios belegen eine Verbindung, eine kleine Anfrage

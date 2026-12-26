@@ -33,7 +33,7 @@ describe('eingabeFehlercode', () => {
     expect(eingabeFehlercode(new Error('x', { cause: { code: '22021' } }))).toBe('22021');
   });
 
-  it('erkennt unmögliche Kalendertage (22007, 22008; Befund 50)', () => {
+  it('erkennt unmögliche Kalendertage (22007, 22008)', () => {
     expect(eingabeFehlercode(prisma('P2010', '22008'))).toBe('22008');
     expect(eingabeFehlercode(prisma('P2039', '22007'))).toBe('22007');
     expect(eingabeFehlercode({ code: '22008' })).toBe('22008');
@@ -131,7 +131,7 @@ describe('transaktionsZeitlimit', () => {
 });
 
 // =============================================================================
-// `konfliktFehlercode` (Befund 92): gleichzeitige Änderungen in den Formen von
+// `konfliktFehlercode`: gleichzeitige Änderungen in den Formen von
 // Prisma 7 mit adapter-pg – auch die Verklemmung, die nur als P2039 bzw. P2010
 // mit dem SQLSTATE in `meta.driverAdapterError.cause` ankommt.
 // =============================================================================

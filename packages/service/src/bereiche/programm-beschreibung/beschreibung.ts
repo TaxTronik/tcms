@@ -363,18 +363,20 @@ export async function legeBeschreibungsversionAn(
   const nummer = naechsteVersion(hoechste ?? null);
   const abschnitte = basis ? normalisiereAbschnitte(basis.abschnitte) : geruestAbschnitte();
   return mitAudit(ctx, async (tx, zeitpunkt) => {
-    const v = await konfliktBeiEindeutigkeit('Diese Version wurde inzwischen angelegt.', () =>
-      tx.beschreibungVersion.create({
-        data: {
-          programmId,
-          nummer,
-          status: 'ENTWURF',
-          abschnitte: abschnitte as unknown as Prisma.InputJsonValue,
-          createdAt: zeitpunkt,
-          erstelltVon: ctx.akteur.id,
-        },
-        select: { id: true },
-      }),
+    const v = await konfliktBeiEindeutigkeit(
+      'Diese Version wurde inzwischen angelegt. Bitte neu laden.',
+      () =>
+        tx.beschreibungVersion.create({
+          data: {
+            programmId,
+            nummer,
+            status: 'ENTWURF',
+            abschnitte: abschnitte as unknown as Prisma.InputJsonValue,
+            createdAt: zeitpunkt,
+            erstelltVon: ctx.akteur.id,
+          },
+          select: { id: true },
+        }),
     );
     return {
       wert: { versionId: v.id, nummer, basis: basis?.nummer ?? null },
@@ -538,7 +540,10 @@ export async function schliesseBeschreibungsreviewAb(
       data: { reviewVon: ctx.akteur.id, reviewAm: zeitpunkt },
     });
     if (r.count !== 1)
-      throw new DienstFehler('KONFLIKT', 'Die Review wurde inzwischen bereits abgeschlossen.');
+      throw new DienstFehler(
+        'KONFLIKT',
+        'Die Review wurde inzwischen bereits abgeschlossen. Bitte neu laden.',
+      );
     return {
       wert: ergebnis(v, 'KANZLEI_REVIEW'),
       protokoll: {
@@ -618,7 +623,7 @@ export async function fordereBeschreibungsfreigabeAn(
   }
   // Ältere Version beim Mandanten: zuerst ihre offene Freigabe, dann die Version sperren
   // (Freigabe → Version wie `erteileFreigabe`) und unter der Sperre neu lesen. Gibt die GV
-  // gleichzeitig frei, wartet diese Anfrage und sieht danach den neuen Stand (Befunde 19/58).
+  // gleichzeitig frei, wartet diese Anfrage und sieht danach den neuen Stand.
   await ctx.tx.$queryRaw`
     SELECT f.id FROM "Freigabe" f
     WHERE f."programmId" = ${v.programmId} AND f.art = 'BESCHREIBUNG'

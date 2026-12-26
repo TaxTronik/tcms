@@ -5,7 +5,7 @@
 // fällig waren (`faelligkeiten`).
 // =============================================================================
 
-import { periodeAusLabel, type Periode } from '@tcms/domain';
+import { addTage, periodeAusLabel, type Periode } from '@tcms/domain';
 import type { SpaeterEintrag } from './rueckrechnung';
 import { leseKalendertag } from './zeit';
 
@@ -73,4 +73,36 @@ export function vorhandenZumStand(
     d.createdAt.getTime() <= ende.getTime() ||
     !(d.ausserplanmaessig || spaeterAngelegt.has(d.periodeLabel))
   );
+}
+
+/**
+ * Zeile einer später entfernten geplanten Durchführung (sie war unberührt), gleich für Kontext und
+ * Detail: Periode und Fälligkeit aus dem Audit der Neuplanung; nennt es keine Fälligkeit
+ * (Altbestand), wie bei der Planung aus dem Kontrollstand. Die `id` ist keine Durchführungs-ID.
+ */
+export function entfernteDurchfuehrung(
+  kontrolleId: string,
+  stand: { gueltigAb: Date; faelligNachTagen: number },
+  p: EntferntePeriode,
+) {
+  return {
+    id: `${kontrolleId}:${p.label}`,
+    periodeLabel: p.label,
+    periodeVon: p.von,
+    periodeBis: p.bis,
+    faelligAm: p.faelligAm ?? addTage(p.bis, stand.faelligNachTagen),
+    status: 'GEPLANT' as const,
+    ausserplanmaessig: false,
+    anlass: null,
+    durchgefuehrtVon: null,
+    begonnenAm: null,
+    eingereichtAm: null,
+    zurueckgewiesenAm: null,
+    nachtragZuId: null,
+    mandantBestaetigtVon: null,
+    gegengezeichnetVon: null,
+    abgeschlossenAm: null,
+    entfallenAm: null,
+    createdAt: stand.gueltigAb,
+  };
 }

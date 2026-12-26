@@ -369,7 +369,7 @@ export async function schreibeVersion1(
 
   const ziele = e.ziele.filter((z) => z.aktiv);
   const anfordern = e.freigabe.anfordern && e.freigabe.empfaengerId != null;
-  // Objektbezogene Audit-Spur (Befund 118): je Ziel, übernommenem Risiko und Kontrolle ein
+  // Objektbezogene Audit-Spur: je Ziel, übernommenem Risiko und Kontrolle ein
   // Eintrag mit Inhalt bzw. Zuständigkeit, in derselben Folge wie das Sammelereignis.
   const QUELLE = 'Einrichtungsassistent (Version 1)';
   for (const z of ziele) {

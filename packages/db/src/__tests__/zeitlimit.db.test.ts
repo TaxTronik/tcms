@@ -1,5 +1,5 @@
 // =============================================================================
-// Zeitlimits in `mitTenant` (DB_TESTS=1, Befund 33): `lock_timeout` und
+// Zeitlimits in `mitTenant` (DB_TESTS=1): `lock_timeout` und
 // `statement_timeout` gelten transaktionslokal; eine wartende oder zu lange
 // Anweisung bricht die Datenbank ab (55P03 bzw. 57014), statt die
 // Poolverbindung bis zum Ende des Sperrinhabers zu belegen. Erkannt werden die

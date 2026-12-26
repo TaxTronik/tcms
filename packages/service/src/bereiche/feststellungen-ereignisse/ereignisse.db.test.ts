@@ -355,7 +355,7 @@ describe.skipIf(!AKTIV)('Ereignisse gegen PostgreSQL', () => {
       [{ folgeId: fs.id }], // ohne Feststellungsangaben
       [{ folgeId: h.id, zustaendig: { id: w.p.ohneRolle, art: 'MANDANT' as const } }],
       [{ folgeId: h.id, zustaendig: { id: w.p.gvFremd, art: 'MANDANT' as const } }],
-      // Kontakte des Mandanten (ausgeschieden, aktiv) sind keine Kanzleipersonen (Befund 39).
+      // Kontakte des Mandanten (ausgeschieden, aktiv) sind keine Kanzleipersonen.
       [{ folgeId: h.id, zustaendig: { id: w.p.ohneRolle, art: 'KANZLEI' as const } }],
       [{ folgeId: h.id, zustaendig: { id: w.p.ma, art: 'KANZLEI' as const } }],
       [{ folgeId: inaktiv.id }],
@@ -611,7 +611,7 @@ describe.skipIf(!AKTIV)('Ereignisse gegen PostgreSQL', () => {
     await expect(bestaetige(A.zbt, e.id)).resolves.toMatchObject({ status: 'VERWORFEN' });
   });
 
-  it('abschließen: eine ohne Neubewertung „erledigte“ Risikofolge ersetzt die zweite Person nicht (Befund 8)', async () => {
+  it('abschließen: eine ohne Neubewertung „erledigte“ Risikofolge ersetzt die zweite Person nicht', async () => {
     // Eigene Welt: Risiko mit Stand, sonst keine Folgen und keine Markierung.
     const v = await baueWelt();
     const hb = akteure(v).hb;
@@ -1339,7 +1339,7 @@ describe.skipIf(!AKTIV)('Ereignisse gegen PostgreSQL', () => {
       expect(l.meldungen.some((m) => m.id === r.id)).toBe(sieht);
     }
     // Kanzleipersonen auch mit Bezug: Portal-Endpunkt nur für Mandantenkontakte
-    // (zweite Schicht neben `NUR_MANDANT`, Befund 137).
+    // (zweite Schicht neben `NUR_MANDANT`).
     for (const a of [A.leser, A.zbt, A.ohneRolle, A.gvFremd, A.ohneBezug, A.leerTenant]) {
       expect(
         (await fehlerVon(im(a, (ctx) => ladePortalMeldungen(ctx, { mandantId: w.mandant })))).code,

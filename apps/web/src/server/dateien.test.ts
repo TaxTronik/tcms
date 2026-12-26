@@ -10,7 +10,7 @@ import {
 } from './dateien';
 
 // Dateinamen und MIME-Typen beim Annehmen (Nachweise und Portal-Anlagen, eine
-// Regel) und die Antworten beider Download-Routen (Befunde 72 und 122).
+// Regel) und die Antworten beider Download-Routen.
 
 const z = (...cps: number[]) => String.fromCodePoint(...cps);
 const SHA = 'a'.repeat(64);

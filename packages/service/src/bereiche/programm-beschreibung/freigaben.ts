@@ -579,7 +579,7 @@ export async function erteileFreigabe(
           where: { id: a.id, status: a.status },
           data: { status: 'ABGELOEST' },
         });
-        // Nur was sich tatsächlich geändert hat, steht im Audit (Befund 19).
+        // Nur was sich tatsächlich geändert hat, steht im Audit.
         if (u.count !== 1) continue;
         if (a.status === 'BEIM_MANDANTEN') {
           await tx.freigabe.updateMany({

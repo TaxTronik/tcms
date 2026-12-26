@@ -4,7 +4,7 @@
 // risiken-kontrollen – Risikoaufnahme, Verantwortliche ändern) sowie die
 // Zuweisung von Maßnahmen und Folgen (feststellungen-ereignisse). Eine Regel für
 // alle Wege, damit kein Weg einen Kontrollstand anlegt, den ein anderer abweist
-// (Befunde 9/10: Kanzleikontrolle mit Gegenzeichnung beim Mandanten wäre nie
+// (Kanzleikontrolle mit Gegenzeichnung beim Mandanten wäre nie
 // abschließbar).
 //
 //   - Durchführende Person und Vertretung gehören zur Partei der Kontrolle:
