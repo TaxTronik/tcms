@@ -239,8 +239,8 @@ const NIL_UUID = '00000000-0000-0000-0000-000000000000';
  * Plätzen (`Poolgrenzen.jeTeil`), damit ein Mandant nicht alle Plätze der Kanzlei belegt.
  * Kein Zugriffsschutz; den Zugang prüfen `pruefeZugang` und die Rechtefunktionen.
  *
- * Die Nil-UUID ist als `cli.id` vertragsgültig, `mitTenant` nimmt sie als Teil aber nicht an
- * (`500 INTERN`). Sie bezeichnet keinen Mandanten und bekommt keine eigenen Plätze.
+ * Die Nil-UUID ist als `cli.id` vertragsgültig, bezeichnet aber keinen Mandanten: nicht
+ * gefunden, statt dass `mitTenant` sie erst als ungültigen Teil abweist (`500 INTERN`).
  */
 export function plaetzeVon(akteur: Akteur): Pick<TenantOptionen, 'teilId'> {
   const teilId =
@@ -249,7 +249,8 @@ export function plaetzeVon(akteur: Akteur): Pick<TenantOptionen, 'teilId'> {
       : akteur.art === 'KANZLEI'
         ? akteur.mandant?.id
         : undefined;
-  return teilId === undefined || teilId === NIL_UUID ? {} : { teilId };
+  if (teilId === NIL_UUID) throw new DienstFehler('NICHT_GEFUNDEN');
+  return teilId === undefined ? {} : { teilId };
 }
 
 /**

@@ -199,7 +199,7 @@ nummer)`). Ereignisnummern laufen je Programm, nicht je Kanzlei:
 - Grenze gleichzeitiger Transaktionen (FP-A8-04): Der Laufzeitpool hat 10 Verbindungen je Prozess.
   Je Tenant laufen höchstens 5 Transaktionen gleichzeitig, je Teil des Tenants, den der Aufrufer
   nennt (`teilId`, in tcms und fibu der Mandant; tcms leitet ihn mit `plaetzeVon` aus dem Akteur ab,
-  Listen über viele Mandanten zählen nur zum Tenant), höchstens 3 (`poolgrenzen` in `tenant.ts`; ohne Angabe
+  Listen über viele Mandanten nennen keinen), höchstens 3 (`poolgrenzen` in `tenant.ts`; ohne Angabe
   jeweils die Hälfte, aufgerundet). Sonst belegen Anfragen eines Tenants, die aufeinander warten,
   den ganzen Pool, und andere Kanzleien warten mit. Weitere Aufrufe warten der Reihe nach, bevor
   sie eine Verbindung nehmen; Platz und Verbindung zusammen müssen in den 10 s frei werden, sonst

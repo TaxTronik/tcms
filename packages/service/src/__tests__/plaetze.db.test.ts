@@ -6,7 +6,7 @@
 // =============================================================================
 
 import { randomUUID } from 'node:crypto';
-import type { Akteur } from '@tcms/contract';
+import { DienstFehler, type Akteur } from '@tcms/contract';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   imDienst,
@@ -53,10 +53,18 @@ describe('plaetzeVon', () => {
     expect(plaetzeVon({ art: 'SYSTEM', tenantId, id: randomUUID(), name: 'Dienst' })).toEqual({});
   });
 
-  it('nennt die Nil-UUID nicht: vertragsgültig, aber für mitTenant kein Teil', () => {
+  it('Nil-UUID: vertragsgültig, aber kein Mandant → NICHT_GEFUNDEN', () => {
     const nil = '00000000-0000-0000-0000-000000000000';
-    expect(plaetzeVon(kanzlei(nil))).toEqual({});
-    expect(plaetzeVon(kontakt(nil))).toEqual({});
+    const codeVon = (a: Akteur) => {
+      try {
+        plaetzeVon(a);
+        return null;
+      } catch (e) {
+        return e instanceof DienstFehler ? e.code : e;
+      }
+    };
+    expect(codeVon(kanzlei(nil))).toBe('NICHT_GEFUNDEN');
+    expect(codeVon(kontakt(nil))).toBe('NICHT_GEFUNDEN');
   });
 });
 

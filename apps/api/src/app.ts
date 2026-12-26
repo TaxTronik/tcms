@@ -32,6 +32,7 @@ import {
   bodySha256,
   parseJsonStrikt,
   pruefeAkteur,
+  type Akteur,
   type Endpunkt,
   type Fehler,
   type PruefGrund,
@@ -65,11 +66,11 @@ import { pruefeZiel, roheAnfrage } from './ziel';
 /**
  * Datenzugriff (ADR §4). `mitTenant` ist die einzige Implementierung des
  * Mandantenkontexts aus `@tcms/db`; der Dienst setzt nie selbst
- * `tcms.tenant_id`. `ping` prüft nur, ob die Datenbank antwortet (Health), und
- * braucht keinen Tenant.
+ * `tcms.tenant_id`. `opts.teilId` ist der Mandant der Anfrage (`plaetzeVon`):
+ * Seine gleichzeitigen Transaktionen sind zusätzlich begrenzt. `ping` prüft nur,
+ * ob die Datenbank antwortet (Health), und braucht keinen Tenant.
  */
 export interface Datenzugriff<Tx = unknown> {
-  /** `opts.teilId`: Mandant, zu dessen Plätzen die Transaktion zählt (`Poolgrenzen`). */
   mitTenant<T>(tenantId: string, fn: (tx: Tx) => Promise<T>, opts: { teilId?: string }): Promise<T>;
   ping(): Promise<void>;
 }
@@ -230,7 +231,8 @@ export function erzeugeApp<Tx = unknown>(deps: AppDeps<Tx>): Hono<{ Bindings: Bi
     const query = leseQuery(route, ziel.query);
     const eingabe = leseJson(route, body, c.req.raw.headers.get('content-type'));
 
-    // 10. Route in genau einer Tenant-Transaktion.
+    // 10. Route in genau einer Tenant-Transaktion, gezählt für den Mandanten der Anfrage.
+    const plaetze = plaetzeVon(akteur);
     const abbruch = abbruchSignal(c.req.raw);
     const vorDemTor = performance.now();
     const laufe = () => {
@@ -249,7 +251,7 @@ export function erzeugeApp<Tx = unknown>(deps: AppDeps<Tx>): Hono<{ Bindings: Bi
             jetzt,
             abbruch,
           }),
-        plaetzeVon(akteur),
+        plaetze,
       );
     };
     //     Ein 409 trägt genau die Konfliktgründe des Registereintrags (sonst 500).
