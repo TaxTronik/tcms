@@ -26,12 +26,14 @@ export function AufgabeKarte({ a }: { a: PortalAufgabe }) {
   const ueber = d.anzeige === 'UEBERFAELLIG';
   const zurueck = d.anzeige === 'ZURUECKGEWIESEN';
   const href = `/portal/tcms/aufgaben/${d.id}`;
+  // Bestätigen ist der Schritt dieser Person: Erledigt ist er erst, wenn die Karte verschwindet.
   const schritt =
-    a.art === 'BESTAETIGEN'
-      ? 2
-      : d.status === 'IN_DURCHFUEHRUNG' || d.status === 'ZURUECKGEWIESEN' || d.nachweise > 0
-        ? 1
-        : 0;
+    a.art === 'BESTAETIGEN' ||
+    d.status === 'IN_DURCHFUEHRUNG' ||
+    d.status === 'ZURUECKGEWIESEN' ||
+    d.nachweise > 0
+      ? 1
+      : 0;
   const stufen =
     a.art === 'BESTAETIGEN'
       ? ['Erfasst', 'Bestätigen', 'Kanzlei prüft']
