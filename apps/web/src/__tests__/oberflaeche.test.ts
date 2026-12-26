@@ -781,6 +781,35 @@ function regelnBei(breite: number): Map<string, Map<string, string>> {
   return regeln;
 }
 
+/**
+ * Zeilen mit mehreren Feldern nebeneinander, die nicht umbrechen: Jedes Feld hat eine
+ * Mindestbreite, zusammen ragen sie auf dem Handy über den Rand.
+ */
+function feldzeilenOhneUmbruch(q: ts.SourceFile): string[] {
+  const out: string[] = [];
+  const besuche = (n: ts.Node): void => {
+    if (ts.isJsxElement(n)) {
+      const klassen =
+        /className="([^"]*)"/.exec(n.openingElement.getText(q))?.[1]?.split(' ') ?? [];
+      const felder = n.children.filter(
+        (c) =>
+          (ts.isJsxElement(c) || ts.isJsxSelfClosingElement(c)) &&
+          /^<(select|input)[^]*?className="input\b/.test(c.getText(q)),
+      );
+      if (
+        klassen.some((k) => k === 'row' || k === 'row-between') &&
+        felder.length > 1 &&
+        !klassen.includes('feld-zeile') &&
+        !/flexWrap: 'wrap'/.test(n.openingElement.getText(q))
+      )
+        out.push(`${q.getLineAndCharacterOfPosition(n.getStart(q)).line + 1}`);
+    }
+    ts.forEachChild(n, besuche);
+  };
+  besuche(q);
+  return out;
+}
+
 describe('Schmale Ansicht', () => {
   const schmal = regelnBei(375);
   const breit = regelnBei(1280);
@@ -814,6 +843,26 @@ describe('Schmale Ansicht', () => {
         .map(([treffer]) => `${d.pfad} ${treffer}`),
     );
     expect(fest).toEqual([]);
+  });
+
+  it('Zeilen mit mehreren Eingabefeldern brechen um', () => {
+    expect(
+      QUELLEN.flatMap(({ pfad, quelle }) =>
+        feldzeilenOhneUmbruch(quelle).map((zeile) => `${pfad}:${zeile}`),
+      ),
+    ).toEqual([]);
+    expect(schmal.get('.feld-zeile')?.get('flex-wrap')).toBe('wrap');
+    expect(schmal.get('.feld-zeile > .input')?.get('flex')).toMatch(/^1 1 \d+rem$/);
+    expect(breit.get('.feld-zeile')?.get('flex-wrap')).toBeUndefined();
+  });
+
+  it('Knopfleisten, Listenzeilen und Abschnittsköpfe brechen um', () => {
+    for (const sel of [
+      '.form-actions',
+      '.list-row .row-between',
+      '.details-box > summary:has(> .grow)',
+    ])
+      expect(schmal.get(sel)?.get('flex-wrap'), sel).toBe('wrap');
   });
 
   it('Auswahlfelder und Schrittleisten bleiben in ihrer Spalte', () => {

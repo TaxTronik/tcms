@@ -211,6 +211,19 @@ button.link {
   .list-row > .grow {
     flex-basis: 50%;
   }
+  /* Umbrechen statt hinausragen: Knopfleisten schöben sonst ihren Hinweis links aus dem Bild. */
+  .form-actions,
+  .list-row .row-between,
+  .details-box > summary:has(> .grow),
+  .feld-zeile {
+    flex-wrap: wrap;
+  }
+  .details-box > summary > .grow {
+    flex-basis: min-content;
+  }
+  .feld-zeile > .input {
+    flex: 1 1 8rem;
+  }
 }
 /* Lange Einträge verbreitern ein Auswahlfeld nie über seine Spalte hinaus. */
 select.input {
