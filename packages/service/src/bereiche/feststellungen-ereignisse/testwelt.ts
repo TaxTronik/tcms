@@ -360,3 +360,14 @@ export async function auditZahl(w: Welt, objektId: string, aktion?: string): Pro
     tx.auditEvent.count({ where: { objektId, ...(aktion ? { aktion } : {}) } }),
   );
 }
+
+/** Einträge zum Verwerfen eines Objekts: Aktion und Kennung des Antrags, älteste zuerst. */
+export async function antraegeImAudit(w: Welt, objektId: string): Promise<[string, unknown][]> {
+  const eintraege = await inTenant(w, (tx) =>
+    tx.auditEvent.findMany({
+      where: { objektId, aktion: { contains: '.verwerfen_' } },
+      orderBy: { pos: 'asc' },
+    }),
+  );
+  return eintraege.map((a) => [a.aktion, (a.detail as Record<string, unknown>)['antragId']]);
+}

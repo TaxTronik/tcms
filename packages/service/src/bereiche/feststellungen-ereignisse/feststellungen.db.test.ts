@@ -36,6 +36,7 @@ import { ladeFeststellung, ladeFeststellungen } from './feststellungen-lesen';
 import { legeFeststellungAn, wuerdigungMerkmal } from './gemeinsam';
 import {
   akteure,
+  antraegeImAudit,
   aufwaermen,
   auditZahl,
   baueWelt,
@@ -531,6 +532,20 @@ describe.skipIf(!AKTIV)('Feststellungen gegen PostgreSQL', () => {
     });
     expect(jetzt.massnahmen).toHaveLength(1);
     expect(jetzt.massnahmen[0]!.verantwortlich).toBe(w.p.zbt);
+    // Das Protokoll der Maßnahme nennt dieselben Angaben wie bei einer von Hand angelegten.
+    const angelegt = await inTenant(w, (tx) =>
+      tx.auditEvent.findFirstOrThrow({
+        where: { objektId: jetzt.massnahmen[0]!.id, aktion: 'tcms.massnahme.angelegt' },
+        orderBy: { pos: 'asc' },
+      }),
+    );
+    expect(angelegt.detail).toEqual({
+      nummer: expect.any(String),
+      wiedervorlageNr: r.wiedervorlageNr,
+      beschreibung: jetzt.massnahmen[0]!.beschreibung,
+      verantwortlich: w.p.zbt,
+      frist: '2026-11-15',
+    });
     expect(await auditZahl(w, f.id, 'tcms.feststellung.p153_entschieden')).toBe(1);
   });
 
@@ -1089,6 +1104,26 @@ describe.skipIf(!AKTIV)('Feststellungen gegen PostgreSQL', () => {
       ),
     ).resolves.toEqual({ id: f.id, zurueckgezogen: false });
     expect((await fehlerVon(bestaetige(A.zbt, f.id))).code).toBe('KONFLIKT');
+  });
+
+  it('Verwerfen: Antrag, Ablehnung und Bestätigung nennen im Audit die Kennung ihres Antrags', async () => {
+    const f = await neueFeststellung(w, { auswirkung: 'NEIN' });
+    const ziel = { mandantId: w.mandant, feststellungId: f.id };
+    const beantrage = () =>
+      im(A.hb, (ctx) => beantrageFeststellungVerwerfen(ctx, { ...ziel, begruendung: BEGRUENDUNG }));
+    await beantrage();
+    const erster = (await gesehen(f.id)).antragId;
+    await im(A.zbt, (ctx) => lehneFeststellungVerwerfenAb(ctx, ziel));
+    await beantrage();
+    const zweiter = (await gesehen(f.id)).antragId;
+    await bestaetige(A.zbt, f.id);
+    expect(zweiter).not.toBe(erster);
+    expect(await antraegeImAudit(w, f.id)).toEqual([
+      ['tcms.feststellung.verwerfen_beantragt', erster],
+      ['tcms.feststellung.verwerfen_abgelehnt', erster],
+      ['tcms.feststellung.verwerfen_beantragt', zweiter],
+      ['tcms.feststellung.verwerfen_bestaetigt', zweiter],
+    ]);
   });
 
   it('Verwerfen: Bestätigung nur für den gesehenen Antrag und die gesehene Auswirkung; Audit mit Begründung', async () => {
