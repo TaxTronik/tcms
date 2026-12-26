@@ -619,6 +619,10 @@ const PROGRAMM_INHALT = {
 
 export type ProgrammRoh = Prisma.TcmsProgrammGetPayload<{ include: typeof PROGRAMM_INHALT }>;
 type KontrolleRoh = ProgrammRoh['kontrollen'][number];
+/** Zeile, im historischen Stand mit ihrer Prüfrunde zum Stichtag (`mitPruefrunden`). */
+type DurchfuehrungZumStand = KontrolleRoh['durchfuehrungen'][number] & {
+  frueherePruefrunde?: boolean;
+};
 
 /**
  * Zeile einer später entfernten geplanten Durchführung (sie war unberührt): Periode und
@@ -843,7 +847,7 @@ export function berechne(
     if (plan.unvollstaendig) planUnvollstaendig.add(k.id);
     const entfernte = plan.entfernt.map((p) => entfernteDurchfuehrung(k.id, aktuell, p));
     const entfernteIds = new Set(entfernte.map((d) => d.id));
-    const zeilen = entfernte.length
+    const zeilen: readonly DurchfuehrungZumStand[] = entfernte.length
       ? [...k.durchfuehrungen, ...entfernte].sort(
           (a, b) => a.periodeVon.getTime() - b.periodeVon.getTime(),
         )
@@ -869,6 +873,7 @@ export function berechne(
         begonnenAm: d.begonnenAm,
         eingereichtAm: d.eingereichtAm,
         zurueckgewiesenAm: d.zurueckgewiesenAm,
+        frueherePruefrunde: d.frueherePruefrunde,
         abgeschlossenAm: d.abgeschlossenAm,
         entfallenAm: d.entfallenAm,
       };
