@@ -533,8 +533,8 @@ früheres „ohne Befund“ nur, bis die nächste Durchführung des Turnus über
 Kontrolle auf `betrieb: KEINE` (kein Abschlag im Netto) und nennt `turnusVerstrichenSeit`; das
 Grundelement Programm führt die Zahl als Lücke. Eine Kontrolle mit Turnus, für die nie eine
 planmäßige Durchführung geplant war (etwa nach dem Ende aufgenommen), bleibt ebenso auf `KEINE`, auch
-nach einer Zusatzkontrolle ohne Befund; deren Befund oder Verzug zählt. Nur Kontrollen ohne Turnus
-bewertet ihre jüngste ereignisbezogene Durchführung.
+nach einer Zusatzkontrolle ohne Befund; deren Befund oder Verzug zählt. Nur Kontrollen ohne Turnus und
+ohne frühere planmäßige Durchführung bewertet ihre jüngste ereignisbezogene.
 
 **Feststellungen, Ereignisse, Portal-Meldung, Länder-Monitor** (Pfade unter
 `/v1/mandanten/{mandantId}`; Vertrag in `packages/contract/src/bereiche/feststellungen-ereignisse.ts`).
