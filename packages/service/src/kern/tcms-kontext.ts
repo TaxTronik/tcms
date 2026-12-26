@@ -33,7 +33,6 @@ import {
 import type { Prisma, Tx } from '@tcms/db';
 import {
   abschnittHatText,
-  addTage,
   betriebsStand,
   bewerte,
   bewerteGrundelemente,
@@ -96,7 +95,7 @@ import {
   type SpaetereEintraege,
 } from './rueckrechnung';
 import { pruefrundenZumStand } from './rueckrechnung-durchfuehrung';
-import { planZumStand, vorhandenZumStand, type EntferntePeriode } from './rueckrechnung-plan';
+import { entfernteDurchfuehrung, planZumStand, vorhandenZumStand } from './rueckrechnung-plan';
 import { beschreibungZumStand, zielFreigabeZumStand } from './rueckrechnung-programm';
 import {
   risikoFreigabeZumStand,
@@ -152,7 +151,7 @@ export interface RisikoView {
     entschiedenAm: Date | null;
     aufgehobenVon: string | null;
     aufgehobenAm: Date | null;
-    /** Freigegeben gegen einen anderen als den heute berechneten Wert: nicht wirksam (Befund 4). */
+    /** Freigegeben gegen einen anderen als den heute berechneten Wert: nicht wirksam. */
     ueberholt: boolean;
   }[];
   offeneEreignisse: number;
@@ -625,40 +624,6 @@ type KontrolleRoh = ProgrammRoh['kontrollen'][number];
 type DurchfuehrungZumStand = KontrolleRoh['durchfuehrungen'][number] & {
   frueherePruefrunde?: boolean;
 };
-
-/**
- * Zeile einer später entfernten geplanten Durchführung (sie war unberührt): Periode und
- * Fälligkeit aus dem Audit der Neuplanung; nennt es keine Fälligkeit (Altbestand), wie bei der
- * Planung aus dem Kontrollstand.
- */
-function entfernteDurchfuehrung(
-  kontrolleId: string,
-  stand: KontrolleRoh['staende'][number],
-  p: EntferntePeriode,
-): KontrolleRoh['durchfuehrungen'][number] {
-  return {
-    id: `${kontrolleId}:${p.label}`,
-    kontrolleStandId: stand.id,
-    periodeLabel: p.label,
-    periodeVon: p.von,
-    periodeBis: p.bis,
-    faelligAm: p.faelligAm ?? addTage(p.bis, stand.faelligNachTagen),
-    status: 'GEPLANT',
-    ausserplanmaessig: false,
-    anlass: null,
-    durchgefuehrtVon: null,
-    begonnenAm: null,
-    eingereichtAm: null,
-    zurueckgewiesenAm: null,
-    nachtragZuId: null,
-    mandantBestaetigtVon: null,
-    gegengezeichnetVon: null,
-    abgeschlossenAm: null,
-    entfallenAm: null,
-    createdAt: stand.gueltigAb,
-  };
-}
-
 /** Programm, dessen Durchführungen die Prüfrunde zum Stichtag tragen. */
 async function mitPruefrunden(tx: Tx, p: ProgrammRoh, ende: Date): Promise<ProgrammRoh> {
   const alle = p.kontrollen.flatMap((k) => k.durchfuehrungen);
@@ -847,7 +812,10 @@ export function berechne(
     // zum Stichtag gültigen Kontrollstand (Inhalt, Fälligkeit).
     const plan = planZumStand(nachStand(k.id));
     if (plan.unvollstaendig) planUnvollstaendig.add(k.id);
-    const entfernte = plan.entfernt.map((p) => entfernteDurchfuehrung(k.id, aktuell, p));
+    const entfernte = plan.entfernt.map((p) => ({
+      ...entfernteDurchfuehrung(k.id, aktuell, p),
+      kontrolleStandId: aktuell.id,
+    }));
     const entfernteIds = new Set(entfernte.map((d) => d.id));
     const zeilen: readonly DurchfuehrungZumStand[] = entfernte.length
       ? [...k.durchfuehrungen, ...entfernte].sort(
@@ -1138,7 +1106,7 @@ export function berechne(
     // Eine Übersteuerung ist gegen genau einen berechneten Wert freigegeben
     // (`berechnet`). Ändert er sich (Neubewertung, Designbeurteilung, Betrieb
     // der Kontrollen), ist sie überholt: Es gilt der berechnete Wert, bis eine
-    // neue Übersteuerung freigegeben ist (Befund 4). Eine ältere Freigabe lebt
+    // neue Übersteuerung freigegeben ist. Eine ältere Freigabe lebt
     // dadurch nicht wieder auf.
     const geltend = (sicht: 'DESIGN' | 'BETRIEB') =>
       uebers.find((u) => u.sicht === sicht && u.status === 'FREIGEGEBEN') ?? null;
