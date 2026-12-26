@@ -71,7 +71,11 @@ export function pruefrundeZumStand<D extends MitPruefrunde>(
     zurueckgewiesenAm: bis(d.zurueckgewiesenAm, ende)
       ? d.zurueckgewiesenAm
       : (zurueck?.at ?? d.zurueckgewiesenAm),
-    durchgefuehrtVon: durch?.actorId ?? d.durchgefuehrtVon,
+    // Person und Zeitpunkt aus derselben Quelle: Um Mitternacht kann der Schritt am Stichtag
+    // liegen, sein später geschriebener Audit-Eintrag schon am nächsten Tag.
+    durchgefuehrtVon: bis(d.eingereichtAm, ende)
+      ? d.durchgefuehrtVon
+      : (durch?.actorId ?? d.durchgefuehrtVon),
     // Nur eine Bestätigung aus der laufenden Prüfrunde: nach ihr kein weiterer Schritt.
     mandantBestaetigtVon:
       bestaetigt && pruefrunde.at(-1) === bestaetigt ? bestaetigt.actorId : null,
