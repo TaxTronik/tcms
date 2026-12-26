@@ -250,6 +250,8 @@ select.input {
   flex-direction: column;
   align-items: flex-start;
   gap: 8px;
+  /* Nie schmaler als das längste Wort, sonst läge es über dem nächsten Titel. */
+  min-width: min-content;
 }
 .stepper-phasen .step-line {
   position: absolute;
@@ -266,14 +268,15 @@ select.input {
   white-space: normal;
 }
 
-/* Handybreite: Schritte untereinander; nebeneinander lägen ihre Texte übereinander. */
-@media (max-width: 700px) {
+/* Solange nicht alle Schritte nebeneinander passen, stehen sie im Raster (auf dem Handy
+   untereinander); in einer Zeile lägen ihre Texte übereinander. */
+@media (max-width: 1279px) {
   .stepper {
-    flex-direction: column;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
     gap: 10px;
   }
   .stepper .step {
-    flex: none;
     flex-direction: row;
     align-items: center;
     max-width: 100%;

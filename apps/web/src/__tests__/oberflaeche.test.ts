@@ -831,8 +831,7 @@ describe('Schmale Ansicht', () => {
     expect(breit.get('.gc-4')?.get('grid-column')).toBe('span 4');
   });
 
-  it('Stepper, Kennzahlen und Kartenköpfe laufen nicht über den Rand', () => {
-    expect(schmal.get('.stepper')?.get('flex-direction')).toBe('column');
+  it('Kennzahlen und Kartenköpfe laufen nicht über den Rand', () => {
     expect(schmal.get('.mini-kpis')?.get('grid-template-columns')).toContain('repeat(2');
     expect(schmal.get('.card-header')?.get('flex-wrap')).toBe('wrap');
     expect(schmal.get('.list-row')?.get('flex-wrap')).toBe('wrap');
@@ -863,6 +862,17 @@ describe('Schmale Ansicht', () => {
       '.details-box > summary:has(> .grow)',
     ])
       expect(schmal.get(sel)?.get('flex-wrap'), sel).toBe('wrap');
+  });
+
+  // Neben der Navigation bleibt dem Inhalt bei 1024 Pixeln weniger als auf einem Tablet.
+  it('Schritte stehen nebeneinander nur, wenn ihre Titel Platz haben', () => {
+    for (const breite of [375, 720, 1024, 1200]) {
+      const regeln = regelnBei(breite);
+      expect(regeln.get('.stepper')?.get('display'), `${breite}`).toBe('grid');
+      expect(regeln.get('.stepper .step-line')?.get('display'), `${breite}`).toBe('none');
+    }
+    expect(breit.get('.stepper')?.get('display')).toBe('flex');
+    expect(breit.get('.stepper-phasen .step')?.get('min-width')).toBe('min-content');
   });
 
   it('Auswahlfelder und Schrittleisten bleiben in ihrer Spalte', () => {
