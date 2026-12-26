@@ -25,7 +25,7 @@
     "db:reset": "pnpm --filter @tcms/db reset",
     "format": "prettier --write \"**/*.{ts,tsx,js,mjs,json,md,css}\"",
     "format:check": "prettier --check \"**/*.{ts,tsx,js,mjs,json,md,css}\"",
-    "lint": "eslint"
+    "lint": "node --max-old-space-size=4096 node_modules/eslint/bin/eslint.js"
   },
   "devDependencies": {
     "eslint": "10.14.0",
