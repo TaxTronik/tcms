@@ -61,6 +61,8 @@ const { default: Feststellungsliste } = await import(
 const { default: Feststellungsdetail } = await import(
   '@/app/staff/clients/[id]/tcms/feststellungen/[fid]/page'
 );
+const { default: Ereignisseite } = await import('@/app/staff/clients/[id]/tcms/ereignisse/page');
+const { default: Portalaufgabe } = await import('@/app/portal/tcms/aufgaben/[id]/page');
 const { GET: anlageHolen } = await import('@/app/staff/clients/[id]/tcms/ereignisse/anlage/route');
 
 const als = (personId: string) => {
@@ -342,9 +344,90 @@ describe.skipIf(!AKTIV)('Demo feststellungen-ereignisse gegen PostgreSQL', () =>
     expect(await kennzeichen('F-2026-004', '2026-10-15')).toEqual(['heute: vertraulich']);
     expect(vertraulichIn(await detailseite(f.id))).toEqual(['vertraulich']);
     expect(vertraulichIn(await detailseite(f.id, '2026-10-15'))).toEqual(['heute: vertraulich']);
+    // Vor der Erfassung: Wer den Inhalt heute nicht lesen darf, erfährt nichts.
+    als(DEMO_IDS.thomas);
+    expect(await umleitungVon(detailseite(f.id, '2026-07-01'))).toBe('404');
+    als(DEMO_IDS.anna);
+    expect(await detailseite(f.id, '2026-07-01')).toContain('erst am 09.07.2026 erfasst');
     fd.set('wert', '0');
     expect((await setzeVertraulich(null, fd))?.ok).toMatch(/aufgehoben/);
     expect(await kennzeichen('F-2026-004', '2026-10-15')).toEqual([]);
     expect(vertraulichIn(await detailseite(f.id, '2026-10-15'))).toEqual([]);
+  });
+
+  it('Stichtag vor der Erfassung: Hinweis mit Link zum heutigen Stand, sonst 404', async () => {
+    const [f, e] = await imDemo(async (tx) => [
+      await tx.feststellung.findFirstOrThrow({
+        where: { nummer: 'F-2026-007', programm: { mandantId: T } },
+      }),
+      await tx.ereignis.findFirstOrThrow({
+        where: { nummer: '2026-T-0345', programm: { mandantId: T } },
+      }),
+    ]);
+    const basis = `/staff/clients/${T}/tcms`;
+    als(DEMO_IDS.leon);
+    // Vor der Erfassung und vor dem Anlegen des Tax-CMS.
+    for (const stand of ['2026-10-01', '2026-01-31']) {
+      const html = await detailseite(f.id, stand);
+      expect(html).toContain('F-2026-007 wurde erst am 12.10.2026 erfasst');
+      expect(html).toContain(`href="${basis}/feststellungen/${f.id}"`);
+      expect(html).not.toContain(f.titel);
+    }
+    // Fremd, unbekannt, unlesbar: unverändert 404.
+    for (const [fid, mandantId] of [
+      [f.id, DEMO_IDS.wohnen],
+      ['a'.repeat(24), T],
+      ['../x', T],
+    ] as const)
+      expect(await umleitungVon(detailseite(fid, '2026-10-01', mandantId))).toBe('404');
+
+    const ereignisse = async (id: string, stand: string, mandantId: string = T) =>
+      renderToStaticMarkup(
+        await Ereignisseite({
+          params: Promise.resolve({ id: mandantId }),
+          searchParams: Promise.resolve({ e: id, stand }),
+        }),
+      );
+    for (const stand of ['2026-10-10', '2026-01-31']) {
+      const html = await ereignisse(e.id, stand);
+      expect(html).toContain('2026-T-0345 wurde erst am 14.10.2026 gemeldet');
+      expect(html).toContain(`href="${basis}/ereignisse?e=${e.id}"`);
+      // Kein anderes Ereignis stillschweigend an seiner Stelle.
+      expect(html).not.toContain('aria-current');
+    }
+    for (const id of ['a'.repeat(24), '../x']) {
+      const html = await ereignisse(id, '2026-10-10');
+      expect(html).not.toContain('erst am');
+      expect(html).toContain('aria-current');
+    }
+    expect(await ereignisse(e.id, '2026-10-10', DEMO_IDS.wohnen)).not.toContain('erst am');
+  });
+
+  it('Portal: Aufgabe vor ihrer Anlage mit Hinweis, unbekannte unverändert 404', async () => {
+    als(DEMO_IDS.jana);
+    const aufgabe = async (id: string, stand: string) =>
+      renderToStaticMarkup(
+        await Portalaufgabe({
+          params: Promise.resolve({ id }),
+          searchParams: Promise.resolve({ stand }),
+        }),
+      );
+    const d = await imDemo((tx) =>
+      tx.durchfuehrung.findFirstOrThrow({
+        where: { kontrolle: { code: 'K-EC-02', programm: { mandantId: T } } },
+        orderBy: [{ periodeVon: 'asc' }, { id: 'asc' }],
+      }),
+    );
+    const html = await aufgabe(d.id, '2026-02-20');
+    expect(html).toContain('Diese Aufgabe wurde erst am 01.03.2026 angelegt');
+    expect(html).toContain(`href="/portal/tcms/aufgaben/${d.id}"`);
+    const andere = await imDemo((tx) =>
+      tx.durchfuehrung.findFirstOrThrow({
+        where: { kontrolle: { programm: { mandantId: DEMO_IDS.elektronik } } },
+        orderBy: { id: 'asc' },
+      }),
+    );
+    for (const id of [andere.id, 'a'.repeat(24)])
+      expect(await umleitungVon(aufgabe(id, '2024-12-31'))).toBe('404');
   });
 });

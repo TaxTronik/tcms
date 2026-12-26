@@ -149,6 +149,8 @@ export interface FolgeDetail {
 
 export interface EreignisDetail {
   id: string;
+  nummer: string;
+  gemeldetAm: Date;
   /** Rechte-Kennzeichen des Dienstes (gleiche Vorbedingung wie die Operationen). */
   rechte: DienstDetail['rechte'];
   folgen: FolgeDetail[];
@@ -192,6 +194,8 @@ export async function ladeEreignisDetail(
   const name = (id: string | null | undefined) => (id && namen.get(id)) || '—';
   return {
     id: d.id,
+    nummer: d.nummer,
+    gemeldetAm: datum(d.gemeldetAm),
     rechte: d.rechte,
     folgen: d.folgen.map((f) => ({
       id: f.id,

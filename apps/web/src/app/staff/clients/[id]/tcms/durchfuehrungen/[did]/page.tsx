@@ -6,7 +6,7 @@ import { fmtDatum, fmtDatumZeit, PARTEI_LABEL } from '@tcms/domain';
 import { Icon } from '@/components/icon';
 import { GtBadge, StatusBadge } from '@/components/ui/badges';
 import { BegruendungsDialog } from '@/components/ui/client';
-import { Leerzustand } from '@/components/ui/leer';
+import { NichtImStand } from '@/components/ui/nicht-im-stand';
 import { TcmsKopf } from '@/components/tcms/kopf';
 import { DurchfuehrungEditor } from '@/components/durchfuehrung/editor';
 import {
@@ -88,16 +88,10 @@ export default async function Kontrolldurchfuehrung({
     return (
       <>
         <TcmsKopf seite={seite} titel={zurueck} />
-        <div className="card">
-          <Leerzustand
-            icon="History"
-            text={`Diese Durchführung wurde erst am ${fmtDatum(d.createdAt)} angelegt und existierte zum Stichtag noch nicht.`}
-          >
-            <Link href={`${basis}/durchfuehrungen/${d.id}`} className="btn-secondary">
-              Zum aktuellen Stand
-            </Link>
-          </Leerzustand>
-        </div>
+        <NichtImStand
+          text={`Diese Durchführung wurde erst am ${fmtDatum(d.createdAt)} angelegt und existierte zum Stichtag noch nicht.`}
+          href={`${basis}/durchfuehrungen/${d.id}`}
+        />
       </>
     );
   }
