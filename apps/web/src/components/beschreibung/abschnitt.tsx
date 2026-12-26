@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { sichtbareLaenge } from '@tcms/contract/basis';
 import { abschnittHatText, type Abschnitt, type AbschnittVorlage } from '@tcms/domain';
 import { Icon } from '@/components/icon';
 import { BausteinBlock } from './baustein';
@@ -37,7 +38,7 @@ export function AbschnittAnsicht({
   lueckenHinweis?: boolean;
   fuss?: ReactNode;
 }) {
-  const hatText = abschnittHatText(abschnitt);
+  const hatText = abschnittHatText(abschnitt, sichtbareLaenge);
   return (
     <section
       id={`abschnitt-${abschnitt.key}`}

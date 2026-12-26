@@ -25,6 +25,7 @@
 import {
   DienstFehler,
   KontextEingabeSchema,
+  sichtbareLaenge,
   type Akteur,
   type KontextEingabe,
   type PflichtattributLuecke,
@@ -58,6 +59,7 @@ import {
   type Design,
   type FrequenzAbleitung,
   type Frequenz,
+  type GrundelementKey,
   type Geschaeftsprofil,
   type GovernanceTyp,
   type GrundelementStatus,
@@ -1446,17 +1448,18 @@ export function berechne(
 
   // ---- Grundelemente ----
   const abs = new Map((aktuelleBeschreibung?.abschnitte ?? []).map((a) => [a.key, a]));
+  const gefuellt = (key: GrundelementKey) => abschnittHatText(abs.get(key), sichtbareLaenge);
   const kultur = kontrollen.find((k) => k.code === 'K-EC-22');
   const verstrichen = kontrollen.filter((k) => k.turnusVerstrichenSeit != null).length;
   const grundelemente = bewerteGrundelemente({
     abschnittGefuellt: {
-      kultur: abschnittHatText(abs.get('kultur')),
-      ziele: abschnittHatText(abs.get('ziele')),
-      risiken: abschnittHatText(abs.get('risiken')),
-      programm: abschnittHatText(abs.get('programm')),
-      organisation: abschnittHatText(abs.get('organisation')),
-      kommunikation: abschnittHatText(abs.get('kommunikation')),
-      ueberwachung: abschnittHatText(abs.get('ueberwachung')),
+      kultur: gefuellt('kultur'),
+      ziele: gefuellt('ziele'),
+      risiken: gefuellt('risiken'),
+      programm: gefuellt('programm'),
+      organisation: gefuellt('organisation'),
+      kommunikation: gefuellt('kommunikation'),
+      ueberwachung: gefuellt('ueberwachung'),
     },
     zieleNichtFreigegeben: ziele.filter((z) => z.freigabe !== 'FREIGEGEBEN').length,
     risikenOhneBewertung: 0,
