@@ -1,0 +1,91 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Regeln für das Renovate der kanzleikonsole (.forgejo/workflows/renovate.yml dort, Variable RENOVATE_WEITERE_REPOS).",
+  "extends": ["config:recommended", "docker:pinDigests", "helpers:pinGitHubActionDigestsToSemver"],
+  "timezone": "Europe/Berlin",
+  "schedule": ["before 7am on monday"],
+  "labels": ["dependencies"],
+  "prConcurrentLimit": 6,
+  "prHourlyLimit": 0,
+  "osvVulnerabilityAlerts": true,
+  "packageRules": [
+    {
+      "description": "pnpm-workspace.yaml verlangt minimumReleaseAge 7 Tage (minimumReleaseAgeStrict); jüngere Versionen könnte pnpm gar nicht installieren.",
+      "matchManagers": ["npm"],
+      "minimumReleaseAge": "7 days"
+    },
+    {
+      "description": "npm: Minor- und Patch-Updates als ein wöchentlicher PR.",
+      "matchManagers": ["npm"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "npm minor/patch"
+    },
+    {
+      "description": "Prisma nur gemeinsam und nach Freigabe: Einzelne Versionen erschienen ohne npm-Provenance, pnpm (trustPolicy no-downgrade) lehnt sie ab. Vorher prüfen: npm view prisma@<Version> dist.attestations.",
+      "matchManagers": ["npm"],
+      "matchPackageNames": ["prisma", "@prisma/**"],
+      "groupName": "Prisma",
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "0.x-Versionen: Nach SemVer kann jedes Minor brechen. Wie Majors nur nach Freigabe.",
+      "matchManagers": ["npm"],
+      "matchUpdateTypes": ["minor"],
+      "matchCurrentVersion": "<1.0.0",
+      "groupName": "npm 0.x minor",
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "Forgejo-Actions: neue Commit-SHAs (mit Versionskommentar) gesammelt.",
+      "matchManagers": ["github-actions"],
+      "matchUpdateTypes": ["minor", "patch", "digest"],
+      "groupName": "Forgejo-Actions"
+    },
+    {
+      "description": "Digest-gepinnte Container-Images gesammelt.",
+      "matchDatasources": ["docker"],
+      "matchUpdateTypes": ["minor", "patch", "digest"],
+      "groupName": "Container-Images"
+    },
+    {
+      "description": "Major-Updates nur nach Freigabe im Dependency Dashboard.",
+      "matchUpdateTypes": ["major"],
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "Node-Version: .nvmrc und NODE_IMAGE müssen übereinstimmen (apps/api/src/__tests__/image.test.ts) und sollen der kanzleikonsole folgen. Neue Digests derselben Version laufen weiter unter Container-Images.",
+      "matchPackageNames": ["node"],
+      "matchUpdateTypes": ["major", "minor", "patch"],
+      "groupName": "Node",
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "pnpm-Pin: scripts/pruefe-lieferkette.sh verlangt die genaue Version und muss im selben PR folgen.",
+      "matchDepTypes": ["packageManager"],
+      "groupName": "pnpm",
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "engines.node bleibt die bewusst gewählte LTS-Spanne.",
+      "matchDepTypes": ["engines"],
+      "enabled": false
+    },
+    {
+      "description": "Overrides, die in ihrer Linie bleiben müssen (Gründe in pnpm-workspace.yaml): effect 3.x für @prisma/config, fast-uri 3.x für ajv, cross-spawn 7.x für ESLint und foreground-child.",
+      "matchDepNames": ["effect", "fast-uri", "cross-spawn"],
+      "matchUpdateTypes": ["major"],
+      "enabled": false
+    }
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Sollwerte der Basisimages in scripts/pruefe-dockerfile.mjs; sie müssen den ARG-Zeilen im Dockerfile entsprechen.",
+      "managerFilePatterns": ["/^scripts/pruefe-dockerfile\\.mjs$/"],
+      "matchStrings": [
+        "'(?<depName>[a-z0-9][a-z0-9._/-]*):(?<currentValue>[A-Za-z0-9][A-Za-z0-9._-]*)@(?<currentDigest>sha256:[a-f0-9]{64})'"
+      ],
+      "datasourceTemplate": "docker"
+    }
+  ]
+}
