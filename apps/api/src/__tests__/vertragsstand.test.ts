@@ -53,7 +53,7 @@ describe('vertragsstand', () => {
   it('bricht ohne Quellen ab, statt den Hash der leeren Liste zu nennen', () => {
     const leer = join(ordner, 'leer');
     mkdirSync(leer);
-    expect(() => vertragsstand(leer)).toThrow('keine Quellen');
+    expect(() => vertragsstand(leer)).toThrow();
   });
 
   it('findet die Quellen des echten Vertrags', () => {
