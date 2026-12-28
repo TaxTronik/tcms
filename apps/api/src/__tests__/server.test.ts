@@ -7,9 +7,11 @@ import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import { connect, createServer, type AddressInfo } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
+import { vertragsstand } from '../vertragsstand';
 
 const TSX = fileURLToPath(new URL('../../../../node_modules/tsx/dist/cli.mjs', import.meta.url));
 const API = fileURLToPath(new URL('../..', import.meta.url));
+const VERTRAG = fileURLToPath(new URL('../../../../packages/contract/src', import.meta.url));
 const AKTIV = process.env.DB_TESTS === '1';
 const APP_URL = process.env.DATABASE_URL;
 const OWNER_URL = process.env.DATABASE_OWNER_URL;
@@ -177,7 +179,11 @@ describe('server.ts', () => {
           expect(antwort?.status).toBe(200);
           expect(await antwort!.json()).toEqual({
             ok: true,
-            daten: { version: '0.1.0', datenbank: 'ok' },
+            daten: {
+              version: '0.1.0',
+              vertragsstand: vertragsstand(VERTRAG),
+              datenbank: 'ok',
+            },
           });
           const ohne = await fetch(`http://127.0.0.1:${port}/v1/health`);
           expect(ohne.status).toBe(401);

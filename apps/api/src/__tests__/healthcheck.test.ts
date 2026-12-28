@@ -28,6 +28,8 @@ async function testserver(antwort: Antwort) {
   return { port: (s.address() as AddressInfo).port, anfragen };
 }
 
+const STAND = '5e'.repeat(32);
+
 function pruefe(env: Record<string, string>) {
   return new Promise<{ code: number | null; ausgabe: string }>((resolve) => {
     const kind = spawn(process.execPath, [SKRIPT], {
@@ -59,33 +61,56 @@ afterEach(() => {
 
 describe('healthcheck.mjs', () => {
   it('meldet gesund bei 200 und Datenbank ok, mit dem ersten Token an /v1/health', async () => {
-    const t = await testserver(json(200, { ok: true, daten: { version: '1', datenbank: 'ok' } }));
+    const t = await testserver(
+      json(200, { ok: true, daten: { version: '1', vertragsstand: STAND, datenbank: 'ok' } }),
+    );
     const r = await pruefe(env(t.port));
     expect(r.code).toBe(0);
-    expect(r.ausgabe).toBe('');
+    // Nur der Vertragsstand: `taxtronik doctor` liest ihn aus dem Zustand des Containers.
+    expect(r.ausgabe).toBe(`vertragsstand=${STAND}\n`);
     expect(t.anfragen).toEqual([{ methode: 'GET', pfad: '/v1/health', auth: `Bearer ${TOKEN}` }]);
   });
 
   it('nutzt 127.0.0.1, wenn der Dienst auf 0.0.0.0 lauscht', async () => {
-    const t = await testserver(json(200, { ok: true, daten: { version: '1', datenbank: 'ok' } }));
+    const t = await testserver(
+      json(200, { ok: true, daten: { version: '1', vertragsstand: STAND, datenbank: 'ok' } }),
+    );
     expect((await pruefe(env(t.port, { HOST: '0.0.0.0' }))).code).toBe(0);
   });
 
   const faelle: [string, Antwort][] = [
-    ['Datenbank fehler', json(200, { ok: true, daten: { version: '1', datenbank: 'fehler' } })],
+    [
+      'Datenbank fehler',
+      json(200, { ok: true, daten: { version: '1', vertragsstand: STAND, datenbank: 'fehler' } }),
+    ],
     ['401', json(401, { ok: false, fehler: { code: 'NICHT_AUTHENTIFIZIERT' } })],
     ['500', json(500, { ok: false, fehler: { code: 'INTERN' } })],
     ['kein JSON', (_q, res) => res.end('ok')],
     ['Umschlag ok: false', json(200, { ok: false, daten: { datenbank: 'ok' } })],
-    ['Version fehlt', json(200, { ok: true, daten: { datenbank: 'ok' } })],
-    ['Version fehlt inhaltlich', json(200, { ok: true, daten: { version: '', datenbank: 'ok' } })],
+    ['Version fehlt', json(200, { ok: true, daten: { vertragsstand: STAND, datenbank: 'ok' } })],
+    ['Vertragsstand fehlt', json(200, { ok: true, daten: { version: '1', datenbank: 'ok' } })],
+    [
+      'Vertragsstand kein Hash',
+      json(200, { ok: true, daten: { version: '1', vertragsstand: 'x\nTOKEN', datenbank: 'ok' } }),
+    ],
+    [
+      'Version fehlt inhaltlich',
+      json(200, { ok: true, daten: { version: '', vertragsstand: STAND, datenbank: 'ok' } }),
+    ],
     [
       'Zusatzfeld im Umschlag',
-      json(200, { ok: true, daten: { version: '1', datenbank: 'ok' }, extra: true }),
+      json(200, {
+        ok: true,
+        daten: { version: '1', vertragsstand: STAND, datenbank: 'ok' },
+        extra: true,
+      }),
     ],
     [
       'Zusatzfeld in den Daten',
-      json(200, { ok: true, daten: { version: '1', datenbank: 'ok', extra: true } }),
+      json(200, {
+        ok: true,
+        daten: { version: '1', vertragsstand: STAND, datenbank: 'ok', extra: true },
+      }),
     ],
     ['zu große Antwort', (_q, res) => res.end('x'.repeat(200 * 1024))],
   ];

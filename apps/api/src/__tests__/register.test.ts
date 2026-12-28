@@ -16,6 +16,7 @@ import { registriereAlle as registriereAlleMit, type RoutenUmgebung } from '../r
 const registriereAlle = (r: Routen<Tx>, u: RoutenUmgebung = { codes: TEST_CODES }) =>
   registriereAlleMit(r, u);
 import {
+  STAND,
   aufbau,
   bestaetigtSenden,
   json,
@@ -28,7 +29,12 @@ import {
 const stumm = { schreibe: () => undefined };
 const deps: Omit<AppDeps<Tx>, 'routen' | 'register'> & RoutenUmgebung = {
   codes: TEST_CODES,
-  konfiguration: { dienstTokens: [TOKEN_ALT], akteurSchluessel: SCHLUESSEL, version: '0.1.0' },
+  konfiguration: {
+    dienstTokens: [TOKEN_ALT],
+    akteurSchluessel: SCHLUESSEL,
+    version: '0.1.0',
+    vertragsstand: STAND,
+  },
   uhr: { jetzt: () => new Date() },
   jti: new SpeicherJti(),
   daten: {

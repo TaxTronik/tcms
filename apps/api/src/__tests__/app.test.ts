@@ -10,6 +10,7 @@ import { z } from 'zod';
 import { SpeicherJti } from '../jti';
 import { RoutenTabelle, type Routen } from '../routen';
 import {
+  STAND,
   JETZT_S,
   MANDANT,
   MANDANT_FREMD,
@@ -996,7 +997,7 @@ describe('Fehlerabbildung', () => {
 });
 
 describe('Health', () => {
-  it('liefert Version und Datenbankstatus nur mit Dienst-Token, ohne Akteursbestätigung', async () => {
+  it('liefert Version, Vertragsstand und Datenbankstatus nur mit Dienst-Token, ohne Akteursbestätigung', async () => {
     const t = routenAufbau();
     const r = await senden(t.app, {
       ziel: '/v1/health',
@@ -1004,7 +1005,10 @@ describe('Health', () => {
     });
     expect(r.status).toBe(200);
     erwarteGrundHeader(r);
-    expect(await json(r)).toEqual({ ok: true, daten: { version: '0.1.0', datenbank: 'ok' } });
+    expect(await json(r)).toEqual({
+      ok: true,
+      daten: { version: '0.1.0', vertragsstand: STAND, datenbank: 'ok' },
+    });
     // Kein Tenant-Kontext: Health ruft nur den Ping, nie mitTenant.
     expect(t.pings).toEqual([1]);
     expect(t.tenants).toEqual([]);
@@ -1024,12 +1028,16 @@ describe('Health', () => {
     });
     const auth = { authorization: `Bearer ${TOKEN_ALT}` };
     const r = await senden(kaputt.app, { ziel: '/v1/health', headers: auth });
-    expect(await json(r)).toEqual({ ok: true, daten: { version: '0.1.0', datenbank: 'fehler' } });
+    expect(await json(r)).toEqual({
+      ok: true,
+      daten: { version: '0.1.0', vertragsstand: STAND, datenbank: 'fehler' },
+    });
     const haengt = routenAufbau({
       konfiguration: {
         dienstTokens: [TOKEN_ALT],
         akteurSchluessel: new Map([['kk-a', SCHLUESSEL_B.publicKey]]),
         version: '0.1.0',
+        vertragsstand: STAND,
         healthZeitlimitMs: 50,
       },
       daten: {

@@ -21,6 +21,8 @@ export const MANDANT_FREMD = '44444444-4444-4444-8444-444444444444';
 export const NAME = 'StB Dr. Anna Muster';
 
 // Je Lauf frisch erzeugt; keine echten Werte.
+/** Vertragsstand der Testdienste; den echten rechnet `vertragsstand.ts`. */
+export const STAND = 'a'.repeat(64);
 export const TOKEN_ALT = randomBytes(32).toString('base64url');
 export const TOKEN_NEU = randomBytes(32).toString('base64url');
 /** Schlüsselbund der Bestätigungscodes für Tests (zufällig je Lauf, H5). */
@@ -78,6 +80,7 @@ export function aufbau(
       dienstTokens: [TOKEN_ALT, TOKEN_NEU],
       akteurSchluessel: SCHLUESSEL,
       version: '0.1.0',
+      vertragsstand: STAND,
     },
     uhr: { jetzt: () => JETZT },
     log: {

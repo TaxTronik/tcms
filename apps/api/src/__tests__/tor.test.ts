@@ -13,6 +13,7 @@ import { registriereAlle } from '../routen/index';
 import type { Routen } from '../routen';
 import { Ausgelastet, Tor } from '../tor';
 import {
+  STAND,
   aufbau,
   bestaetigtSenden,
   bestaetigung,
@@ -41,6 +42,7 @@ const KONFIGURATION = {
   dienstTokens: [TOKEN_ALT],
   akteurSchluessel: SCHLUESSEL,
   version: '0.1.0',
+  vertragsstand: STAND,
 };
 const NIE = new AbortController().signal;
 /** Lässt alle bereits ausgelösten Fortsetzungen laufen. */

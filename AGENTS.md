@@ -139,7 +139,8 @@ für KI-Werkzeuge.
   `erzeugeDienst` (`dienst.ts`, alle Routen wie in Produktion), jti-Speicher
   (`jti.ts`), Konfiguration (`konfiguration.ts`), Start (`server.ts`),
   geordnetes Beenden (`beenden.ts`), Verbindungsgrenzen langsamer Clients
-  (`verbindung.ts`), Tor vor den mandantenübergreifenden Listen (`tor.ts`), Container-Healthcheck (`healthcheck.mjs`),
+  (`verbindung.ts`), Tor vor den mandantenübergreifenden Listen (`tor.ts`), Inhaltshash des
+  Vertrags für `/v1/health` (`vertragsstand.ts`), Container-Healthcheck (`healthcheck.mjs`),
   Bundle (`scripts/build.mjs`) und Laufzeitbaum (`scripts/laufzeit.mjs`) des
   Images `tcms-api`. Keine Fachregeln: Routen rufen `packages/service`. Tests
   ohne Netz über `app.request(...)`, dazu Socket- und DB-Tests; jede Antwort

@@ -267,8 +267,10 @@ nicht mit bekannten Standardpasswörtern. Danach prüft er mit `pruefeLaufzeitve
 Mandantenkontext setzt nur `mitTenant` aus `@tcms/db`; der Dienst nutzt `pg` direkt nur für
 `akteur_jti` und den Ping von `/v1/health` (ohne Tenant). `/v1/health` meldet `datenbank: "fehler"`
 auch, wenn der Pool der Fachanfragen blockiert ist (seit 60 s keine Antwort der Datenbank,
-`pruefeLaufzeitpool` aus `@tcms/db`); bloße Überlast meldet es nicht. `TCMS_DEMO_TODAY` wirkt im
-Dienst nicht.
+`pruefeLaufzeitpool` aus `@tcms/db`); bloße Überlast meldet es nicht. Dazu nennt es den
+`vertragsstand`: den Inhaltshash von `packages/contract/src` ohne Tests, den der Build bestimmt
+(`apps/api/src/vertragsstand.ts`). Die kanzleikonsole vergleicht ihn mit ihrer Kopie des Vertrags
+und sagt, welche Seite älter ist. `TCMS_DEMO_TODAY` wirkt im Dienst nicht.
 
 Start fehlgeschlagen heißt Exit 1 mit einer JSON-Zeile ohne Werte. Auf `SIGTERM` nimmt der Dienst
 keine Verbindungen mehr an, lässt laufende Anfragen höchstens 20 s zu Ende laufen und endet dann

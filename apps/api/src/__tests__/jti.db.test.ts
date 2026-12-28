@@ -19,7 +19,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Datenzugriff } from '../app';
 import { PgJti } from '../jti';
 import type { Routen } from '../routen';
-import { TENANT, aufbau, bestaetigtSenden, bestaetigung, json, senden } from './hilfen';
+import { STAND, TENANT, aufbau, bestaetigtSenden, bestaetigung, json, senden } from './hilfen';
 
 const AKTIV = process.env.DB_TESTS === '1';
 const APP_URL = process.env.DATABASE_URL;
@@ -183,7 +183,10 @@ describe.skipIf(!AKTIV)('PostgreSQL als Laufzeitrolle tcms_app', () => {
       const t = aufbau({ routen, daten: daten() });
       const { headers } = bestaetigung({ ziel: '/v1/health' });
       const r = await senden(t.app, { ziel: '/v1/health', headers });
-      expect(await json(r)).toEqual({ ok: true, daten: { version: '0.1.0', datenbank: 'ok' } });
+      expect(await json(r)).toEqual({
+        ok: true,
+        daten: { version: '0.1.0', vertragsstand: STAND, datenbank: 'ok' },
+      });
     });
   });
 });

@@ -15,6 +15,7 @@
 
 import { readFileSync } from 'node:fs';
 import type { Server } from 'node:http';
+import { fileURLToPath } from 'node:url';
 import { createAdaptorServer } from '@hono/node-server';
 import { mitTenant, pruefeLaufzeitpool, pruefeLaufzeitverbindung, TenantFehler } from '@tcms/db';
 import { erzeugeCodeSchluessel } from '@tcms/service';
@@ -25,9 +26,12 @@ import { PgJti, starteJtiAufraeumen } from './jti';
 import { KonfigurationsFehler, ladeKonfiguration } from './konfiguration';
 import { jsonLogger, type Logger } from './log';
 import { MAX_VERBINDUNGEN, SERVER_OPTIONEN } from './verbindung';
+import { vertragsstand } from './vertragsstand';
 
 /** Beim Bündeln gesetzt (TCMS-Version = Image-Tag); in der Entwicklung aus package.json. */
 declare const __TCMS_VERSION__: string | undefined;
+/** Beim Bündeln gesetzt; in der Entwicklung aus den Quellen des Vertrags. */
+declare const __TCMS_VERTRAGSSTAND__: string | undefined;
 
 function dienstVersion(): string {
   if (typeof __TCMS_VERSION__ === 'string') return __TCMS_VERSION__;
@@ -37,12 +41,18 @@ function dienstVersion(): string {
   return paket.version;
 }
 
+function dienstVertragsstand(): string {
+  if (typeof __TCMS_VERTRAGSSTAND__ === 'string') return __TCMS_VERTRAGSSTAND__;
+  return vertragsstand(fileURLToPath(new URL('../../../packages/contract/src', import.meta.url)));
+}
+
 let log: Logger = jsonLogger();
 
 async function starte() {
   const konfiguration = ladeKonfiguration(process.env);
   log = jsonLogger(undefined, undefined, konfiguration.logStufe);
   const version = dienstVersion();
+  const stand = dienstVertragsstand();
 
   // Fail closed: Superuser, BYPASSRLS oder Tabelleneigentum der Laufzeitrolle
   // (DATABASE_URL, dieselbe Variable wie oben geprüft) verhindern den Start.
@@ -70,6 +80,7 @@ async function starte() {
       dienstTokens: konfiguration.dienstTokens,
       akteurSchluessel: konfiguration.akteurSchluessel,
       version,
+      vertragsstand: stand,
     },
     // Echte Uhr; TCMS_DEMO_TODAY wirkt nie im Dienst (ADR §7).
     uhr: { jetzt: () => new Date() },
@@ -123,6 +134,7 @@ async function starte() {
     host: konfiguration.host,
     port: konfiguration.port,
     version,
+    vertragsstand: stand,
     schluessel: konfiguration.akteurSchluessel.size,
     tokens: konfiguration.dienstTokens.length,
     codeSchluessel: konfiguration.codeSchluessel.length,

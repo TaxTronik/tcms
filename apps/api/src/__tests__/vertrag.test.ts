@@ -8,7 +8,10 @@ import { pruefeAntwortGegenVertrag, VertragsVerletzung } from './vertrag';
 import { aufbau, bestaetigtSenden, json } from './hilfen';
 
 const health = ENDPUNKTE.health;
-const gut = { ok: true, daten: { version: '0.1.0', datenbank: 'ok' } };
+const gut = {
+  ok: true,
+  daten: { version: '0.1.0', vertragsstand: 'a'.repeat(64), datenbank: 'ok' },
+};
 
 describe('Vertragsprüfung der Antworten', () => {
   it('lässt eine vertragsgemäße Antwort durch', () => {
@@ -18,7 +21,7 @@ describe('Vertragsprüfung der Antworten', () => {
   it('erkennt ungeplante Felder, falsche Typen und falschen Status', () => {
     const extra = { ok: true, daten: { ...gut.daten, intern: 'x' } };
     expect(() => pruefeAntwortGegenVertrag(health, 200, extra, 'w')).toThrow(VertragsVerletzung);
-    const typ = { ok: true, daten: { version: 1, datenbank: 'ok' } };
+    const typ = { ok: true, daten: { ...gut.daten, version: 1 } };
     expect(() => pruefeAntwortGegenVertrag(health, 200, typ, 'w')).toThrow(/version: invalid_type/);
     expect(() => pruefeAntwortGegenVertrag(health, 201, gut, 'w')).toThrow(/Status 201 statt 200/);
   });

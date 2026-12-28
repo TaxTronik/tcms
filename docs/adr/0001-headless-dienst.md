@@ -496,7 +496,11 @@ Routentabelle weisen mehrdeutige Muster ab).
   Demo-Oberfläche, nie im Dienst.
 - Antwort-Header: `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`.
   Keine CORS-Freigaben.
-- `GET /v1/health`: nur Dienst-Token, liefert `{ ok, version, datenbank }`.
+- `GET /v1/health`: nur Dienst-Token, liefert `{ ok, version, datenbank }`, seit dem
+  28. Dezember 2026 dazu `vertragsstand`: SHA-256 über die Vertragsquellen ohne
+  Tests, vom Build bestimmt (`apps/api/src/vertragsstand.ts`). Damit erkennt die
+  kanzleikonsole einen Dienst mit anderem Vertrag und welche Seite älter ist; das
+  strenge Lesen der Antworten bleibt.
 
 **Endpunktregister (Stufe 2).** `packages/contract/src/endpunkte.ts` (`ENDPUNKTE`)
 führt jeden Endpunkt genau einmal: Name, Methode, Pfadmuster, `akteure`

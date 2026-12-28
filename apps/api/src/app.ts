@@ -83,6 +83,8 @@ export interface AppKonfiguration {
   /** Öffentliche Ed25519-Schlüssel je kid (`parseSchluesselListe`). */
   akteurSchluessel: ReadonlyMap<string, KeyObject>;
   version: string;
+  /** Inhaltshash des Vertrags (`vertragsstand.ts`), in `/v1/health` genannt. */
+  vertragsstand: string;
   /** Zeitlimit des DB-Pings im Health-Check, Standard 2000 ms. */
   healthZeitlimitMs?: number;
   /** Grenzen der mandantenübergreifenden Listen, Standard `TOR_GRENZEN`. */
@@ -149,6 +151,7 @@ export function baueRoutentabelle<Tx>(
   const tabelle = new RoutenTabelle<Tx>();
   tabelle.eintragenOhneAkteur(ENDPUNKTE.health, async () => ({
     version: deps.konfiguration.version,
+    vertragsstand: deps.konfiguration.vertragsstand,
     datenbank: await pingeDatenbank(deps.daten, zeitlimitMs, log),
   }));
   tabelle.eintragenAusRegister(ENDPUNKTE.ich, async ({ akteur }) => {

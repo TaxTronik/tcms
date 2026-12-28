@@ -9,8 +9,9 @@
 //   TCMS_VERSION=1.2.3 node scripts/build.mjs
 //
 // `TCMS_VERSION` (Image-Tag) landet als Version von `/v1/health` im Bundle;
-// ohne Variable gilt die Version aus package.json. esbuild läuft nur hier,
-// nie zur Laufzeit.
+// ohne Variable gilt die Version aus package.json. Der Vertragsstand derselben
+// Antwort ist der Inhaltshash der gebündelten Vertragsquellen
+// (`src/vertragsstand.ts`). esbuild läuft nur hier, nie zur Laufzeit.
 // =============================================================================
 
 import { builtinModules } from 'node:module';
@@ -18,6 +19,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
+import { vertragsstand } from '../src/vertragsstand.ts';
 
 const API = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = join(API, 'dist');
@@ -66,7 +68,12 @@ const ergebnis = await build({
   sourcemap: 'linked',
   sourcesContent: false,
   legalComments: 'none',
-  define: { __TCMS_VERSION__: JSON.stringify(version) },
+  define: {
+    __TCMS_VERSION__: JSON.stringify(version),
+    __TCMS_VERTRAGSSTAND__: JSON.stringify(
+      vertragsstand(join(API, '..', '..', 'packages', 'contract', 'src')),
+    ),
+  },
   plugins: [workspaceBuendeln],
   logLevel: 'warning',
 });

@@ -32,6 +32,7 @@ import type { Routen } from '../routen';
 import { registriereAlle } from '../routen/index';
 import { dienstKontext, systemKontext } from '../routen/kontext';
 import {
+  STAND,
   MANDANT,
   PERSON,
   SCHLUESSEL,
@@ -197,7 +198,12 @@ const KONTAKT: Akteur = {
 function dienstTabelle() {
   return baueRoutentabelle<Tx>(
     {
-      konfiguration: { dienstTokens: [TOKEN_ALT], akteurSchluessel: SCHLUESSEL, version: '0.1.0' },
+      konfiguration: {
+        dienstTokens: [TOKEN_ALT],
+        akteurSchluessel: SCHLUESSEL,
+        version: '0.1.0',
+        vertragsstand: STAND,
+      },
       daten: {
         mitTenant: async () => {
           throw new Error('kein Datenzugriff');

@@ -8,8 +8,11 @@
 // Rotation stehen altes und neues Token darin), ruft GET /v1/health auf
 // 127.0.0.1:$PORT (Standard 3200) und endet mit 0 genau dann, wenn der Dienst
 // mit 200, gültigem Umschlag und `datenbank: "ok"` antwortet, sonst mit 1.
-// Gibt nie Werte aus (kein Token, keine Antwort), höchstens einen festen Grund
-// auf stderr. Nur node:http, keine Abhängigkeiten; Antwort und Zeit begrenzt.
+// Auf stdout steht bei Erfolg nur `vertragsstand=<sha256>`: Docker bewahrt die
+// Ausgabe im Zustand des Containers auf, dort liest sie `taxtronik doctor` der
+// kanzleikonsole ohne Token. Sonst gibt er keine Werte aus (kein Token, keine
+// Antwort), höchstens einen festen Grund auf stderr. Nur node:http, keine
+// Abhängigkeiten; Antwort und Zeit begrenzt.
 // =============================================================================
 
 import { request } from 'node:http';
@@ -73,12 +76,14 @@ const anfrage = request(
         typeof daten.version !== 'string' ||
         daten.version.length < 1 ||
         daten.version.length > 100 ||
-        Object.keys(daten).length !== 2
+        typeof daten.vertragsstand !== 'string' ||
+        !/^[0-9a-f]{64}$/.test(daten.vertragsstand) ||
+        Object.keys(daten).length !== 3
       ) {
         ende(1, 'Health-Antwort ungültig');
       }
       if (daten.datenbank !== 'ok') ende(1, 'Datenbank nicht ok');
-      ende(0);
+      process.stdout.write(`vertragsstand=${daten.vertragsstand}\n`, () => ende(0));
     });
     antwort.on('error', () => ende(1, 'Antwort abgebrochen'));
   },

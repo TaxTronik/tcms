@@ -279,9 +279,13 @@ describe('Endpunktregister', () => {
 
   it('bildet health und ich mit eigenen strengen Schemas ab', () => {
     const health = ENDPUNKTE.health.antwortSchema;
-    expect(health.safeParse({ version: '1.2.3', datenbank: 'ok' }).success).toBe(true);
-    expect(health.safeParse({ version: '1.2.3', datenbank: 'ok', x: 1 }).success).toBe(false);
-    expect(health.safeParse({ version: '', datenbank: 'ok' }).success).toBe(false);
+    const gut = { version: '1.2.3', vertragsstand: '0f'.repeat(32), datenbank: 'ok' };
+    expect(health.safeParse(gut).success).toBe(true);
+    expect(health.safeParse({ ...gut, x: 1 }).success).toBe(false);
+    expect(health.safeParse({ ...gut, version: '' }).success).toBe(false);
+    for (const vertragsstand of [undefined, '', '0F'.repeat(32), '0f'.repeat(31)]) {
+      expect(health.safeParse({ ...gut, vertragsstand }).success).toBe(false);
+    }
     const ich = ENDPUNKTE.ich.antwortSchema;
     const kanzlei = {
       art: 'KANZLEI',
