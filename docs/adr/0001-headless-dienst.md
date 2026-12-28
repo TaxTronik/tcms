@@ -496,8 +496,8 @@ Routentabelle weisen mehrdeutige Muster ab).
   Demo-Oberfläche, nie im Dienst.
 - Antwort-Header: `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`.
   Keine CORS-Freigaben.
-- `GET /v1/health`: nur Dienst-Token, liefert `{ ok, version, datenbank }`, seit dem
-  28. Dezember 2026 dazu `vertragsstand`: SHA-256 über die Vertragsquellen ohne
+- `GET /v1/health`: nur Dienst-Token, liefert `{ ok, version, datenbank }` und seit
+  dem 28. Dezember 2026 `vertragsstand`: SHA-256 über die Vertragsquellen ohne
   Tests, vom Build bestimmt (`apps/api/src/vertragsstand.ts`). Damit erkennt die
   kanzleikonsole einen Dienst mit anderem Vertrag und welche Seite älter ist; das
   strenge Lesen der Antworten bleibt.
