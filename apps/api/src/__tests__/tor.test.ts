@@ -13,6 +13,7 @@ import { registriereAlle } from '../routen/index';
 import type { Routen } from '../routen';
 import { Ausgelastet, Tor } from '../tor';
 import {
+  DIENST_TOKENS,
   STAND,
   aufbau,
   bestaetigtSenden,
@@ -20,7 +21,6 @@ import {
   json,
   SCHLUESSEL,
   TEST_CODES,
-  TOKEN_ALT,
 } from './hilfen';
 
 /** Aufgaben, die laufen, bis der Test sie beendet. */
@@ -39,7 +39,7 @@ function werkbank() {
   return { laufend, aufgabe, beende: (name: string) => beende.get(name)!() };
 }
 const KONFIGURATION = {
-  dienstTokens: [TOKEN_ALT],
+  dienstTokens: DIENST_TOKENS,
   akteurSchluessel: SCHLUESSEL,
   version: '0.1.0',
   vertragsstand: STAND,

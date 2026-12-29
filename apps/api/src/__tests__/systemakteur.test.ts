@@ -32,13 +32,13 @@ import type { Routen } from '../routen';
 import { registriereAlle } from '../routen/index';
 import { dienstKontext, systemKontext } from '../routen/kontext';
 import {
+  DIENST_TOKENS,
   STAND,
   MANDANT,
   PERSON,
   SCHLUESSEL,
   SYSTEM_ID,
   TENANT,
-  TOKEN_ALT,
   aufbau,
   beispielParams,
   beispielPfad,
@@ -199,7 +199,7 @@ function dienstTabelle() {
   return baueRoutentabelle<Tx>(
     {
       konfiguration: {
-        dienstTokens: [TOKEN_ALT],
+        dienstTokens: DIENST_TOKENS,
         akteurSchluessel: SCHLUESSEL,
         version: '0.1.0',
         vertragsstand: STAND,

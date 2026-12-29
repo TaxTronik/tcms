@@ -10,6 +10,7 @@ import { z } from 'zod';
 import { SpeicherJti } from '../jti';
 import { RoutenTabelle, type Routen } from '../routen';
 import {
+  DIENST_TOKENS,
   STAND,
   JETZT_S,
   MANDANT,
@@ -25,6 +26,7 @@ import {
   bestaetigung,
   claims,
   json,
+  kanzleiSchluessel,
   mandantClaims,
   senden,
   systemClaims,
@@ -1034,8 +1036,8 @@ describe('Health', () => {
     });
     const haengt = routenAufbau({
       konfiguration: {
-        dienstTokens: [TOKEN_ALT],
-        akteurSchluessel: new Map([['kk-a', SCHLUESSEL_B.publicKey]]),
+        dienstTokens: DIENST_TOKENS,
+        akteurSchluessel: new Map([['kk-a', kanzleiSchluessel(SCHLUESSEL_B.publicKey)]]),
         version: '0.1.0',
         vertragsstand: STAND,
         healthZeitlimitMs: 50,

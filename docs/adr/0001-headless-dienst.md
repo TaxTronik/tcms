@@ -39,13 +39,14 @@ Kein Code in `apps/api` oder `apps/web` enthält Fachregeln; beide rufen
 
 Jede Anfrage an `/v1/*` (außer `GET /v1/health`) trägt zwei Nachweise. Fehlt
 einer oder ist er ungültig: `401` mit `{ ok: false, fehler: { code: 'NICHT_AUTHENTIFIZIERT' } }`,
-ohne Detail, welcher Teil scheiterte (Detail nur im Server-Log).
+ohne Detail, welcher Teil scheiterte (Detail nur im Server-Log). Beide gehören einem benannten
+Aufrufer, und jeder Schlüssel bestätigt nur seine Akteursarten (3.5).
 
 ### 3.1 Dienst-Token
 
 `Authorization: Bearer <token>`. Konfiguration `TCMS_SERVICE_TOKENS`: eine
-kommagetrennte Liste (mindestens ein Eintrag, jeder ≥ 32 Zeichen), damit eine
-Rotation mit Überlappung möglich ist. Vergleich in konstanter Zeit gegen jeden
+kommagetrennte Liste `<aufrufer>:<token>` (3.5; mindestens ein Eintrag, jedes
+Token ≥ 32 Zeichen), damit eine Rotation mit Überlappung möglich ist. Vergleich in konstanter Zeit gegen jeden
 Eintrag (SHA-256 beider Seiten, dann `timingSafeEqual`).
 
 ### 3.2 Akteursbestätigung
@@ -55,7 +56,8 @@ Ed25519, ausschließlich mit `node:crypto` erzeugt und geprüft.
 
 Header: `{ "alg": "EdDSA", "typ": "tcms-akteur+jwt", "kid": "<schlüssel-id>" }`.
 Andere `alg`/`typ` werden abgewiesen. `TCMS_ACTOR_PUBLIC_KEYS`: Liste
-`kid=<base64 SPKI-DER>` (kommagetrennt, mehrere Schlüssel für die Rotation).
+`<aufrufer>:<kid>:<Akteursarten>=<base64 SPKI-DER>` (3.5; kommagetrennt, mehrere
+Schlüssel für die Rotation).
 
 Payload (alle Felder Pflicht, wo nicht anders genannt; unbekannte Felder → abweisen):
 
@@ -78,10 +80,11 @@ Prüfreihenfolge im Dienst je Anfrage: Request-ID → Methode und Pfad bekannt
 (rohes Target, sonst `404`/`405`) → `Content-Length` vorab gegen die
 Body-Grenze (`413`, ohne zu lesen) → Dienst-Token (vor dem ersten Body-Byte:
 ohne gültiges Token puffert der Dienst nichts, die Verbindung wird
-geschlossen) → Body roh lesen mit gestreamter Grenze (`413`) →
+geschlossen; Endpunkte ohne Bestätigung nur für zugelassene Aufrufer, 3.5) → Body roh lesen mit gestreamter Grenze (`413`) →
 Akteursbestätigung: Größe (≤ 4 KiB) → Struktur → `kid` bekannt → Signatur →
 Claims (zod, strikt) → Zeitfenster → `req` gegen die tatsächliche Anfrage
-(Hash des rohen Bodys) → `jti` einmalig → Akteursart der Route und
+(Hash des rohen Bodys) → Aufrufer und Akteursart des Schlüssels (3.5) → `jti`
+einmalig → Akteursart der Route und
 Mandantenbindung (3.3, 3.4). Erst danach wird der Body geparst.
 Mandantenübergreifende Listen warten zuletzt, nach allen Prüfungen und vor ihrer
 Transaktion, am Tor (Abschnitt 4).
@@ -155,6 +158,57 @@ Schichten, jede für sich getestet über alle Einträge des Endpunktregisters:
 Im Audit ist ein Systemakteur erkennbar: `actorName` beginnt mit `System: `,
 `detail.systemakteur` ist `true` (diesen Schlüssel setzt nur `mitAudit`);
 beides liegt im Hash der Kette. Logs nennen `akteurArt`.
+
+### 3.5 Aufrufer: Token, Schlüssel und Akteursarten gehören zusammen
+
+Ergänzt am 29. Dezember 2026; Form und Fehlercode sind eine Festlegung der
+Umsetzung und vom Produktverantwortlichen noch zu bestätigen. Anlass: Die
+kanzleikonsole läuft künftig als zwei Prozesse, Kanzlei und Portal. Das Portal ist
+aus dem Internet erreichbar. Wer es übernimmt, hat dessen Dienst-Token und
+privaten Schlüssel, darf damit aber keine Kanzleiperson und keinen Systemakteur
+bestätigen können.
+
+Ein **Aufrufer** ist ein benannter Prozess der kanzleikonsole (`[a-z][a-z0-9-]*`,
+höchstens 32 Zeichen, z. B. `kanzlei` und `portal`). Der Betreiber ordnet ihm
+Tokens, Schlüssel und Akteursarten zu:
+
+```
+TCMS_SERVICE_TOKENS=kanzlei:<token>,portal:<token>
+TCMS_ACTOR_PUBLIC_KEYS=kanzlei:<kid>:KANZLEI+SYSTEM=<SPKI>,portal:<kid>:MANDANT=<SPKI>
+```
+
+Geprüft beim Start; jeder Verstoß verhindert ihn, und es gibt keine Vorgabe:
+
+- Jeder Eintrag nennt seinen Aufrufer, jeder Schlüssel mindestens eine bekannte
+  Akteursart. Ein Eintrag in der früheren Form (`kid=…`, Token ohne Aufrufer) gilt
+  nicht als „alles erlaubt“, sondern als Fehler.
+- `MANDANT` steht nur allein. Ein Schlüssel, der Mandantenkontakte bestätigt,
+  bestätigt nie eine andere Art, auch nicht durch einen Fehler des Betreibers.
+- Alle Schlüssel eines Aufrufers tragen dieselben Arten (Rotation ändert nichts).
+- Jeder Aufrufer hat mindestens ein Token und einen Schlüssel; Tokens, kid und
+  Schlüssel sind über alle Aufrufer eindeutig.
+
+Geprüft je Anfrage, nach Signatur, Claims, Zeitfenster und `req`, vor der `jti` und
+damit vor jeder Wirkung: Der Schlüssel gehört demselben Aufrufer wie das
+Dienst-Token, und `knd` ist eine seiner Arten. Das Token des Portals taugt also
+nicht zusammen mit einem anderen Schlüssel und umgekehrt. Endpunkte ohne
+Akteursbestätigung (`/v1/health`) stehen nur Aufrufern offen, deren Schlüssel
+`KANZLEI` oder `SYSTEM` bestätigen darf (`ARTEN_OHNE_BESTAETIGUNG`); das prüft der
+Dienst gleich nach dem Token, vor dem ersten Body-Byte.
+
+Antwort: `403` mit `{ code: 'ZUGANG_NICHT_ZUGELASSEN' }`, ohne `grund`. Ein eigener
+Code, weil hier weder ein Recht der Person fehlt (`NICHT_BERECHTIGT`) noch ein
+Nachweis ungültig ist (`401`): Es ist ein Einrichtungsfehler oder Missbrauch. Er
+verrät nichts, denn er setzt ein gültiges Token und, außer bei `/v1/health`, eine
+gültige Signatur voraus. Im Log steht die Anfrage als Warnung mit `aufrufer`,
+`kid`, `akteurArt`, `akteurId`, `tenantId` und dem Grund `SCHLUESSEL_AUFRUFER`,
+`SCHLUESSEL_AKTEURSART` oder `NICHT_FUER_AUFRUFER`. Das Startprotokoll nennt die
+Aufrufer mit ihren Arten.
+
+Grenze: Ein übernommenes Portal kann weiterhin Mandantenkontakte jedes Tenants und
+Mandanten bestätigen, denn der Dienst kennt deren Anmeldung nicht. Er lässt für sie
+nur Portal-Endpunkte zu (3.3); was ein Kontakt dort darf, richtet sich nach seiner
+Rolle (`MandantKontaktRolle`, 3.4).
 
 ## 4. Mandantentrennung in der Datenbank
 
@@ -496,7 +550,7 @@ Routentabelle weisen mehrdeutige Muster ab).
   Demo-Oberfläche, nie im Dienst.
 - Antwort-Header: `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`.
   Keine CORS-Freigaben.
-- `GET /v1/health`: nur Dienst-Token, liefert `{ ok, version, datenbank }` und seit
+- `GET /v1/health`: nur Dienst-Token (nicht das des Portals, 3.5), liefert `{ ok, version, datenbank }` und seit
   dem 28. Dezember 2026 `vertragsstand`: SHA-256 über die Vertragsquellen ohne
   Tests, vom Build bestimmt (`apps/api/src/vertragsstand.ts`). Damit erkennt die
   kanzleikonsole einen Dienst mit anderem Vertrag und welche Seite älter ist; das
@@ -625,7 +679,8 @@ ersetzen das Review nicht:
   Workspace-Kopien (Seeds, Demo) oder eine `.env` im Baum liegen. Das Image
   enthält weder pnpm, npm, Corepack noch Yarn, läuft als UID/GID 10001 mit
   schreibgeschützten Dateien (Root-Dateisystem schreibgeschützt möglich), lauscht
-  auf 3200 und bringt `node /app/healthcheck.mjs` mit (Token aus der Umgebung,
+  auf 3200 und bringt `node /app/healthcheck.mjs` mit (Token eines Aufrufers mit
+  `KANZLEI` oder `SYSTEM` aus der Umgebung, dazu `TCMS_ACTOR_PUBLIC_KEYS`, 3.5;
   Exit 0/1, keine Werte). `TCMS_VERSION` (Image-Tag) ist die Version von
   `/v1/health`. Der Start bricht bei ungültiger Konfiguration oder unsicherer
   Laufzeitverbindung (`pruefeLaufzeitverbindung`) ab und nennt keine Werte;
@@ -699,7 +754,7 @@ Schlüssels (`codeSchluesselId`), nie der Schlüssel.
 - **Format:** kommagetrennte Liste (Leerraum um die Kommas wird entfernt); je
   Eintrag 32–512 Zeichen aus `A-Z a-z 0-9 - . _ ~ + /`, `=` nur am Ende,
   mindestens 8 verschiedene Zeichen, kein Platzhalter, keine Dubletten, kein
-  Eintrag gleich einem Eintrag von `TCMS_SERVICE_TOKENS`. Der Eintrag wirkt als
+  Eintrag gleich einem Token aus `TCMS_SERVICE_TOKENS`. Der Eintrag wirkt als
   UTF-8-Zeichenkette (nicht base64-dekodiert); anders kodiert ist es ein anderer
   Schlüssel. Der erste Eintrag signiert neue Codes, alle prüfen.
 - **Erzeugung:** je Eintrag 32 Zufallsbytes, z. B. `openssl rand -base64 32`

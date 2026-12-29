@@ -243,22 +243,32 @@ Seiten denselben Code nutzen.
 
 Reihenfolge je Anfrage (ADR 0001 §3.2): Methode und Pfad bekannt (sonst `404`/`405`) →
 `Content-Length` vorab (`413`) → Dienst-Token → Body lesen mit gestreamter Grenze von 256 KiB
-(`413`) → Akteursbestätigung → `jti` einmalig → Mandantenbindung → erst dann Query und JSON. Ohne
+(`413`) → Akteursbestätigung samt Aufrufer und Akteursart des Schlüssels → `jti` einmalig →
+Mandantenbindung → erst dann Query und JSON. Ohne
 gültiges Dienst-Token liest der Dienst kein Body-Byte und schließt die Verbindung.
 
 ```bash
-pnpm akteur:schluessel                 # Schlüsselpaar für die Akteursbestätigung (schreibt nichts)
+# Schlüsselpaare für die Akteursbestätigung (schreibt nichts):
+pnpm akteur:schluessel --aufrufer kanzlei --arten KANZLEI+SYSTEM
+pnpm akteur:schluessel --aufrufer portal --arten MANDANT
 pnpm api                               # Dienst auf HOST:PORT, Standard 0.0.0.0:3200
 ```
 
 | Variable                 | Inhalt                                                                                                                                                             |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `TCMS_SERVICE_TOKENS`    | Dienst-Tokens, kommagetrennt, je ≥ 32 Zeichen (z. B. `openssl rand -base64 48`)                                                                                    |
+| `TCMS_SERVICE_TOKENS`    | Dienst-Tokens `<aufrufer>:<token>`, kommagetrennt, Token je ≥ 32 Zeichen (z. B. `openssl rand -base64 48`)                                                         |
 | `TCMS_CODE_SCHLUESSEL`   | Schlüssel der Bestätigungscodes (HMAC-SHA-256), kommagetrennt, Regeln wie die Tokens, nie gleich einem Token; der erste signiert (z. B. `openssl rand -base64 32`) |
-| `TCMS_ACTOR_PUBLIC_KEYS` | `kid=<base64 SPKI-DER>`, kommagetrennt, nur Ed25519 (Ausgabe von `pnpm akteur:schluessel`)                                                                         |
+| `TCMS_ACTOR_PUBLIC_KEYS` | `<aufrufer>:<kid>:<Akteursarten>=<base64 SPKI-DER>`, kommagetrennt, nur Ed25519 (Ausgabe von `pnpm akteur:schluessel`)                                             |
 | `DATABASE_URL`           | Laufzeitrolle `tcms_app`; Start verweigert bei Superuser, BYPASSRLS oder Tabelleneigentum                                                                          |
 | `HOST`, `PORT`           | Bindung, Standard `0.0.0.0` und `3200`; nur im internen Netz erreichbar machen                                                                                     |
 | `TCMS_LOG_LEVEL`         | optional `info` (Standard), `warn` oder `error`; andere Werte verhindern den Start                                                                                 |
+
+**Aufrufer** (ADR 0001 §3.5): Jeder Prozess der kanzleikonsole hat einen Namen, ein eigenes Token und
+einen eigenen Schlüssel; der Schlüssel bestätigt nur die Akteursarten in seinem Eintrag. Der Schlüssel
+des Portals trägt `MANDANT` (nur allein erlaubt), der der Kanzleiprozesse `KANZLEI+SYSTEM`. Passen Token,
+Schlüssel und Akteursart nicht zusammen, antwortet der Dienst `403 ZUGANG_NICHT_ZUGELASSEN` und
+schreibt eine Warnung mit dem Grund ins Log. Ein Eintrag ohne Aufrufer oder Akteursarten verhindert den
+Start. `/v1/health` steht dem Portal nicht offen.
 
 Der Dienst prüft die Konfiguration beim Start und startet nicht bei fehlenden Werten, Platzhaltern
 (`.env.example`), doppelten Einträgen oder anderen Schlüsseltypen; mit `NODE_ENV=production` auch
@@ -296,9 +306,9 @@ speisen.
 
 **Rotation mit Überlappung**
 
-- Dienst-Token: neuen Token an `TCMS_SERVICE_TOKENS` anhängen und Dienst neu starten, kanzleikonsole
+- Dienst-Token: neuen Token desselben Aufrufers an `TCMS_SERVICE_TOKENS` anhängen und Dienst neu starten, kanzleikonsole
   auf den neuen Token umstellen, alten Token entfernen und Dienst erneut starten.
-- Schlüssel: `pnpm akteur:schluessel`, öffentliche Zeile an `TCMS_ACTOR_PUBLIC_KEYS` anhängen und
+- Schlüssel: `pnpm akteur:schluessel` mit Aufrufer und Akteursarten wie bisher, öffentliche Zeile an `TCMS_ACTOR_PUBLIC_KEYS` anhängen und
   Dienst neu starten, kanzleikonsole mit neuem `kid` und privatem Schlüssel signieren lassen, nach
   mindestens 120 s (höchste Lebensdauer einer Bestätigung) den alten Eintrag entfernen.
 - Code-Schlüssel (Hinweis H5 aus RT4): neuen Schlüssel **vorn** in `TCMS_CODE_SCHLUESSEL` einfügen

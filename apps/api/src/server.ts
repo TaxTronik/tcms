@@ -22,6 +22,7 @@ import { erzeugeCodeSchluessel } from '@tcms/service';
 import pg from 'pg';
 import { geordnetBeenden } from './beenden';
 import { erzeugeDienst } from './dienst';
+import { beschreibeAufrufer } from './dienst-token';
 import { PgJti, starteJtiAufraeumen } from './jti';
 import { KonfigurationsFehler, ladeKonfiguration } from './konfiguration';
 import { jsonLogger, type Logger } from './log';
@@ -137,6 +138,7 @@ async function starte() {
     vertragsstand: stand,
     schluessel: konfiguration.akteurSchluessel.size,
     tokens: konfiguration.dienstTokens.length,
+    aufrufer: beschreibeAufrufer(konfiguration.akteurSchluessel.values()),
     codeSchluessel: konfiguration.codeSchluessel.length,
   });
 }

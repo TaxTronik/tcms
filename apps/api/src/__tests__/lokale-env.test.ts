@@ -93,8 +93,8 @@ describe('pnpm env:lokal', { timeout: 30_000 }, () => {
       .toString('base64');
     const k = ladeKonfiguration({
       ...e,
-      TCMS_SERVICE_TOKENS: randomBytes(32).toString('base64url'),
-      TCMS_ACTOR_PUBLIC_KEYS: `kk-lokal=${spki}`,
+      TCMS_SERVICE_TOKENS: `lokal:${randomBytes(32).toString('base64url')}`,
+      TCMS_ACTOR_PUBLIC_KEYS: `lokal:kk-lokal:KANZLEI=${spki}`,
     });
     expect(k.codeSchluessel).toEqual([e['TCMS_CODE_SCHLUESSEL']]);
     // Alles andere aus der Vorlage bleibt Zeile für Zeile erhalten.
@@ -156,7 +156,7 @@ describe('pnpm env:lokal', { timeout: 30_000 }, () => {
     const token = randomBytes(32).toString('base64url');
     for (const inhalt of [
       'TCMS_CODE_SCHLUESSEL=zu-kurz-und-selbst-gesetzt\n',
-      `TCMS_SERVICE_TOKENS=${token}\nTCMS_CODE_SCHLUESSEL=${token}\n`,
+      `TCMS_SERVICE_TOKENS=lokal:${token}\nTCMS_CODE_SCHLUESSEL=${token}\n`,
       `TCMS_CODE_SCHLUESSEL=${token}\nTCMS_CODE_SCHLUESSEL=${token}x\n`,
       'SESSION_SECRET=abababababababababababababababababab\n',
     ]) {

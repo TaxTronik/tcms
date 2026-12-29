@@ -131,7 +131,7 @@ const AUSNAHMEN: Record<string, { regeln: Partial<Record<Regel, number>>; begrue
     begruendung: 'Laden des Endpunktregisters (eigene Texte), ohne Datenbank.',
   },
   'packages/contract/src/__tests__/signatur.test.ts': {
-    regeln: { 'text-matcher': 20 },
+    regeln: { 'text-matcher': 23 },
     begruendung: 'Signieren und Prüfen der Akteursbestätigung (node:crypto), ohne Datenbank.',
   },
   'packages/db/src/__tests__/storage.test.ts': {

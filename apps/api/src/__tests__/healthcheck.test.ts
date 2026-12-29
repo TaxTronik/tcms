@@ -49,8 +49,12 @@ const json =
     res.writeHead(status, { 'content-type': 'application/json' });
     res.end(JSON.stringify(body));
   };
+const PORTAL = randomBytes(32).toString('base64url');
+const KANZLEI_SCHLUESSEL = 'kanzlei:kk-a:KANZLEI+SYSTEM=MCow';
+const PORTAL_SCHLUESSEL = 'portal:kk-p:MANDANT=MCow';
 const env = (port: number, extra: Record<string, string> = {}) => ({
-  TCMS_SERVICE_TOKENS: `${TOKEN},${ZWEITES}`,
+  TCMS_SERVICE_TOKENS: `kanzlei:${TOKEN},kanzlei:${ZWEITES}`,
+  TCMS_ACTOR_PUBLIC_KEYS: KANZLEI_SCHLUESSEL,
   PORT: String(port),
   ...extra,
 });
@@ -69,6 +73,34 @@ describe('healthcheck.mjs', () => {
     // Nur der Vertragsstand: `taxtronik doctor` liest ihn aus dem Zustand des Containers.
     expect(r.ausgabe).toBe(`vertragsstand=${STAND}\n`);
     expect(t.anfragen).toEqual([{ methode: 'GET', pfad: '/v1/health', auth: `Bearer ${TOKEN}` }]);
+  });
+
+  it('nimmt nie das Token des Portals: Der Endpunkt steht ihm nicht offen (ADR §3.5)', async () => {
+    const t = await testserver(
+      json(200, { ok: true, daten: { version: '1', vertragsstand: STAND, datenbank: 'ok' } }),
+    );
+    const schluessel = `${PORTAL_SCHLUESSEL}, ${KANZLEI_SCHLUESSEL}`;
+    for (const arten of [schluessel, schluessel.replace('KANZLEI+SYSTEM', 'SYSTEM')]) {
+      const r = await pruefe(
+        env(t.port, {
+          TCMS_SERVICE_TOKENS: `portal:${PORTAL}, kanzlei:${TOKEN}`,
+          TCMS_ACTOR_PUBLIC_KEYS: arten,
+        }),
+      );
+      expect(r.code).toBe(0);
+    }
+    expect(t.anfragen.map((a) => a.auth)).toEqual([`Bearer ${TOKEN}`, `Bearer ${TOKEN}`]);
+    const nurPortal = await pruefe(
+      env(t.port, {
+        TCMS_SERVICE_TOKENS: `portal:${PORTAL}`,
+        TCMS_ACTOR_PUBLIC_KEYS: PORTAL_SCHLUESSEL,
+      }),
+    );
+    expect(nurPortal).toEqual({
+      code: 1,
+      ausgabe: 'tcms-healthcheck: kein Dienst-Token mit Zugang konfiguriert\n',
+    });
+    expect(t.anfragen).toHaveLength(2);
   });
 
   it('nutzt 127.0.0.1, wenn der Dienst auf 0.0.0.0 lauscht', async () => {
@@ -126,7 +158,7 @@ describe('healthcheck.mjs', () => {
 
   it('meldet ungesund ohne Token, mit ungültigem Port und ohne Dienst', async () => {
     expect((await pruefe({ PORT: '3200' })).code).toBe(1);
-    expect((await pruefe({ TCMS_SERVICE_TOKENS: TOKEN, PORT: '99999' })).code).toBe(1);
+    expect((await pruefe({ ...env(1), PORT: '99999' })).code).toBe(1);
     const t = await testserver(json(200, {}));
     const frei = t.port;
     server.splice(0).forEach((s) => s.close());

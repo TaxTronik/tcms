@@ -5,19 +5,26 @@
 // Profil bzw. Grundlisten wirklich gelten – nicht die des Tax-CMS. Das Verhalten
 // des Tax-CMS-Profils prüft `signatur.test.ts` unverändert.
 
-import { generateKeyPairSync, type KeyObject } from 'node:crypto';
+import { generateKeyPairSync } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { AKTEUR_MAX_BYTES, AKTEUR_MAX_VORLAUF_S, AKTEUR_TYP, AkteurClaimsSchema } from '../akteur';
+import {
+  AKTEUR_ARTEN,
+  AKTEUR_MAX_BYTES,
+  AKTEUR_MAX_VORLAUF_S,
+  AKTEUR_TYP,
+  AkteurClaimsSchema,
+} from '../akteur';
 import {
   AnfrageBindungSchema,
   akteurProfil,
   bodySha256,
+  parseSchluesselListe,
   pruefeMitProfil,
   signiereMitProfil,
   type AkteurProfilAngaben,
-  type PruefGrund,
+  type AkteurSchluesselListe,
 } from '../akteur-jws';
 import {
   DienstFehlerBasis,
@@ -33,13 +40,16 @@ const JETZT_S = JETZT.getTime() / 1000;
 const PFAD = '/v1/probe/1?x=1';
 const BODY = new TextEncoder().encode('{"a":1}');
 const schluessel = generateKeyPairSync('ed25519');
-const SCHLUESSEL = new Map<string, KeyObject>([['kk-a', schluessel.publicKey]]);
+const SCHLUESSEL: AkteurSchluesselListe = new Map([
+  ['kk-a', { aufrufer: 'probe', arten: ['EINS'], schluessel: schluessel.publicKey }],
+]);
 
 const ProbeClaimsSchema = z
   .object({
     iss: z.literal('probe'),
     iat: z.number().int().positive(),
     exp: z.number().int().positive(),
+    knd: z.enum(['EINS', 'ZWEI']),
     sub: z.string().max(4000),
     req: AnfrageBindungSchema,
   })
@@ -49,6 +59,8 @@ type ProbeClaims = z.infer<typeof ProbeClaimsSchema>;
 const ANGABEN: AkteurProfilAngaben<ProbeClaims> = {
   typ: 'probe-akteur+jwt',
   claimsSchema: ProbeClaimsSchema,
+  arten: ['EINS', 'ZWEI'],
+  artenNurAllein: ['ZWEI'],
   maxBytes: 1024,
   maxVorlaufS: 5,
 };
@@ -59,6 +71,7 @@ function claims(over: Partial<ProbeClaims> = {}): ProbeClaims {
     iss: 'probe',
     iat: JETZT_S - 5,
     exp: JETZT_S + 55,
+    knd: 'EINS',
     sub: 'p-1',
     req: { m: 'POST', p: PFAD, b: bodySha256(BODY) },
     ...over,
@@ -71,6 +84,7 @@ function signiere(c = claims(), profil = PROBE): string {
 
 const OPTS = {
   schluessel: SCHLUESSEL,
+  aufrufer: 'probe',
   jetzt: JETZT,
   anfrage: { methode: 'POST', pfad: PFAD, bodySha256: bodySha256(BODY) },
 };
@@ -79,7 +93,7 @@ function pruefe(t: string, profil = PROBE) {
   return pruefeMitProfil(profil, t, OPTS);
 }
 
-function grund(t: string, profil = PROBE): PruefGrund {
+function grund(t: string, profil = PROBE): string {
   const e = pruefe(t, profil);
   if (e.ok) throw new Error('Token wurde akzeptiert');
   return e.grund;
@@ -155,6 +169,21 @@ describe('akteurProfil', () => {
     expect(e.message).toBe('Akteursprofil: claimsSchema ist kein zod-Schema');
   });
 
+  it('weist leere, doppelte und falsch geschriebene Akteursarten ab', () => {
+    const mit = (arten: string[], artenNurAllein: string[] = []) =>
+      fehlerVon(() =>
+        akteurProfil({ ...ANGABEN, arten, artenNurAllein } as unknown as typeof ANGABEN),
+      ).message;
+    for (const arten of [[], ['eins'], ['EINS', 'A+B'], ['EINS', '']]) {
+      expect(mit(arten), arten.join()).toBe(
+        'Akteursprofil: arten leer oder nicht in Großbuchstaben',
+      );
+    }
+    const doppelt = 'Akteursprofil: arten doppelt oder artenNurAllein unbekannt';
+    expect(mit(['EINS', 'EINS'])).toBe(doppelt);
+    expect(mit(['EINS'], ['ZWEI'])).toBe(doppelt);
+  });
+
   it('das Profil des Tax-CMS trägt dessen Konstanten', () => {
     expect([
       TCMS_AKTEUR_PROFIL.typ,
@@ -162,6 +191,8 @@ describe('akteurProfil', () => {
       TCMS_AKTEUR_PROFIL.maxVorlaufS,
       TCMS_AKTEUR_PROFIL.claimsSchema,
     ]).toEqual([AKTEUR_TYP, AKTEUR_MAX_BYTES, AKTEUR_MAX_VORLAUF_S, AkteurClaimsSchema]);
+    expect(TCMS_AKTEUR_PROFIL.arten).toEqual(AKTEUR_ARTEN);
+    expect(TCMS_AKTEUR_PROFIL.artenNurAllein).toEqual(['MANDANT']);
   });
 });
 
@@ -219,6 +250,21 @@ describe('signiereMitProfil und pruefeMitProfil', () => {
     const krumm = akteurProfil({ ...ANGABEN, maxBytes: 1000 });
     const f = fehlerVon(() => signiere(gross, krumm));
     expect(f.message).toBe('Akteursbestätigung: größer als 1000 Bytes');
+  });
+
+  it('liest die Schlüsselliste mit den Arten des Profils', () => {
+    const spki = schluessel.publicKey.export({ format: 'der', type: 'spki' }).toString('base64');
+    const lies = (arten: string) => parseSchluesselListe(PROBE, `probe:kk-a:${arten}=${spki}`);
+    expect(lies('ZWEI').get('kk-a')!.arten).toEqual(['ZWEI']);
+    const unbekannt = fehlerVon(() => lies('KANZLEI'));
+    expect(unbekannt.message).toMatch(/unbekannte Akteursarten/);
+    const gemischt = fehlerVon(() => lies('EINS+ZWEI'));
+    expect(gemischt.message).toMatch(/ZWEI darf nur allein stehen/);
+    const opts = { ...OPTS, schluessel: lies('ZWEI') };
+    expect(pruefeMitProfil(PROBE, signiere(claims({ knd: 'ZWEI' })), opts).ok).toBe(true);
+    expect(pruefeMitProfil(PROBE, signiere(), opts)).toMatchObject({
+      grund: 'SCHLUESSEL_AKTEURSART',
+    });
   });
 
   it('gilt maxVorlaufS des Profils', () => {

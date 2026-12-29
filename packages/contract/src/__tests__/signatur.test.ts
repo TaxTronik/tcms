@@ -1,14 +1,17 @@
 import { createHmac, generateKeyPairSync, sign, type KeyObject } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { AKTEUR_TYP, akteurAusClaims, type AkteurClaims } from '../akteur';
+import { AKTEUR_ARTEN, AKTEUR_TYP, akteurAusClaims, type AkteurClaims } from '../akteur';
 import {
   bodySha256,
   parsePrivatenSchluessel,
   parseSchluesselListe,
   pruefeAkteur,
   signiereAkteur,
+  TCMS_AKTEUR_PROFIL,
+  type AkteurSchluesselListe,
   type AnfrageMerkmale,
   type PruefGrund,
+  type ZugangGrund,
 } from '../signatur';
 
 // Feste Testwerte; Schlüssel werden je Lauf frisch erzeugt (keine echten Werte).
@@ -27,9 +30,12 @@ const b = generateKeyPairSync('ed25519');
 const RSA = generateKeyPairSync('rsa', { modulusLength: 2048 });
 const EC = generateKeyPairSync('ec', { namedCurve: 'P-256' });
 const X25519 = generateKeyPairSync('x25519');
-const SCHLUESSEL = new Map<string, KeyObject>([
-  ['kk-a', a.publicKey],
-  ['kk-b', b.publicKey],
+const portal = generateKeyPairSync('ed25519');
+const KANZLEI = { aufrufer: 'kanzlei', arten: ['KANZLEI', 'SYSTEM'] };
+const SCHLUESSEL: AkteurSchluesselListe = new Map([
+  ['kk-a', { ...KANZLEI, schluessel: a.publicKey }],
+  ['kk-b', { ...KANZLEI, schluessel: b.publicKey }],
+  ['kk-portal', { aufrufer: 'portal', arten: ['MANDANT'], schluessel: portal.publicKey }],
 ]);
 
 function anfrage(over: Partial<AnfrageMerkmale> = {}): AnfrageMerkmale {
@@ -58,11 +64,20 @@ function token(c: AkteurClaims = claims(), kid = 'kk-a', key: KeyObject = a.priv
   return signiereAkteur(c, { kid, privateKey: key });
 }
 
-function pruefe(t: string, over: Partial<AnfrageMerkmale> = {}, jetzt: Date = JETZT) {
-  return pruefeAkteur(t, { schluessel: SCHLUESSEL, jetzt, anfrage: anfrage(over) });
+function pruefe(
+  t: string,
+  over: Partial<AnfrageMerkmale> = {},
+  jetzt: Date = JETZT,
+  aufrufer = 'kanzlei',
+) {
+  return pruefeAkteur(t, { schluessel: SCHLUESSEL, aufrufer, jetzt, anfrage: anfrage(over) });
 }
 
-function grund(t: string, over: Partial<AnfrageMerkmale> = {}, jetzt: Date = JETZT): PruefGrund {
+function grund(
+  t: string,
+  over: Partial<AnfrageMerkmale> = {},
+  jetzt: Date = JETZT,
+): PruefGrund | ZugangGrund {
   const e = pruefe(t, over, jetzt);
   if (e.ok) throw new Error('Token wurde akzeptiert');
   return e.grund;
@@ -106,7 +121,8 @@ describe('pruefeAkteur – gültige Bestätigungen', () => {
       cli: { id: MANDANT, bt: false, hb: false },
     });
     delete c.rol;
-    expect(pruefe(token(c)).ok).toBe(true);
+    const t = token(c, 'kk-portal', portal.privateKey);
+    expect(pruefe(t, {}, JETZT, 'portal').ok).toBe(true);
   });
 
   it('akzeptiert beide Schlüssel während der Rotation', () => {
@@ -279,9 +295,10 @@ describe('pruefeAkteur – Header', () => {
   it('weist einen Schlüssel ab, der kein öffentlicher Ed25519-Schlüssel ist', () => {
     const rsa = RSA;
     const t = token();
-    const opts = { jetzt: JETZT, anfrage: anfrage() };
+    const opts = { aufrufer: 'kanzlei', jetzt: JETZT, anfrage: anfrage() };
     for (const k of [rsa.publicKey, a.privateKey]) {
-      const e = pruefeAkteur(t, { ...opts, schluessel: new Map([['kk-a', k]]) });
+      const liste = new Map([['kk-a', { ...KANZLEI, schluessel: k }]]);
+      const e = pruefeAkteur(t, { ...opts, schluessel: liste });
       expect(e).toEqual({ ok: false, grund: 'SCHLUESSEL_TYP' });
     }
   });
@@ -417,7 +434,9 @@ describe('pruefeAkteur – Payload und Claims', () => {
     const mitBt = { ...basis, cli: { id: MANDANT, bt: true, hb: false } };
     expect(grund(roh(HEADER, JSON.stringify(mitBt)))).toBe('CLAIMS');
     const gueltig = { ...basis, cli: { id: MANDANT, bt: false, hb: false } };
-    expect(pruefe(roh(HEADER, JSON.stringify(gueltig))).ok).toBe(true);
+    const kopf = header({ alg: 'EdDSA', typ: AKTEUR_TYP, kid: 'kk-portal' });
+    const t = roh(kopf, JSON.stringify(gueltig), portal.privateKey);
+    expect(pruefe(t, {}, JETZT, 'portal').ok).toBe(true);
   });
 
   it('akzeptiert SYSTEM nur ohne rol und cli (keine verdeckte Person, kein Mandantenpfad)', () => {
@@ -543,6 +562,7 @@ describe('pruefeAkteur – Zeitfenster', () => {
     for (const jetzt of [new Date(Number.NaN), undefined, null, JETZT.getTime()]) {
       const e = pruefeAkteur(token(), {
         schluessel: SCHLUESSEL,
+        aufrufer: 'kanzlei',
         jetzt: jetzt as unknown as Date,
         anfrage: anfrage(),
       });
@@ -581,6 +601,68 @@ describe('pruefeAkteur – Anfragebindung', () => {
   });
 });
 
+describe('pruefeAkteur – Schlüsselbindung (ADR §3.5)', () => {
+  const ohneRol = (over: Partial<AkteurClaims>) => {
+    const c = claims(over);
+    delete c.rol;
+    if (c.knd === 'SYSTEM') delete c.cli;
+    return c;
+  };
+  const JE_ART: Record<(typeof AKTEUR_ARTEN)[number], AkteurClaims> = {
+    KANZLEI: claims(),
+    MANDANT: ohneRol({ knd: 'MANDANT', cli: { id: MANDANT, bt: false, hb: false } }),
+    SYSTEM: ohneRol({ knd: 'SYSTEM' }),
+  };
+  const JE_KID = {
+    'kk-a': { aufrufer: 'kanzlei', privat: a.privateKey, arten: ['KANZLEI', 'SYSTEM'] },
+    'kk-portal': { aufrufer: 'portal', privat: portal.privateKey, arten: ['MANDANT'] },
+  };
+
+  for (const [kid, k] of Object.entries(JE_KID)) {
+    for (const art of AKTEUR_ARTEN) {
+      const erlaubt = k.arten.includes(art);
+      it(`${kid} bestätigt ${art}: ${erlaubt ? 'zugelassen' : 'abgewiesen'}`, () => {
+        const c = JE_ART[art];
+        const e = pruefe(token(c, kid, k.privat), {}, JETZT, k.aufrufer);
+        expect(e).toEqual(
+          erlaubt
+            ? { ok: true, claims: c }
+            : { ok: false, grund: 'SCHLUESSEL_AKTEURSART', kid, claims: c },
+        );
+      });
+    }
+  }
+
+  it('weist den Schlüssel eines anderen Aufrufers ab, auch für eine Art, die er bestätigen darf', () => {
+    const c = JE_ART.KANZLEI;
+    expect(pruefe(token(c), {}, JETZT, 'portal')).toEqual({
+      ok: false,
+      grund: 'SCHLUESSEL_AUFRUFER',
+      kid: 'kk-a',
+      claims: c,
+    });
+    const m = JE_ART.MANDANT;
+    expect(pruefe(token(m, 'kk-portal', portal.privateKey))).toMatchObject({
+      grund: 'SCHLUESSEL_AUFRUFER',
+      kid: 'kk-portal',
+    });
+    expect(pruefe(token(c), {}, JETZT, '')).toMatchObject({ grund: 'SCHLUESSEL_AUFRUFER' });
+  });
+
+  it('verrät die Bindung erst nach Signatur, Claims, Zeit und Anfrage', () => {
+    // Portalschlüssel, Art KANZLEI: jeder frühere Fehler hat Vorrang.
+    const t = (c: AkteurClaims, key = portal.privateKey) => token(c, 'kk-portal', key);
+    const portalGrund = (x: string, over: Partial<AnfrageMerkmale> = {}) => {
+      const e = pruefe(x, over, JETZT, 'portal');
+      return e.ok ? 'ok' : e.grund;
+    };
+    expect(portalGrund(t(claims(), a.privateKey))).toBe('SIGNATUR');
+    expect(portalGrund(t(claims({ iat: JETZT_S - 60, exp: JETZT_S })))).toBe('ABGELAUFEN');
+    expect(portalGrund(t(claims()), { methode: 'GET' })).toBe('REQ_METHODE');
+    expect(portalGrund(t(claims()))).toBe('SCHLUESSEL_AKTEURSART');
+  });
+});
+
 describe('signiereAkteur', () => {
   it('weist ungeeignete Schlüssel ab', () => {
     const rsa = RSA;
@@ -603,13 +685,18 @@ describe('signiereAkteur', () => {
 
 describe('parseSchluesselListe', () => {
   const spki = (k: KeyObject) => k.export({ format: 'der', type: 'spki' }).toString('base64');
+  const lies = (env: string) => parseSchluesselListe(TCMS_AKTEUR_PROFIL, env);
+  const A = `kanzlei:kk-a:KANZLEI+SYSTEM=${spki(a.publicKey)}`;
+  const PORTAL = `portal:kk-portal:MANDANT=${spki(portal.publicKey)}`;
 
   it('liest mehrere Ed25519-Schlüssel', () => {
-    const liste = parseSchluesselListe(`kk-a=${spki(a.publicKey)}, kk-b=${spki(b.publicKey)}`);
-    expect([...liste.keys()]).toEqual(['kk-a', 'kk-b']);
-    expect(pruefeAkteur(token(), { schluessel: liste, jetzt: JETZT, anfrage: anfrage() }).ok).toBe(
-      true,
+    const liste = lies(
+      `kanzlei:kk-a:KANZLEI=${spki(a.publicKey)}, kanzlei:kk-b:KANZLEI=${spki(b.publicKey)}`,
     );
+    expect([...liste.keys()]).toEqual(['kk-a', 'kk-b']);
+    expect(liste.get('kk-a')).toMatchObject({ aufrufer: 'kanzlei', arten: ['KANZLEI'] });
+    const opts = { schluessel: liste, aufrufer: 'kanzlei', jetzt: JETZT, anfrage: anfrage() };
+    expect(pruefeAkteur(token(), opts).ok).toBe(true);
   });
 
   it('weist RSA-, EC- und X25519-Schlüssel ab', () => {
@@ -617,38 +704,38 @@ describe('parseSchluesselListe', () => {
     const ec = EC.publicKey;
     const x = X25519.publicKey;
     for (const k of [rsa, ec, x]) {
-      expect(() => parseSchluesselListe(`kk-a=${spki(a.publicKey)},kk-x=${spki(k)}`)).toThrow(
-        /Eintrag 2 ist kein Ed25519-Schlüssel/,
-      );
+      expect(() =>
+        lies(`kanzlei:kk-a:KANZLEI=${spki(a.publicKey)},kanzlei:kk-x:KANZLEI=${spki(k)}`),
+      ).toThrow(/Eintrag 2 ist kein Ed25519-Schlüssel/);
     }
   });
 
   it('weist leere Listen und leere Einträge ab', () => {
-    expect(() => parseSchluesselListe('')).toThrow(/leer/);
-    expect(() => parseSchluesselListe('  ')).toThrow(/leer/);
-    expect(() => parseSchluesselListe(`kk-a=${spki(a.publicKey)},`)).toThrow(/Eintrag 2 ist leer/);
-    expect(() => parseSchluesselListe(`,kk-a=${spki(a.publicKey)}`)).toThrow(/Eintrag 1 ist leer/);
+    expect(() => lies('')).toThrow(/leer/);
+    expect(() => lies('  ')).toThrow(/leer/);
+    expect(() => lies(`kanzlei:kk-a:KANZLEI=${spki(a.publicKey)},`)).toThrow(/Eintrag 2 ist leer/);
+    expect(() => lies(`,kanzlei:kk-a:KANZLEI=${spki(a.publicKey)}`)).toThrow(/Eintrag 1 ist leer/);
   });
 
   it('weist doppelte kid und doppelte Schlüssel ab', () => {
     expect(() =>
-      parseSchluesselListe(`kk-a=${spki(a.publicKey)},kk-a=${spki(b.publicKey)}`),
+      lies(`kanzlei:kk-a:KANZLEI=${spki(a.publicKey)},kanzlei:kk-a:KANZLEI=${spki(b.publicKey)}`),
     ).toThrow(/doppelt/);
     expect(() =>
-      parseSchluesselListe(`kk-a=${spki(a.publicKey)},kk-b=${spki(a.publicKey)}`),
+      lies(`kanzlei:kk-a:KANZLEI=${spki(a.publicKey)},kanzlei:kk-b:KANZLEI=${spki(a.publicKey)}`),
     ).toThrow(/bereits/);
   });
 
   it('weist ungültige kid, fehlendes = und nicht kanonisches base64 ab', () => {
     const k = spki(a.publicKey);
     // Je nach Zufallsschlüssel scheitert das an der Form, am kid oder am base64.
-    expect(() => parseSchluesselListe(k)).toThrow(/Schlüsselliste: Eintrag 1/);
-    expect(() => parseSchluesselListe(`=${k}`)).toThrow(/Form/);
-    expect(() => parseSchluesselListe(`kk a=${k}`)).toThrow(/kid/);
-    expect(() => parseSchluesselListe(`kk-a=${k.replace(/=+$/, '')}`)).toThrow(/base64/);
-    expect(() => parseSchluesselListe(`kk-a=_${k.slice(1)}`)).toThrow(/base64/);
-    expect(() => parseSchluesselListe(`kk-a=${k.slice(0, -3)}A==`)).toThrow();
-    expect(() => parseSchluesselListe(`kk-a=`)).toThrow(/base64/);
+    expect(() => lies(k)).toThrow(/Schlüsselliste: Eintrag 1/);
+    expect(() => lies(`=${k}`)).toThrow(/Form/);
+    expect(() => lies(`kanzlei:kk a:KANZLEI=${k}`)).toThrow(/kid/);
+    expect(() => lies(`kanzlei:kk-a:KANZLEI=${k.replace(/=+$/, '')}`)).toThrow(/base64/);
+    expect(() => lies(`kanzlei:kk-a:KANZLEI=_${k.slice(1)}`)).toThrow(/base64/);
+    expect(() => lies(`kanzlei:kk-a:KANZLEI=${k.slice(0, -3)}A==`)).toThrow();
+    expect(() => lies(`kanzlei:kk-a:KANZLEI=`)).toThrow(/base64/);
   });
 
   it('weist eine nicht kanonische base64-Schreibweise derselben Schlüsselbytes ab', () => {
@@ -660,17 +747,17 @@ describe('parseSchluesselListe', () => {
     const variante = `${k.slice(0, -2)}${alphabet[letztes | 1]}=`;
     expect(variante).not.toBe(k);
     expect(Buffer.from(variante, 'base64').equals(Buffer.from(k, 'base64'))).toBe(true);
-    expect(() => parseSchluesselListe(`kk-a=${variante}`)).toThrow(/kanonisches base64/);
+    expect(() => lies(`kanzlei:kk-a:KANZLEI=${variante}`)).toThrow(/kanonisches base64/);
   });
 
   it('weist privaten Schlüssel und angehängte Bytes ab', () => {
     const pkcs8 = a.privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64');
-    expect(() => parseSchluesselListe(`kk-a=${pkcs8}`)).toThrow();
+    expect(() => lies(`kanzlei:kk-a:KANZLEI=${pkcs8}`)).toThrow();
     const der = Buffer.concat([
       a.publicKey.export({ format: 'der', type: 'spki' }),
       Buffer.from([0, 0, 0]),
     ]);
-    expect(() => parseSchluesselListe(`kk-a=${der.toString('base64')}`)).toThrow();
+    expect(() => lies(`kanzlei:kk-a:KANZLEI=${der.toString('base64')}`)).toThrow();
   });
 
   it('nennt nie den kid: auch nicht, wenn dort versehentlich Schlüsselmaterial steht', () => {
@@ -685,10 +772,13 @@ describe('parseSchluesselListe', () => {
     for (const liste of [
       `${privat}=`,
       `${privat}=x`,
-      `kk-a=${spki(a.publicKey)},${privat}=${spki(b.publicKey)},${privat}=${spki(b.publicKey)}`,
+      `${privat}:kk-a:KANZLEI=${spki(a.publicKey)}`,
+      `kanzlei:kk-a:${privat}=${spki(a.publicKey)}`,
+      `kanzlei:${privat}:KANZLEI=${spki(a.publicKey)},kanzlei:${privat}:KANZLEI=${spki(b.publicKey)}`,
+      `kanzlei:kk-a:KANZLEI=${spki(a.publicKey)},${privat}=${spki(b.publicKey)}`,
     ]) {
       try {
-        parseSchluesselListe(liste);
+        lies(liste);
         expect.unreachable();
       } catch (e) {
         expect(String(e)).not.toContain(privat.slice(16, 48));
@@ -699,10 +789,60 @@ describe('parseSchluesselListe', () => {
   it('nennt in Fehlermeldungen kein Schlüsselmaterial', () => {
     const rsa = spki(RSA.publicKey);
     try {
-      parseSchluesselListe(`kk-r=${rsa}`);
+      lies(`kanzlei:kk-r:KANZLEI=${rsa}`);
       expect.unreachable();
     } catch (e) {
       expect(String(e)).not.toContain(rsa.slice(0, 20));
+    }
+  });
+
+  it('liest Aufrufer und Akteursarten je Eintrag', () => {
+    const liste = lies(`${A}, ${PORTAL}`);
+    expect([...liste].map(([kid, e]) => [kid, e.aufrufer, e.arten])).toEqual([
+      ['kk-a', 'kanzlei', ['KANZLEI', 'SYSTEM']],
+      ['kk-portal', 'portal', ['MANDANT']],
+    ]);
+    expect(
+      Object.isFrozen(liste.get('kk-portal')) && Object.isFrozen(liste.get('kk-a')!.arten),
+    ).toBe(true);
+  });
+
+  it('nimmt keinen Eintrag ohne Aufrufer oder Akteursarten an (nie stillschweigend alle)', () => {
+    const k = spki(b.publicKey);
+    for (const [eintrag, muster] of [
+      [`kk-b=${k}`, /Eintrag 2 hat nicht die Form/],
+      [`kanzlei:kk-b=${k}`, /Eintrag 2 hat nicht die Form/],
+      [`kanzlei:kk-b:KANZLEI:x=${k}`, /Eintrag 2 hat nicht die Form/],
+      [`:kk-b:KANZLEI=${k}`, /Eintrag 2 hat einen ungültigen Aufrufer/],
+      [`Kanzlei:kk-b:KANZLEI=${k}`, /Eintrag 2 hat einen ungültigen Aufrufer/],
+      [`${'a'.repeat(33)}:kk-b:KANZLEI=${k}`, /Eintrag 2 hat einen ungültigen Aufrufer/],
+      [`worker:kk-b:=${k}`, /Eintrag 2 nennt keine oder unbekannte Akteursarten/],
+      [`worker:kk-b:*=${k}`, /Eintrag 2 nennt keine oder unbekannte Akteursarten/],
+      [`worker:kk-b:ALLE=${k}`, /Eintrag 2 nennt keine oder unbekannte Akteursarten/],
+      [`worker:kk-b:system=${k}`, /Eintrag 2 nennt keine oder unbekannte Akteursarten/],
+      [`worker:kk-b:SYSTEM+=${k}`, /Eintrag 2 nennt keine oder unbekannte Akteursarten/],
+      [`worker:kk-b:SYSTEM+SYSTEM=${k}`, /Eintrag 2 nennt eine Akteursart doppelt/],
+    ] as const) {
+      expect(() => lies(`${A},${eintrag}`), eintrag.slice(0, 40)).toThrow(muster);
+    }
+  });
+
+  it('MANDANT steht nur allein: Der Portalschlüssel kann nie eine andere Art bestätigen', () => {
+    for (const art of AKTEUR_ARTEN.filter((x) => x !== 'MANDANT')) {
+      for (const arten of [`MANDANT+${art}`, `${art}+MANDANT`]) {
+        const eintrag = `portal:kk-portal:${arten}=${spki(portal.publicKey)}`;
+        expect(() => lies(eintrag), arten).toThrow(/Eintrag 1: MANDANT darf nur allein stehen/);
+      }
+    }
+  });
+
+  it('alle Schlüssel eines Aufrufers tragen dieselben Arten (Reihenfolge egal)', () => {
+    const k = spki(b.publicKey);
+    expect(lies(`${A},kanzlei:kk-b:SYSTEM+KANZLEI=${k}`).size).toBe(2);
+    for (const arten of ['KANZLEI', 'MANDANT']) {
+      expect(() => lies(`${A},kanzlei:kk-b:${arten}=${k}`), arten).toThrow(
+        /Eintrag 2 hat andere Akteursarten als ein Schlüssel desselben Aufrufers/,
+      );
     }
   });
 });

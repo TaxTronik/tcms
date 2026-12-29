@@ -122,19 +122,20 @@ printf 'Pakete (oberste Ebene): %s, Größe: %s\n' \
 
 schritt 'Start mit node (NODE_ENV=production, Arbeitsverzeichnis /)'
 PORT="$(node -e "const s=require('node:net').createServer().listen(0,'127.0.0.1',()=>{console.log(s.address().port);s.close()})")"
-# Schlüsselpaar, Token und Code-Schlüssel nur als Dateien im Arbeitsverzeichnis (0600).
+# Schlüsselpaar, Token und Code-Schlüssel nur als Dateien im Arbeitsverzeichnis (0600);
+# Token und Schlüssel gehören dem Aufrufer `sim` (ADR 0001 §3.5).
 node -e "
   const c=require('node:crypto'),f=require('node:fs');
   const k=c.generateKeyPairSync('ed25519');
   f.writeFileSync(process.argv[1]+'/token', c.randomBytes(32).toString('base64url'));
   f.writeFileSync(process.argv[1]+'/codeschluessel', c.randomBytes(32).toString('base64url'));
   f.writeFileSync(process.argv[1]+'/privat', k.privateKey.export({format:'der',type:'pkcs8'}).toString('base64'));
-  f.writeFileSync(process.argv[1]+'/oeffentlich', 'sim='+k.publicKey.export({format:'der',type:'spki'}).toString('base64'));
+  f.writeFileSync(process.argv[1]+'/oeffentlich', 'sim:sim:KANZLEI='+k.publicKey.export({format:'der',type:'spki'}).toString('base64'));
 " "$ARBEIT"
 (
   # shellcheck disable=SC2030 # Umgebung nur für diesen Kindprozess
   export NODE_ENV=production HOST=127.0.0.1 PORT TCMS_LOG_LEVEL=info
-  TCMS_SERVICE_TOKENS="$(cat "$ARBEIT/token")"
+  TCMS_SERVICE_TOKENS="sim:$(cat "$ARBEIT/token")"
   TCMS_CODE_SCHLUESSEL="$(cat "$ARBEIT/codeschluessel")"
   TCMS_ACTOR_PUBLIC_KEYS="$(cat "$ARBEIT/oeffentlich")"
   export TCMS_SERVICE_TOKENS TCMS_CODE_SCHLUESSEL TCMS_ACTOR_PUBLIC_KEYS DATABASE_URL
@@ -146,8 +147,9 @@ healthcheck() {
   (
     # shellcheck disable=SC2031 # Umgebung nur für diesen Kindprozess
     export PORT HOST=127.0.0.1
-    TCMS_SERVICE_TOKENS="$(cat "$ARBEIT/token")"
-    export TCMS_SERVICE_TOKENS
+    TCMS_SERVICE_TOKENS="sim:$(cat "$ARBEIT/token")"
+    TCMS_ACTOR_PUBLIC_KEYS="$(cat "$ARBEIT/oeffentlich")"
+    export TCMS_SERVICE_TOKENS TCMS_ACTOR_PUBLIC_KEYS
     exec node "$ARBEIT/app/healthcheck.mjs"
   )
 }

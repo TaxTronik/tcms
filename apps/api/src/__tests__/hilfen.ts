@@ -4,9 +4,17 @@
 // der WHATWG-Parser (normalisiert), genau wie im Adapter.
 
 import { generateKeyPairSync, randomBytes, type KeyObject } from 'node:crypto';
-import { AKTEUR_HEADER, bodySha256, signiereAkteur, type AkteurClaims } from '@tcms/contract';
+import {
+  AKTEUR_HEADER,
+  bodySha256,
+  signiereAkteur,
+  type AkteurArt,
+  type AkteurClaims,
+  type AkteurSchluesselListe,
+} from '@tcms/contract';
 import { erzeugeCodeSchluessel } from '@tcms/service';
 import { baueRoutentabelle, erzeugeApp, type AppDeps, type Datenzugriff } from '../app';
+import type { DienstToken } from '../dienst-token';
 import { SpeicherJti, type JtiSpeicher } from '../jti';
 import type { LogWert } from '../log';
 import type { Routen } from '../routen';
@@ -25,13 +33,30 @@ export const NAME = 'StB Dr. Anna Muster';
 export const STAND = 'a'.repeat(64);
 export const TOKEN_ALT = randomBytes(32).toString('base64url');
 export const TOKEN_NEU = randomBytes(32).toString('base64url');
+export const TOKEN_PORTAL = randomBytes(32).toString('base64url');
+/** Zwei Aufrufer wie im Betrieb: Kanzleiprozesse (Web und Worker) und Portal (ADR §3.5). */
+export const DIENST_TOKENS: readonly DienstToken[] = [
+  { aufrufer: 'kanzlei', token: TOKEN_ALT },
+  { aufrufer: 'kanzlei', token: TOKEN_NEU },
+  { aufrufer: 'portal', token: TOKEN_PORTAL },
+];
 /** Schlüsselbund der Bestätigungscodes für Tests (zufällig je Lauf, H5). */
 export const TEST_CODES = erzeugeCodeSchluessel([randomBytes(32).toString('base64url')]);
 export const SCHLUESSEL_A = generateKeyPairSync('ed25519');
 export const SCHLUESSEL_B = generateKeyPairSync('ed25519');
-export const SCHLUESSEL: ReadonlyMap<string, KeyObject> = new Map([
-  ['kk-a', SCHLUESSEL_A.publicKey],
-  ['kk-b', SCHLUESSEL_B.publicKey],
+export const SCHLUESSEL_PORTAL = generateKeyPairSync('ed25519');
+export const kanzleiSchluessel = (schluessel: KeyObject) => ({
+  aufrufer: 'kanzlei',
+  arten: ['KANZLEI', 'SYSTEM'] as AkteurArt[],
+  schluessel,
+});
+export const SCHLUESSEL: AkteurSchluesselListe<AkteurArt> = new Map([
+  ['kk-a', kanzleiSchluessel(SCHLUESSEL_A.publicKey)],
+  ['kk-b', kanzleiSchluessel(SCHLUESSEL_B.publicKey)],
+  [
+    'kk-portal',
+    { aufrufer: 'portal', arten: ['MANDANT'], schluessel: SCHLUESSEL_PORTAL.publicKey },
+  ],
 ]);
 
 let jtiZaehler = 0;
@@ -77,7 +102,7 @@ export function aufbau(
   };
   const deps: AppDeps = {
     konfiguration: {
-      dienstTokens: [TOKEN_ALT, TOKEN_NEU],
+      dienstTokens: DIENST_TOKENS,
       akteurSchluessel: SCHLUESSEL,
       version: '0.1.0',
       vertragsstand: STAND,
@@ -205,19 +230,24 @@ export interface Bestaetigt {
   signal?: AbortSignal;
 }
 
-/** Signiert die Bestätigung für genau diese Anfrage und liefert Header und Token. */
+/**
+ * Signiert die Bestätigung für genau diese Anfrage und liefert Header und Token.
+ * Ohne eigene Angaben mit Token und Schlüssel des Aufrufers, der die Art
+ * bestätigen darf: Mandantenkontakte das Portal, alle übrigen die Kanzlei.
+ */
 export function bestaetigung(b: Bestaetigt): { headers: Record<string, string>; akteur: string } {
   const methode = (b.methode ?? 'GET') as AkteurClaims['req']['m'];
   const body = new TextEncoder().encode(b.body ?? '');
   // Absolutes Target: signiert ist nur der Pfad (so wie ein Aufrufer ihn bindet).
   const p = b.ziel.startsWith('/') ? b.ziel : new URL(b.ziel).pathname;
   const c = b.roheClaims ?? claims({ req: { m: methode, p, b: bodySha256(body) }, ...b.claims });
+  const portal = c.knd === 'MANDANT';
   const akteur = signiereAkteur(c, {
-    kid: b.kid ?? 'kk-a',
-    privateKey: b.privateKey ?? SCHLUESSEL_A.privateKey,
+    kid: b.kid ?? (portal ? 'kk-portal' : 'kk-a'),
+    privateKey: b.privateKey ?? (portal ? SCHLUESSEL_PORTAL : SCHLUESSEL_A).privateKey,
   });
   const headers: Record<string, string> = {
-    authorization: `Bearer ${b.token ?? TOKEN_ALT}`,
+    authorization: `Bearer ${b.token ?? (portal ? TOKEN_PORTAL : TOKEN_ALT)}`,
     [AKTEUR_HEADER]: akteur,
   };
   if (b.body !== undefined) headers['content-type'] = 'application/json';

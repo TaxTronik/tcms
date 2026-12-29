@@ -50,6 +50,11 @@ describe('DienstFehler mit Verweigerungsgrund', () => {
     }
   });
 
+  it('ZUGANG_NICHT_ZUGELASSEN ist ein eigenes 403 ohne Grund', () => {
+    expect(new DienstFehler('ZUGANG_NICHT_ZUGELASSEN').status).toBe(403);
+    expect(FehlerSchema.safeParse({ code: 'ZUGANG_NICHT_ZUGELASSEN' }).success).toBe(true);
+  });
+
   it('weist NICHT_BERECHTIGT ohne Grund und einen Grund an anderen Codes zur Laufzeit ab', () => {
     // Der Typ verbietet beides; JavaScript-Aufrufer und Umwandlungen prüft der Konstruktor.
     const roh = DienstFehler as unknown as new (...a: unknown[]) => DienstFehler;

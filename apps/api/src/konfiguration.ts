@@ -5,22 +5,32 @@
 // Schlüssel). Platzhalter aus der `.env.example` im Repo-Root werden
 // abgewiesen, auch wenn sie die Längenregel erfüllen (TS-02).
 //
+// Aufrufer (ADR §3.5): Jedes Dienst-Token (`<aufrufer>:<token>`) und jeder
+// Akteurschlüssel (`<aufrufer>:<kid>:<Akteursarten>=…`) gehört einem benannten
+// Prozess der kanzleikonsole. Ein Eintrag ohne diese Angaben, ein Schlüssel, der
+// neben Mandantenkontakten eine andere Art bestätigen dürfte, und ein Aufrufer
+// ohne Token oder ohne Schlüssel verhindern den Start.
+//
 // `TCMS_CODE_SCHLUESSEL` (Hinweis H5 aus RT4): Schlüssel der
 // Bestätigungscodes (HMAC-SHA-256), Liste nach denselben Regeln wie die
 // Dienst-Tokens; der erste Eintrag signiert neue Codes, alle prüfen (Rotation).
 // =============================================================================
 
-import type { KeyObject } from 'node:crypto';
-import { parseSchluesselListe } from '@tcms/contract';
+import {
+  parseSchluesselListe,
+  TCMS_AKTEUR_PROFIL,
+  type AkteurArt,
+  type AkteurSchluesselListe,
+} from '@tcms/contract';
 import { z } from 'zod';
-import { B64TOKEN } from './dienst-token';
+import { B64TOKEN, pruefeAufrufer, teileTokenEintrag, type DienstToken } from './dienst-token';
 import { LOG_STUFEN, type LogStufe } from './log';
 
 export interface Konfiguration {
-  dienstTokens: string[];
+  dienstTokens: DienstToken[];
   /** Schlüssel der Bestätigungscodes; der erste signiert neue Codes. Nie ausgeben. */
   codeSchluessel: string[];
-  akteurSchluessel: Map<string, KeyObject>;
+  akteurSchluessel: AkteurSchluesselListe<AkteurArt>;
   datenbankUrl: string;
   host: string;
   port: number;
@@ -66,46 +76,64 @@ const MIN_VERSCHIEDENE_ZEICHEN = 8;
 const istPlatzhalter = (wert: string) =>
   BEKANNTE_PLATZHALTER.has(wert) || PLATZHALTER_MUSTER.test(wert);
 
+const listenEintraege = (wert: string) => wert.split(',').map((t) => t.trim());
+
 /**
- * Kommagetrennte Liste geheimer Werte (Dienst-Tokens, Code-Schlüssel): je
- * Eintrag 32–512 Zeichen aus dem b64token-Zeichensatz, kein Platzhalter,
- * mindestens 8 verschiedene Zeichen, keine Dubletten. Meldungen ohne Werte.
+ * Regeln je geheimem Wert (Dienst-Token, Code-Schlüssel): 32–512 Zeichen aus
+ * dem b64token-Zeichensatz, kein Platzhalter, mindestens 8 verschiedene
+ * Zeichen, keine Dubletten. Liefert die Meldung (ohne Werte) oder `null`.
  */
+function geheimnisProblem(werte: readonly string[]): string | null {
+  for (const [i, wert] of werte.entries()) {
+    const nr = `Eintrag ${i + 1}`;
+    if (wert === '') return `${nr} ist leer`;
+    if (wert.length < MIN_TOKEN) return `${nr} ist kürzer als ${MIN_TOKEN} Zeichen`;
+    if (wert.length > MAX_TOKEN) return `${nr} ist länger als ${MAX_TOKEN} Zeichen`;
+    if (!B64TOKEN.test(wert)) {
+      return `${nr} enthält Zeichen außerhalb von A-Z a-z 0-9 - . _ ~ + / (= nur am Ende)`;
+    }
+    if (istPlatzhalter(wert)) return `${nr} ist ein Platzhalter`;
+    if (new Set(wert).size < MIN_VERSCHIEDENE_ZEICHEN) {
+      return `${nr} hat zu wenige verschiedene Zeichen`;
+    }
+  }
+  return new Set(werte).size === werte.length ? null : 'Einträge doppelt';
+}
+
+/** Kommagetrennte Liste geheimer Werte (Code-Schlüssel). */
 function geheimnisListe() {
   return z.string({ error: 'fehlt' }).transform((wert, ctx) => {
-    const fehler = (message: string) => {
-      ctx.addIssue({ code: 'custom', message });
-      return z.NEVER;
-    };
-    const eintraege = wert.split(',').map((t) => t.trim());
-    for (const [i, eintrag] of eintraege.entries()) {
-      const nr = `Eintrag ${i + 1}`;
-      if (eintrag === '') return fehler(`${nr} ist leer`);
-      if (eintrag.length < MIN_TOKEN) return fehler(`${nr} ist kürzer als ${MIN_TOKEN} Zeichen`);
-      if (eintrag.length > MAX_TOKEN) return fehler(`${nr} ist länger als ${MAX_TOKEN} Zeichen`);
-      if (!B64TOKEN.test(eintrag)) {
-        return fehler(
-          `${nr} enthält Zeichen außerhalb von A-Z a-z 0-9 - . _ ~ + / (= nur am Ende)`,
-        );
-      }
-      if (istPlatzhalter(eintrag)) return fehler(`${nr} ist ein Platzhalter`);
-      if (new Set(eintrag).size < MIN_VERSCHIEDENE_ZEICHEN) {
-        return fehler(`${nr} hat zu wenige verschiedene Zeichen`);
-      }
-    }
-    if (new Set(eintraege).size !== eintraege.length) return fehler('Einträge doppelt');
-    return eintraege;
+    const eintraege = listenEintraege(wert);
+    const problem = geheimnisProblem(eintraege);
+    if (problem === null) return eintraege;
+    ctx.addIssue({ code: 'custom', message: problem });
+    return z.NEVER;
+  });
+}
+
+/** Kommagetrennte Liste `<aufrufer>:<token>` (ADR §3.5). */
+function tokenListe() {
+  return z.string({ error: 'fehlt' }).transform((wert, ctx) => {
+    const tokens = listenEintraege(wert).map(teileTokenEintrag);
+    const ohneAufrufer = tokens.indexOf(null);
+    const problem =
+      ohneAufrufer >= 0
+        ? `Eintrag ${ohneAufrufer + 1} hat nicht die Form <aufrufer>:<token>`
+        : geheimnisProblem((tokens as DienstToken[]).map((t) => t.token));
+    if (problem === null) return tokens as DienstToken[];
+    ctx.addIssue({ code: 'custom', message: problem });
+    return z.NEVER;
   });
 }
 
 function schema(produktion: boolean) {
   return z
     .object({
-      TCMS_SERVICE_TOKENS: geheimnisListe(),
+      TCMS_SERVICE_TOKENS: tokenListe(),
       TCMS_CODE_SCHLUESSEL: geheimnisListe(),
       TCMS_ACTOR_PUBLIC_KEYS: z.string({ error: 'fehlt' }).transform((wert, ctx) => {
         try {
-          return parseSchluesselListe(wert);
+          return parseSchluesselListe(TCMS_AKTEUR_PROFIL, wert);
         } catch (e) {
           // Meldungen von parseSchluesselListe enthalten kein Schlüsselmaterial.
           ctx.addIssue({ code: 'custom', message: e instanceof Error ? e.message : 'ungültig' });
@@ -156,13 +184,17 @@ function schema(produktion: boolean) {
     .superRefine((k, ctx) => {
       // Ein Code-Schlüssel ist kein Dienst-Token: Wer ein Token kennt (Aufrufer),
       // darf damit keine gespeicherten Code-Hashes nachrechnen können.
-      const tokens = new Set(k.TCMS_SERVICE_TOKENS);
+      const tokens = new Set(k.TCMS_SERVICE_TOKENS.map((t) => t.token));
       if (k.TCMS_CODE_SCHLUESSEL.some((s) => tokens.has(s))) {
         ctx.addIssue({
           code: 'custom',
           path: ['TCMS_CODE_SCHLUESSEL'],
           message: 'ein Eintrag gleicht einem Dienst-Token',
         });
+      }
+      const problem = pruefeAufrufer(k.TCMS_SERVICE_TOKENS, k.TCMS_ACTOR_PUBLIC_KEYS.values());
+      if (problem !== null) {
+        ctx.addIssue({ code: 'custom', path: ['TCMS_SERVICE_TOKENS'], message: problem });
       }
     });
 }

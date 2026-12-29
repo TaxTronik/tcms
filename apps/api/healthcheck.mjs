@@ -4,8 +4,10 @@
 //
 //   node /app/healthcheck.mjs
 //
-// Liest das Dienst-Token aus TCMS_SERVICE_TOKENS (erster Eintrag; bei einer
-// Rotation stehen altes und neues Token darin), ruft GET /v1/health auf
+// Liest das Dienst-Token aus TCMS_SERVICE_TOKENS: den ersten Eintrag eines
+// Aufrufers, dessen Schlüssel in TCMS_ACTOR_PUBLIC_KEYS KANZLEI oder SYSTEM
+// bestätigen darf (nur ihnen steht der Endpunkt offen, ADR 0001 §3.5; bei einer
+// Rotation stehen altes und neues Token darin). Ruft GET /v1/health auf
 // 127.0.0.1:$PORT (Standard 3200) und endet mit 0 genau dann, wenn der Dienst
 // mit 200, gültigem Umschlag und `datenbank: "ok"` antwortet, sonst mit 1.
 // Auf stdout steht bei Erfolg nur `vertragsstand=<sha256>`: Docker bewahrt die
@@ -28,8 +30,19 @@ function ende(code, grund) {
 // Harte Obergrenze für den ganzen Prozess (Docker-Timeout der Schnittstelle: 5 s).
 setTimeout(() => ende(1, 'Zeitlimit'), ZEITLIMIT_MS + 500).unref();
 
-const token = (process.env.TCMS_SERVICE_TOKENS ?? '').split(',')[0]?.trim() ?? '';
-if (!/^[A-Za-z0-9\-._~+/]+=*$/.test(token)) ende(1, 'kein gültiges Dienst-Token konfiguriert');
+const eintraege = (wert) => (wert ?? '').split(',').map((e) => e.trim());
+/** Aufrufer mit Zugang, aus `<aufrufer>:<kid>:<ART>[+<ART>…]=…`. */
+const zugelassen = new Set(
+  eintraege(process.env.TCMS_ACTOR_PUBLIC_KEYS)
+    .map((e) => e.split('=')[0].split(':'))
+    .filter(([, , arten]) => arten?.split('+').some((a) => a === 'KANZLEI' || a === 'SYSTEM'))
+    .map(([aufrufer]) => aufrufer),
+);
+const token =
+  eintraege(process.env.TCMS_SERVICE_TOKENS)
+    .map((e) => e.split(':'))
+    .find(([aufrufer]) => zugelassen.has(aufrufer))?.[1] ?? '';
+if (!/^[A-Za-z0-9\-._~+/]+=*$/.test(token)) ende(1, 'kein Dienst-Token mit Zugang konfiguriert');
 
 const portText = process.env.PORT ?? '3200';
 const port = /^[1-9][0-9]{0,4}$/.test(portText) ? Number(portText) : NaN;

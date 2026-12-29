@@ -164,7 +164,8 @@ zeilen.forEach((z, i) => {
 });
 const tokens = (werte.get('TCMS_SERVICE_TOKENS') ?? '')
   .split(',')
-  .map((t) => t.trim())
+  // Eintrag `<aufrufer>:<token>` (ADR 0001 §3.5)
+  .map((t) => t.trim().replace(/^[^:]*:/, ''))
   .filter((t) => t && !platzhalterDienst(t));
 
 let geaendert = vorhanden === null;

@@ -409,13 +409,20 @@ für KI-Werkzeuge.
   Pfad bekannt (nur das rohe, kanonische Target; sonst 404/405) →
   `Content-Length` vorab (413) → Dienst-Token (konstante Zeit) → Body mit
   gestreamter Grenze (413) → Akteursbestätigung gegen Methode, rohes Target
-  und Body-Hash → `jti` einmalig → Mandantenbindung (404) → erst dann Query
+  und Body-Hash, Schlüssel für Aufrufer und Akteursart zugelassen (403) →
+  `jti` einmalig → Mandantenbindung (404) → erst dann Query
   und JSON → Route in genau einer `mitTenant`-Transaktion. Diese Reihenfolge
   nicht ändern, ohne ADR und Negativtests anzupassen.
 - Jeder Endpunkt mit einer Mandantenliste (`MandantenListeSchema` als Body) wartet vor `mitTenant`
   am Tor (`tor.ts`: höchstens zwei gleichzeitig je Prozess, begrenzte Zahl und Dauer der Wartenden,
   danach `503 ZEITLIMIT` mit `Retry-After`), nie mit offener Transaktion. Lange Lesevorgänge enden
   mit `ctx.abbruch`, wenn der Aufrufer die Verbindung beendet; schreibende Operationen beachten es nie.
+- Token und Akteurschlüssel gehören einem benannten Aufrufer, jeder Schlüssel bestätigt nur seine
+  Akteursarten (ADR §3.5). Keine Vorgabe und kein Übergang für Einträge ohne diese Angaben: Der Dienst
+  startet nicht. `MANDANT` steht in einem Schlüssel nur allein. Die Prüfung liegt in
+  `pruefeMitProfil` (`akteur-jws.ts`, auch für fibu) und läuft vor der `jti`; Verstöße sind
+  `403 ZUGANG_NICHT_ZUGELASSEN`. Ein neuer Endpunkt ohne Bestätigung steht nur `ARTEN_OHNE_BESTAETIGUNG`
+  offen. Tests: `apps/api/src/__tests__/aufrufer.test.ts`.
 - Ohne gültiges Dienst-Token wird kein Body-Byte gelesen. Jeder
   Authentifizierungsfehler ergibt dieselbe Antwort
   `401 NICHT_AUTHENTIFIZIERT` (mit `Connection: close`); der Grund steht nur

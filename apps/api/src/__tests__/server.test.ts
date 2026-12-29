@@ -61,9 +61,9 @@ describe('server.ts', () => {
   it('beendet sich bei ungültiger Konfiguration mit Code 1, ohne Werte zu nennen', async () => {
     const platzhalter = 'bitte-durch-einen-zufaelligen-dienst-token-ersetzen';
     const lauf = starte({
-      TCMS_SERVICE_TOKENS: `${TOKEN},${platzhalter}`,
+      TCMS_SERVICE_TOKENS: `kanzlei:${TOKEN},kanzlei:${platzhalter}`,
       TCMS_CODE_SCHLUESSEL: CODE_SCHLUESSEL,
-      TCMS_ACTOR_PUBLIC_KEYS: `kk-a=${SPKI}`,
+      TCMS_ACTOR_PUBLIC_KEYS: `kanzlei:kk-a:KANZLEI+SYSTEM=${SPKI}`,
       DATABASE_URL: 'postgresql://tcms_app:Zr8fQ2vLx9@127.0.0.1:1/tcms',
     });
     expect(await lauf.code).toBe(1);
@@ -75,10 +75,27 @@ describe('server.ts', () => {
     }
   }, 30_000);
 
+  it('startet nicht mit einem Schlüssel ohne Aufrufer und Akteursarten (ADR §3.5)', async () => {
+    const lauf = starte({
+      TCMS_SERVICE_TOKENS: `kanzlei:${TOKEN}`,
+      TCMS_CODE_SCHLUESSEL: CODE_SCHLUESSEL,
+      TCMS_ACTOR_PUBLIC_KEYS: `kk-a=${SPKI}`,
+      DATABASE_URL: 'postgresql://tcms_app:Zr8fQ2vLx9@127.0.0.1:1/tcms',
+    });
+    expect(await lauf.code).toBe(1);
+    const letzte = zeilen(lauf.ausgabe()).at(-1);
+    expect(letzte).toMatchObject({
+      ereignis: 'start_fehlgeschlagen',
+      fehler: 'KonfigurationsFehler',
+    });
+    expect(letzte!.meldung).toMatch(/TCMS_ACTOR_PUBLIC_KEYS: .*Eintrag 1 hat nicht die Form/);
+    for (const geheim of [TOKEN, 'kk-a', SPKI]) expect(lauf.ausgabe()).not.toContain(geheim);
+  }, 30_000);
+
   it('startet nicht ohne gültigen TCMS_CODE_SCHLUESSEL (H5), ohne Werte zu nennen', async () => {
     const gueltig = {
-      TCMS_SERVICE_TOKENS: TOKEN,
-      TCMS_ACTOR_PUBLIC_KEYS: `kk-a=${SPKI}`,
+      TCMS_SERVICE_TOKENS: `kanzlei:${TOKEN}`,
+      TCMS_ACTOR_PUBLIC_KEYS: `kanzlei:kk-a:KANZLEI+SYSTEM=${SPKI}`,
       DATABASE_URL: 'postgresql://tcms_app:Zr8fQ2vLx9@127.0.0.1:1/tcms',
     };
     for (const schluessel of [
@@ -100,9 +117,9 @@ describe('server.ts', () => {
 
   describe.skipIf(!AKTIV)('mit PostgreSQL (Bootstrap und Migration wie in Produktion)', () => {
     const basis = () => ({
-      TCMS_SERVICE_TOKENS: TOKEN,
+      TCMS_SERVICE_TOKENS: `kanzlei:${TOKEN}`,
       TCMS_CODE_SCHLUESSEL: CODE_SCHLUESSEL,
-      TCMS_ACTOR_PUBLIC_KEYS: `kk-a=${SPKI}`,
+      TCMS_ACTOR_PUBLIC_KEYS: `kanzlei:kk-a:KANZLEI+SYSTEM=${SPKI}`,
     });
     const passwort = (url: string) => decodeURIComponent(new URL(url).password);
 
@@ -195,6 +212,10 @@ describe('server.ts', () => {
         expect(log.map((z) => z.ereignis)).toEqual(
           expect.arrayContaining(['gestartet', 'anfrage', 'beende']),
         );
+        // Das Startprotokoll nennt, welcher Aufrufer welche Akteursarten bestätigen darf.
+        expect(log.find((z) => z.ereignis === 'gestartet')).toMatchObject({
+          aufrufer: 'kanzlei:KANZLEI+SYSTEM',
+        });
         expect(lauf.ausgabe()).not.toContain(TOKEN);
         expect(lauf.ausgabe()).not.toContain(CODE_SCHLUESSEL);
       },

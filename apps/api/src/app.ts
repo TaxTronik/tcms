@@ -6,9 +6,12 @@
 //   2. Methode und Pfad bekannt (rohes, kanonisches Target) – sonst 404/405
 //   3. Content-Length vorab gegen MAX_BODY_BYTES – sonst 413, ohne zu lesen
 //   4. Dienst-Token (konstante Zeit, jeder Listeneintrag) – vor dem ersten
-//      Body-Byte: Ohne Token lässt sich der Dienst nichts puffern
+//      Body-Byte: Ohne Token lässt sich der Dienst nichts puffern. Es bestimmt
+//      den Aufrufer; Endpunkte ohne Akteursbestätigung stehen nur Aufrufern der
+//      Kanzlei und des Systems offen (ADR §3.5) – sonst 403
 //   5. Body roh lesen, gestreamtes hartes Limit – sonst 413
-//   6. Akteursbestätigung gegen tatsächliche Methode, rohes Target, Body-Hash
+//   6. Akteursbestätigung gegen tatsächliche Methode, rohes Target, Body-Hash;
+//      Schlüssel desselben Aufrufers, für die Akteursart zugelassen – sonst 403
 //   7. jti einmalig
 //   8. Akteursart der Route und Mandantenbindung (ADR §3.3) – sonst 404
 //   9. erst jetzt Pfadparameter, Query und JSON lesen und validieren
@@ -16,14 +19,16 @@
 //      Listen warten davor am Tor (`tor.ts`), ohne eine Poolverbindung zu belegen
 // Jeder Authentifizierungsfehler (4, 6, 7) ergibt dieselbe Antwort
 // `401 NICHT_AUTHENTIFIZIERT` mit `Connection: close`; der Grund steht nur im
-// Log. Jede Antwort, bevor ein angekündigter Body gelesen wurde, schließt die
+// Log. Ist die Signatur gültig, der Schlüssel aber nicht zugelassen, lautet die
+// Antwort `403 ZUGANG_NICHT_ZUGELASSEN`, vor der jti und jeder Wirkung. Jede Antwort, bevor ein angekündigter Body gelesen wurde, schließt die
 // Verbindung, damit der Rest nicht gelesen wird.
 // =============================================================================
 
 import { performance } from 'node:perf_hooks';
-import { randomUUID, type KeyObject } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import {
   AKTEUR_HEADER,
+  ARTEN_OHNE_BESTAETIGUNG,
   DienstFehler,
   ENDPUNKTE,
   FEHLER_STATUS,
@@ -34,9 +39,12 @@ import {
   parseJsonStrikt,
   pruefeAkteur,
   type Akteur,
+  type AkteurArt,
+  type AkteurSchluesselListe,
   type Endpunkt,
   type Fehler,
   type PruefGrund,
+  type ZugangGrund,
 } from '@tcms/contract';
 import {
   EINGABE_MELDUNG,
@@ -49,7 +57,7 @@ import { alsEndpunktKonflikt, plaetzeVon } from '@tcms/service';
 import { Hono, type Context } from 'hono';
 import { ZodError } from 'zod';
 import { ClientAbbruch, kuendigtBodyAn, leseBodyRoh, pruefeContentLength } from './body';
-import { erzeugeTokenPruefung } from './dienst-token';
+import { aufruferMitArt, erzeugeTokenPruefung, type DienstToken } from './dienst-token';
 import type { JtiSpeicher } from './jti';
 import { jsonLogger, type Logger, type LogWert } from './log';
 import {
@@ -78,10 +86,10 @@ export interface Datenzugriff<Tx = unknown> {
 }
 
 export interface AppKonfiguration {
-  /** Gültige Dienst-Tokens (Rotation: mehrere gleichzeitig). */
-  dienstTokens: readonly string[];
-  /** Öffentliche Ed25519-Schlüssel je kid (`parseSchluesselListe`). */
-  akteurSchluessel: ReadonlyMap<string, KeyObject>;
+  /** Gültige Dienst-Tokens mit ihrem Aufrufer (Rotation: mehrere gleichzeitig). */
+  dienstTokens: readonly DienstToken[];
+  /** Öffentliche Ed25519-Schlüssel je kid mit Aufrufer und Akteursarten (`parseSchluesselListe`). */
+  akteurSchluessel: AkteurSchluesselListe<AkteurArt>;
   version: string;
   /** Inhaltshash des Vertrags (`vertragsstand.ts`), in `/v1/health` genannt. */
   vertragsstand: string;
@@ -113,6 +121,19 @@ class AuthFehler extends Error {
   constructor(grund: AuthGrund) {
     super('NICHT_AUTHENTIFIZIERT');
     this.grund = grund;
+  }
+}
+
+/**
+ * Token bzw. Signatur gültig, der Aufrufer aber nicht zugelassen (ADR §3.5).
+ * `NICHT_FUER_AUFRUFER`: Endpunkt ohne Akteursbestätigung, z. B. mit dem
+ * Dienst-Token des Portals.
+ */
+class ZugangFehler extends DienstFehler {
+  readonly anlass: ZugangGrund | 'NICHT_FUER_AUFRUFER';
+  constructor(anlass: ZugangGrund | 'NICHT_FUER_AUFRUFER') {
+    super('ZUGANG_NICHT_ZUGELASSEN');
+    this.anlass = anlass;
   }
 }
 
@@ -167,9 +188,11 @@ export function baueRoutentabelle<Tx>(
 
 export function erzeugeApp<Tx = unknown>(deps: AppDeps<Tx>): Hono<{ Bindings: Bindings }> {
   const log = deps.log ?? jsonLogger();
-  const tokenGueltig = erzeugeTokenPruefung(deps.konfiguration.dienstTokens);
+  const aufruferVon = erzeugeTokenPruefung(deps.konfiguration.dienstTokens);
   const schluessel = deps.konfiguration.akteurSchluessel;
   if (schluessel.size === 0) throw new Error('Akteursbestätigung: keine Schlüssel konfiguriert');
+  // Aufrufer, denen Endpunkte ohne Akteursbestätigung offenstehen (ADR §3.5)
+  const ohneBestaetigung = aufruferMitArt(schluessel.values(), ARTEN_OHNE_BESTAETIGUNG);
   const tabelle = baueRoutentabelle(deps, log);
   const tor = new Tor(deps.konfiguration.tor);
 
@@ -196,7 +219,12 @@ export function erzeugeApp<Tx = unknown>(deps: AppDeps<Tx>): Hono<{ Bindings: Bi
     pruefeContentLength(c.req.raw, MAX_BODY_BYTES);
 
     // 4. Dienst-Token vor dem ersten Body-Byte.
-    if (!tokenGueltig(c.req.raw.headers.get('authorization'))) throw new AuthFehler('DIENST_TOKEN');
+    const aufrufer = aufruferVon(c.req.raw.headers.get('authorization'));
+    if (aufrufer === null) throw new AuthFehler('DIENST_TOKEN');
+    felder.aufrufer = aufrufer;
+    if (!route.akteur && !ohneBestaetigung.has(aufrufer)) {
+      throw new ZugangFehler('NICHT_FUER_AUFRUFER');
+    }
 
     // 5. Body roh mit gestreamtem hartem Limit, bevor irgendetwas anderes ihn ansieht.
     const body = await leseBodyRoh(c.req.raw, MAX_BODY_BYTES);
@@ -212,10 +240,20 @@ export function erzeugeApp<Tx = unknown>(deps: AppDeps<Tx>): Hono<{ Bindings: Bi
     if (token === null) throw new AuthFehler('AKTEUR_FEHLT');
     const geprueft = pruefeAkteur(token, {
       schluessel,
+      aufrufer,
       jetzt: deps.uhr.jetzt(),
       anfrage: { methode: roh.methode, pfad: roh.ziel, bodySha256: bodySha256(body) },
     });
-    if (!geprueft.ok) throw new AuthFehler(geprueft.grund);
+    if (!geprueft.ok) {
+      if (!('claims' in geprueft)) throw new AuthFehler(geprueft.grund);
+      // Gültig signiert, aber der Schlüssel darf das nicht: Das Log nennt, wen der
+      // Aufrufer mit welchem Schlüssel bestätigen wollte.
+      felder.kid = geprueft.kid;
+      felder.tenantId = geprueft.claims.tnt;
+      felder.akteurId = geprueft.claims.sub;
+      felder.akteurArt = geprueft.claims.knd;
+      throw new ZugangFehler(geprueft.grund);
+    }
 
     // 7. jti einmalig (atomar im Speicher; Fehler des Speichers → 500, nie durchlassen).
     const { claims } = geprueft;
@@ -290,8 +328,7 @@ export function erzeugeApp<Tx = unknown>(deps: AppDeps<Tx>): Hono<{ Bindings: Bi
     }
     felder.status = res.status;
     felder.dauerMs = Math.round(performance.now() - beginn);
-    const stufe = res.status >= 500 ? 'error' : res.status === 401 ? 'warn' : 'info';
-    log.schreibe(stufe, 'anfrage', felder);
+    log.schreibe(logStufe(res.status, felder), 'anfrage', felder);
     return res;
   });
   app.onError((e) => {
@@ -299,6 +336,12 @@ export function erzeugeApp<Tx = unknown>(deps: AppDeps<Tx>): Hono<{ Bindings: Bi
     return antwort(500, { ok: false, fehler: { code: 'INTERN' } }, 'unbekannt');
   });
   return app;
+}
+
+/** Abgewiesene Aufrufer (401, `ZUGANG_NICHT_ZUGELASSEN`) sind Warnungen. */
+function logStufe(status: number, felder: Readonly<Record<string, LogWert>>) {
+  if (status >= 500) return 'error';
+  return status === 401 || felder.fehler === 'ZUGANG_NICHT_ZUGELASSEN' ? 'warn' : 'info';
 }
 
 /** Bricht mit `ClientAbbruch` ab, sobald der Aufrufer die Verbindung vor der Antwort beendet. */
@@ -376,6 +419,7 @@ function fehlerAntwort(
       felder.konflikt = e.konflikt;
     }
     if (e instanceof ClientAbbruch) felder.grund = 'CLIENT_ABBRUCH';
+    if (e instanceof ZugangFehler) felder.grund = e.anlass;
     felder.fehler = e.code;
     if (e instanceof Ausgelastet) {
       felder.grund = e.ursache;
